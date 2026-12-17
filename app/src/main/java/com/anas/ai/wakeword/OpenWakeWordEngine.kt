@@ -63,7 +63,7 @@ class OpenWakeWordEngine(
                 setNumThreads(config.numThreads)
             }
             val mel = Interpreter(melModelBuffer, opts)
-            mel.resizeTensor(0, intArrayOf(1, config.melContextSamples + config.frameSamples))
+            mel.resizeInput(0, intArrayOf(1, config.melContextSamples + config.frameSamples), true)
             mel.allocateTensors()
 
             val emb = Interpreter(embeddingModelBuffer, opts)
