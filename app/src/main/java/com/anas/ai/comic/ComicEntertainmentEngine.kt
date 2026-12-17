@@ -452,6 +452,7 @@ object ComicEntertainmentEngine {
                 RiddleDifficulty.CHALLENGING -> RiddleDifficulty.TRICK
                 RiddleDifficulty.TRICK -> RiddleDifficulty.TRICK
             }
+            consecutiveCorrect = 0
         } else if (consecutiveIncorrect >= 2) {
             currentDifficulty = when (currentDifficulty) {
                 RiddleDifficulty.TRICK -> RiddleDifficulty.CHALLENGING
@@ -459,6 +460,7 @@ object ComicEntertainmentEngine {
                 RiddleDifficulty.MEDIUM -> RiddleDifficulty.EASY
                 RiddleDifficulty.EASY -> RiddleDifficulty.EASY
             }
+            consecutiveIncorrect = 0
         }
     }
 
@@ -514,7 +516,7 @@ object ComicEntertainmentEngine {
             InteractiveGameType.TEN_SECOND_RIDDLE -> {
                 val riddle = getNextRiddle(RiddleCategory.TRICK, RiddleDifficulty.TRICK)
                 session.expectedAnswerKeywords = riddle.acceptedKeywords
-                session.lastPromptBn = "১০ সেকেন্ডের চ্যালেঞ্জ! একদম চটপট উত্তর দিন: ${riddle.questionBn}"
+                session.lastPromptBn = "১০ সেকেন্ডের ধাঁধা চ্যালেঞ্জ! একদম চটপট উত্তর দিন: ${riddle.questionBn}"
                 session.lastPromptBn
             }
             InteractiveGameType.TRUE_OR_FALSE -> {
@@ -576,7 +578,8 @@ object ComicEntertainmentEngine {
         // ১. সিরিয়াস ও জরুরি সাহায্য
         if (s.contains("জরুরি") || s.contains("বিপদ") || s.contains("কষ্ট") ||
             s.contains("অসুস্থ") || s.contains("হাসপাতাল") || s.contains("মারা গেছে") ||
-            s.contains("সিরিয়াস") || s.contains("জরুরী") || s.contains("সাহায্য কর")
+            s.contains("সিরিয়াস") || s.contains("জরুরী") || s.contains("সাহায্য কর") ||
+            s.contains("মন খুব খারাপ") || s.contains("মন খারাপ")
         ) {
             return ComicIntent.SERIOUS_HELP
         }

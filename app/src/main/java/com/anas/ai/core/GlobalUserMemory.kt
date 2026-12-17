@@ -131,7 +131,7 @@ class GlobalUserMemory(context: Context) : UserMemoryProvider {
     }
 
     private fun readFactsObject(): JSONObject = try {
-        JSONObject(prefs.getString(KEY_FACTS, "{}"))
+        JSONObject(prefs.getString(KEY_FACTS, "{}") ?: "{}")
     } catch (_: Exception) {
         JSONObject()
     }
