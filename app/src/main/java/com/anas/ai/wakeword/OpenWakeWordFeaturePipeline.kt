@@ -131,6 +131,10 @@ class OpenWakeWordFeaturePipeline(
         if (processedFrames <= config.warmupFrames) {
             return null
         }
+        if (lastTriggerMs > 0L && nowMs - lastTriggerMs < config.cooldownMs) {
+            consecutiveHits = 0
+            return null
+        }
         if (rawScore >= config.threshold) {
             consecutiveHits++
         } else {
@@ -138,9 +142,6 @@ class OpenWakeWordFeaturePipeline(
             return null
         }
         if (consecutiveHits < config.consecutiveFrames) {
-            return null
-        }
-        if (nowMs - lastTriggerMs < config.cooldownMs) {
             return null
         }
         lastTriggerMs = nowMs
