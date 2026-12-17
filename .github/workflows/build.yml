@@ -52,6 +52,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
           python3 -m pip install --quiet openwakeword ai-edge-litert gTTS
+          python3 -m pip install --quiet --no-deps --force-reinstall git+https://github.com/dscripka/openWakeWord.git
           python3 scripts/oww_parity_reference.py
 
       - name: Run Android Emulator Parity Instrumented Test

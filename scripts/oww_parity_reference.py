@@ -16,6 +16,8 @@ import openwakeword
 from openwakeword.model import Model
 
 OUT_DIR = os.path.join("app", "src", "androidTest", "assets", "wakeword_test")
+MEL_PATH = os.path.join("app", "src", "main", "assets", "wakeword", "melspectrogram.tflite")
+EMB_PATH = os.path.join("app", "src", "main", "assets", "wakeword", "embedding_model.tflite")
 MODEL_PATH = os.path.join("app", "src", "androidTest", "assets", "wakeword", "hey_jarvis_v0.1.tflite")
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 1280
@@ -82,7 +84,12 @@ def main() -> int:
     synth_tts_16k("The weather is nice today, let us go for a walk.", normal_wav, lead_sil_sec=2.0, trail_sil_sec=0.8)
     synth_tts_16k("Hey Jarvis", jarvis_wav, lead_sil_sec=2.0, trail_sil_sec=1.2)
 
-    mdl = Model(wakeword_models=[MODEL_PATH], inference_framework="tflite")
+    mdl = Model(
+        wakeword_models=[MODEL_PATH],
+        inference_framework="tflite",
+        melspec_model_path=MEL_PATH,
+        embedding_model_path=EMB_PATH,
+    )
     mdl_name = list(mdl.models.keys())[0]
 
     clips = {}
