@@ -106,6 +106,7 @@ class VoiceService : Service() {
         private const val DEAD_MIC_CHANNEL = "dead_mic_alert"
         private const val NOTIF_ID = 42
         private const val DEAD_MIC_NOTIF_ID = 43
+        private const val BOOT_READY_NOTIF_ID = 44
         private const val ACTION_STOP = "com.anas.ai.STOP"
         private const val ACTION_TOGGLE_MUTE = "com.anas.ai.TOGGLE_MUTE"
         const val ACTION_REARM_MIC = "com.anas.ai.REARM_MIC"
@@ -165,6 +166,34 @@ class VoiceService : Service() {
         fun cancelDeadMicNotification(ctx: Context) {
             try {
                 ctx.getSystemService(NotificationManager::class.java).cancel(DEAD_MIC_NOTIF_ID)
+            } catch (_: Exception) {}
+        }
+
+        /**
+         * Android 14+ নীতিমালা অনুযায়ী বুট থেকে সরাসরি microphone FGS চালু না করে
+         * ব্যবহারকারীর ট্যাপ করার জন্য একটি নোটিফিকেশন দেখায়।
+         */
+        fun notifyBootReady(ctx: Context) {
+            try {
+                val nm = ctx.getSystemService(NotificationManager::class.java)
+                createChannel(ctx)
+                val openIntent = Intent(ctx, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                val pi = PendingIntent.getActivity(
+                    ctx,
+                    BOOT_READY_NOTIF_ID,
+                    openIntent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                val notification = NotificationCompat.Builder(ctx, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_orb)
+                    .setContentTitle(ctx.getString(R.string.notif_title))
+                    .setContentText("ANAS AI প্রস্তুত — ভয়েস সেশন চালু করতে ট্যাপ করুন")
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(BOOT_READY_NOTIF_ID, notification)
             } catch (_: Exception) {}
         }
 
