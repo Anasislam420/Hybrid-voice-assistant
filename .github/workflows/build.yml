@@ -50,7 +50,7 @@ jobs:
 
   emulator-parity:
     needs: build
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -63,20 +63,30 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Enable KVM if available
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo "KVM is available"
+            sudo chmod 666 /dev/kvm || true
+          else
+            echo "KVM not available"
+          fi
+
       - name: Generate Python openWakeWord reference scores
         run: |
-          brew install ffmpeg espeak-ng
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
           python3 -m pip install --quiet openwakeword ai-edge-litert gTTS
           python3 -m pip install --quiet --no-deps --force-reinstall git+https://github.com/dscripka/openWakeWord.git
           python3 scripts/oww_parity_reference.py
 
-      - name: Run Android Emulator Parity Instrumented Test (arm64-v8a)
+      - name: Run Android Emulator Parity Instrumented Test (API 29 x86_64)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
-          arch: arm64-v8a
+          api-level: 29
+          arch: x86_64
           target: default
-          emulator-options: -no-window -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.anas.ai.OpenWakeWordParityInstrumentedTest || (adb logcat -d -s OwwParity TestRunner && exit 1)
             adb logcat -d -s OwwParity
