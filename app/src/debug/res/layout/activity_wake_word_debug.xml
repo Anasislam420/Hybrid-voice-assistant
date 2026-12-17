@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0D1117"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="WakeWord Debug Test (Step 2)"
+            android:textColor="#58A6FF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Debug-only screen • On-device openWakeWord (hey_jarvis) • No Gemini network calls"
+            android:textColor="#8B949E"
+            android:textSize="13sp" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swWakeWord"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:padding="12dp"
+            android:text="Wake-Word Engine ON / OFF"
+            android:textColor="#F0F6FC"
+            android:textSize="16sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="#161B22"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/tvLiveRms"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="Live RMS: 0.0000  [GATE: CLOSED]"
+                android:textColor="#7EE787"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvLiveScore"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="monospace"
+                android:text="Live Score: 0.0000"
+                android:textColor="#79C0FF"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvDetectionCount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="monospace"
+                android:text="Detection Count: 0"
+                android:textColor="#FFA657"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvThresholdLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Gate Base Threshold: 0.006"
+            android:textColor="#F0F6FC"
+            android:textSize="15sp" />
+
+        <SeekBar
+            android:id="@+id/sbThreshold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:max="49"
+            android:progress="5" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/swAdaptive"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:checked="true"
+            android:text="Adaptive Noise-Floor Gate"
+            android:textColor="#C9D1D9"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="Audio Source"
+            android:textColor="#F0F6FC"
+            android:textSize="15sp" />
+
+        <RadioGroup
+            android:id="@+id/rgAudioSource"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/rbVoiceComm"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="VOICE_COMMUNICATION (Hardware AEC)"
+                android:textColor="#C9D1D9" />
+
+            <RadioButton
+                android:id="@+id/rbVoiceRec"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="VOICE_RECOGNITION (Clean / Far-field)"
+                android:textColor="#C9D1D9" />
+        </RadioGroup>
+
+    </LinearLayout>
+</ScrollView>

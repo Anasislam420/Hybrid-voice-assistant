@@ -3,6 +3,7 @@
 ## [Unreleased] - `feature/wake-word`
 - Fixed `BootReceiver` to post a tappable ready notification (`VoiceService.notifyBootReady`) instead of starting a `microphone` foreground service directly on boot (Android 14+ compliance).
 - Added `AGENT_RULES.md`, `PROJECT_STATE.md`, `ARCHITECTURE.md`, and `CHANGELOG.md`.
+- (Step 2) Connected `WakeWordEngine` to `AudioRecorder` via `WakeWordHubController` + `AdaptiveEnergyGate` (hangover + ~2s pre-roll reset/flush, `POOL_CAPACITY=64`), and added debug-only `WakeWordDebugTestActivity`.
 - (Step 1) Added LiteRT/TFLite on-device `WakeWordEngine` & `OpenWakeWordEngine` pipeline (`melspectrogram` → `embedding_model` → `classifier`) with 1280-sample (80ms) accumulation, separate inference thread, zero hot-loop allocation, and Python-vs-Android parity verification.
 
 ## [2.0.0] - `main`

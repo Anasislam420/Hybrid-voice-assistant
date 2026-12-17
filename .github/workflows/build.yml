@@ -88,5 +88,5 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.anas.ai.OpenWakeWordParityInstrumentedTest || (adb logcat -d -s OwwParity TestRunner && exit 1)
-            adb logcat -d -s OwwParity
+            gradle :app:connectedDebugAndroidTest || (adb logcat -d -s OwwParity OwwStep2Gate TestRunner && exit 1)
+            adb logcat -d -s OwwParity OwwStep2Gate

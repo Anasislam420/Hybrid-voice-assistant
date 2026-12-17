@@ -1,0 +1,125 @@
+package com.anas.ai.wakeword
+
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.SystemClock
+import android.util.Log
+import com.anas.ai.audio.AudioFrame
+import com.anas.ai.audio.AudioRecorder
+import kotlinx.coroutines.CoroutineScope
+
+/**
+ * SharedMicHub (AudioRecorder) + AdaptiveEnergyGate + WakeWordEngine সমন্বয়কারী।
+ *
+ * - AudioRecorder-এর ৪০ms চাঙ্ক সাইজ অপরিবর্তিত থাকে
+ * - গেট বন্ধ থেকে খুললে (CLOSED -> OPEN) সাথে সাথে engine.reset() করে ~2s pre-roll ক্রমানুসারে দেয়
+ * - ধাপ ২-এ ডিটেক্ট হলে শুধু Log + Beep (Gemini-তে কোনো ডেটা পাঠানো হয় না)
+ */
+class WakeWordHubController(
+    private val recorder: AudioRecorder,
+    private val engine: WakeWordEngine,
+    val gate: AdaptiveEnergyGate = AdaptiveEnergyGate(),
+    private val enableBeepOnDetect: Boolean = true,
+) {
+    @Volatile
+    var isRunning: Boolean = false
+        private set
+
+    @Volatile
+    var detectionCount: Int = 0
+        private set
+
+    @Volatile
+    var lastRms: Float = 0f
+        private set
+
+    @Volatile
+    var lastScore: Float = 0f
+        private set
+
+    @Volatile
+    var gateOpen: Boolean = false
+        private set
+
+    fun start(
+        scope: CoroutineScope,
+        audioSource: Int = android.media.MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+        onTelemetry: ((rms: Float, gateOpen: Boolean, score: Float, detections: Int) -> Unit)? = null,
+        onDetected: ((WakeWordDetection) -> Unit)? = null,
+    ): Boolean {
+        if (isRunning) return true
+        gate.reset()
+        engine.reset()
+
+        engine.start(
+            onDetected = { det ->
+                detectionCount++
+                Log.i(TAG, "Wake-word DETECTED: ${det.modelName} score=${det.score} count=$detectionCount")
+                if (enableBeepOnDetect) playDetectBeep()
+                onDetected?.invoke(det)
+                onTelemetry?.invoke(lastRms, gateOpen, lastScore, detectionCount)
+            },
+            onScore = { score ->
+                lastScore = score
+                onTelemetry?.invoke(lastRms, gateOpen, score, detectionCount)
+            }
+        )
+
+        val ok = recorder.startHub(
+            scope = scope,
+            audioSource = audioSource,
+            onDeadMic = { Log.w(TAG, "Dead mic detected while wake-word hub active") },
+            onFrame = { frame ->
+                handleAudioFrame(frame, SystemClock.elapsedRealtime())
+                onTelemetry?.invoke(lastRms, gateOpen, lastScore, detectionCount)
+            }
+        )
+        if (!ok) {
+            engine.stop()
+            return false
+        }
+        isRunning = true
+        return true
+    }
+
+    /**
+     * টেস্টেবল হ্যান্ডলার: রিং বাফার থেকে ~2s pre-roll এবং ৪০ms চাঙ্ক ক্রমানুসারে ইঞ্জিনে পাঠায়।
+     * (AudioRecorder.startHub আগেই frame.data রিং বাফারে লিখে তারপর onFrame কল করে,
+     * তাই justOpened হলে readLastBytes(preRollBytes) দিয়েই কোনো ডুপ্লিকেট বা ফাঁক ছাড়া
+     * বর্তমান চাঙ্কসহ ~2s প্রি-রোল পাওয়া যায়।)
+     */
+    internal fun handleAudioFrame(frame: AudioFrame, nowMs: Long) {
+        lastRms = frame.rawRms
+        val decision = gate.evaluate(frame.rawRms, nowMs)
+        gateOpen = decision.isOpen
+
+        if (decision.justOpened) {
+            engine.reset()
+            val preRoll = recorder.ringBuffer.readLastBytes(gate.preRollBytes)
+            if (preRoll.isNotEmpty()) {
+                engine.processPcm16(preRoll, preRoll.size)
+            }
+        } else if (decision.isOpen) {
+            engine.processPcm16(frame.data, frame.data.size)
+        }
+    }
+
+    fun stop() {
+        isRunning = false
+        recorder.stop()
+        engine.stop()
+        gate.reset()
+        gateOpen = false
+    }
+
+    private fun playDetectBeep() {
+        try {
+            val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+            tg.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+        } catch (_: Throwable) {}
+    }
+
+    companion object {
+        private const val TAG = "WakeWordHub"
+    }
+}

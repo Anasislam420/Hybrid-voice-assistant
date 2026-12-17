@@ -57,6 +57,7 @@ class AudioRecorder {
     @SuppressLint("MissingPermission")
     fun startHub(
         scope: CoroutineScope,
+        audioSource: Int = MediaRecorder.AudioSource.VOICE_COMMUNICATION,
         onDeadMic: () -> Unit = {},
         onFrame: (AudioFrame) -> Unit
     ): Boolean {
@@ -67,7 +68,7 @@ class AudioRecorder {
         val bufferSize = max(minBuf, MIN_BUFFER_BYTES)
         val rec = try {
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                audioSource,
                 RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,

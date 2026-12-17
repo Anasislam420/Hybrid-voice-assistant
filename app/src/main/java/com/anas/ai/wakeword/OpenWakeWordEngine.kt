@@ -211,7 +211,8 @@ class OpenWakeWordEngine(
 
     companion object {
         private const val TAG = "OpenWakeWordEngine"
-        private const val POOL_CAPACITY = 16
+        // 64 * 80ms = 5.12s capacity: accommodates ~2s pre-roll bursts (25 frames) with zero drops
+        const val POOL_CAPACITY = 64
 
         fun fromAssets(
             context: Context,
