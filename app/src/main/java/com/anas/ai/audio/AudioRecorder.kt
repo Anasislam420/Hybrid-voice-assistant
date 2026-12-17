@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.SystemClock
 import android.util.Log
@@ -17,24 +18,60 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** মাইক্রোফোন → 16 kHz, mono, PCM 16-bit little-endian (Gemini Live ইনপুটের ফরম্যাট)। */
+/** Shared Mic Hub থেকে নির্গত প্রতিটি অডিও ফ্রেমের মেটাডাটা। */
+data class AudioFrame(
+    val data: ByteArray,
+    val visualLevel: Float,
+    val rawRms: Float,
+    val isAboveEnergyGate: Boolean,
+)
+
+/**
+ * Shared Mic Hub:
+ * মাইক্রোফোন → 16 kHz, mono, PCM 16-bit (VOICE_COMMUNICATION) + AEC/NS/AGC +
+ * ৪ সেকেন্ডের Circular Ring Buffer + RMS >= 0.02f এনার্জি গেট + Dead Mic (৫ মিনিট) ডিটেকশন।
+ */
 class AudioRecorder {
     private var record: AudioRecord? = null
     private var aec: AcousticEchoCanceler? = null
     private var ns: NoiseSuppressor? = null
+    private var agc: AutomaticGainControl? = null
     private var job: Job? = null
 
+    val ringBuffer = CircularAudioRingBuffer()
+
+    @Volatile
+    private var deadMicNotified = false
+
+    @Volatile
+    private var lastNonZeroRmsMs = 0L
+
     @SuppressLint("MissingPermission")
-    fun start(scope: CoroutineScope, onChunk: (ByteArray, Float) -> Unit): Boolean {
+    fun start(
+        scope: CoroutineScope,
+        onChunk: (ByteArray, Float) -> Unit
+    ): Boolean = startHub(scope, onDeadMic = {}) { frame ->
+        onChunk(frame.data, frame.visualLevel)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startHub(
+        scope: CoroutineScope,
+        onDeadMic: () -> Unit = {},
+        onFrame: (AudioFrame) -> Unit
+    ): Boolean {
         if (job?.isActive == true) return true
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuf <= 0) return false
-        val chunkBytes = RATE / 1000 * 40 * 2 // ৪০ মি.সে.
+        val chunkBytes = RATE / 1000 * 40 * 2 // ৪০ মি.সে. (1280 bytes)
+        val bufferSize = max(minBuf, MIN_BUFFER_BYTES)
         val rec = try {
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                max(minBuf, chunkBytes * 4),
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                bufferSize,
             )
         } catch (e: Exception) {
             return false
@@ -43,33 +80,74 @@ class AudioRecorder {
             rec.release()
             return false
         }
-        if (AcousticEchoCanceler.isAvailable()) aec = AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.enabled = true }
-        if (NoiseSuppressor.isAvailable()) ns = NoiseSuppressor.create(rec.audioSessionId)?.also { it.enabled = true }
+
+        if (AcousticEchoCanceler.isAvailable()) {
+            aec = AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.enabled = true }
+        }
+        if (NoiseSuppressor.isAvailable()) {
+            ns = NoiseSuppressor.create(rec.audioSessionId)?.also { it.enabled = true }
+        }
+        if (AutomaticGainControl.isAvailable()) {
+            agc = AutomaticGainControl.create(rec.audioSessionId)?.also { it.enabled = true }
+        }
+
+        ringBuffer.clear()
+        deadMicNotified = false
+        lastNonZeroRmsMs = SystemClock.elapsedRealtime()
+
         record = rec
         rec.startRecording()
         val tRecordStart = SystemClock.elapsedRealtime()
-        Log.i("AudioRecorder", "[AudioRecorder] Started at $tRecordStart ms | RATE=$RATE | chunkBytes=$chunkBytes")
+        Log.i(
+            "AudioRecorder",
+            "[SharedMicHub] Started at $tRecordStart ms | RATE=$RATE | buf=$bufferSize | aec=${aec?.enabled} ns=${ns?.enabled} agc=${agc?.enabled}"
+        )
+
         job = scope.launch(Dispatchers.IO) {
             val buf = ByteArray(chunkBytes)
             var firstChunkRead = false
             while (isActive) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n > 0) {
+                    val now = SystemClock.elapsedRealtime()
                     if (!firstChunkRead) {
                         firstChunkRead = true
-                        val tFirstRead = SystemClock.elapsedRealtime()
-                        Log.i("AudioRecorder", "[AudioRecorder] First chunk read at $tFirstRead ms (startupDelay=${tFirstRead - tRecordStart}ms)")
+                        Log.i("AudioRecorder", "[SharedMicHub] First chunk read at $now ms (startupDelay=${now - tRecordStart}ms)")
                     }
                     val data = buf.copyOf(n)
-                    onChunk(data, level(data))
-                } else if (n < 0) break
+                    ringBuffer.write(data)
+
+                    val rms = rawRms(data)
+                    val visual = min(1f, rms * 5.0f)
+                    val aboveGate = rms >= ENERGY_GATE_RMS
+
+                    if (rms > 0.0f) {
+                        lastNonZeroRmsMs = now
+                        deadMicNotified = false
+                    } else if (!deadMicNotified && now - lastNonZeroRmsMs >= DEAD_MIC_SILENCE_MS) {
+                        deadMicNotified = true
+                        Log.w("AudioRecorder", "[SharedMicHub] Dead mic detected: continuous 0.0f RMS for ${DEAD_MIC_SILENCE_MS / 1000}s")
+                        onDeadMic()
+                    }
+
+                    onFrame(
+                        AudioFrame(
+                            data = data,
+                            visualLevel = visual,
+                            rawRms = rms,
+                            isAboveEnergyGate = aboveGate
+                        )
+                    )
+                } else if (n < 0) {
+                    break
+                }
             }
         }
         return true
     }
 
     fun stop() {
-        Log.i("AudioRecorder", "[AudioRecorder] Stopped at ${SystemClock.elapsedRealtime()} ms")
+        Log.i("AudioRecorder", "[SharedMicHub] Stopped at ${SystemClock.elapsedRealtime()} ms")
         job?.cancel()
         job = null
         record?.let {
@@ -79,13 +157,18 @@ class AudioRecorder {
         record = null
         aec?.release(); aec = null
         ns?.release(); ns = null
+        agc?.release(); agc = null
+        ringBuffer.clear()
     }
 
     companion object {
         const val RATE = 16_000
+        const val MIN_BUFFER_BYTES = 12_800
+        const val ENERGY_GATE_RMS = 0.02f
+        const val DEAD_MIC_SILENCE_MS = 5 * 60 * 1000L // 5 minutes
 
-        /** 0..1 স্তর (Orb-এর জন্য)। */
-        fun level(pcm: ByteArray): Float {
+        /** 0..1 কাঁচা RMS মান (energy gate ও dead-mic ডিটেকশনের জন্য)। */
+        fun rawRms(pcm: ByteArray): Float {
             val samples = pcm.size / 2
             if (samples == 0) return 0f
             var sum = 0.0
@@ -93,8 +176,10 @@ class AudioRecorder {
                 val v = ((pcm[2 * i + 1].toInt() shl 8) or (pcm[2 * i].toInt() and 0xFF)).toShort().toInt()
                 sum += v.toDouble() * v
             }
-            val rms = sqrt(sum / samples) / 32768.0
-            return min(1f, (rms * 5.0).toFloat())
+            return (sqrt(sum / samples) / 32768.0).toFloat()
         }
+
+        /** 0..1 স্তর (Orb-এর জন্য)। */
+        fun level(pcm: ByteArray): Float = min(1f, rawRms(pcm) * 5.0f)
     }
 }

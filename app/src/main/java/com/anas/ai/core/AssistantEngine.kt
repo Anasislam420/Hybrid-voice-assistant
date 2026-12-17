@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.anas.ai.R
+import com.anas.ai.audio.AudioFrame
 import com.anas.ai.audio.AudioPlayer
 import com.anas.ai.audio.AudioRecorder
 import com.anas.ai.automation.AutomationCapabilityChecker
@@ -129,10 +130,37 @@ class AssistantEngine(private val app: Application) {
         lastUserActivityMs = SystemClock.elapsedRealtime()
         client.resumptionHandle = null
         VoiceService.start(app)
+        VoiceService.cancelDeadMicNotification(app)
         routeToSpeaker()
         player.start(scope, speakerDevice)
+        // Zero-drop handoff: WebSocket কানেক্ট হওয়ার আগেই Shared Mic Hub চালু করে Pre-roll-এ অডিও জমা রাখা
+        if (!startMicHub()) {
+            stopSession(app.getString(R.string.err_mic_init))
+            return
+        }
         scope.launch { connect() }
     }
+
+    /**
+     * Dead Mic ডিটেকশন বা ইউজার ট্যাপের পর ফোরগ্রাউন্ড থেকে মাইক্রোফোন রিস্টার্ট (re-arm) করে।
+     */
+    fun rearmMic() {
+        VoiceService.cancelDeadMicNotification(app)
+        if (!sessionActive) {
+            startSession()
+            return
+        }
+        recorder.stop()
+        if (!startMicHub()) {
+            stopSession(app.getString(R.string.err_mic_init))
+        }
+    }
+
+    private fun startMicHub(): Boolean = recorder.startHub(
+        scope = scope,
+        onDeadMic = { VoiceService.notifyDeadMic(app) },
+        onFrame = ::onMicFrame
+    )
 
     /**
      * মোড পরিবর্তন ও সম্পূর্ণ কনটেক্সট আইসোলেশন:
@@ -299,7 +327,7 @@ class AssistantEngine(private val app: Application) {
                 lastUserActivityMs = SystemClock.elapsedRealtime()
                 idleTriggeredForTurn = false
                 startIdleTimer()
-                if (!recorder.start(scope, ::onMic)) { stopSession(app.getString(R.string.err_mic_init)); return }
+                if (!startMicHub()) { stopSession(app.getString(R.string.err_mic_init)); return }
                 _state.value = AssistantState.LISTENING
             }
             is LiveEvent.Audio -> {
@@ -351,15 +379,17 @@ class AssistantEngine(private val app: Application) {
         }
     }
 
-    private fun onMic(data: ByteArray, lvl: Float) {
+    private fun onMicFrame(frame: AudioFrame) {
         if (_isMicMuted.value) {
             _level.value = 0f
             return
         }
+        val data = frame.data
+        val lvl = frame.visualLevel
         val st = _state.value
         if (st != AssistantState.SPEAKING) _level.value = lvl
         val now = SystemClock.elapsedRealtime()
-        if (lvl > 0.06f) {
+        if (frame.isAboveEnergyGate) {
             lastVoice = now
             lastUserActivityMs = now
             idleTriggeredForTurn = false

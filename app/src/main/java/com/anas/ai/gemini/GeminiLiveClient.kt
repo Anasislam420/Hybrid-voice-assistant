@@ -40,7 +40,10 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     val events: SharedFlow<LiveEvent> = _events.asSharedFlow()
 
     @Volatile private var socket: WebSocket? = null
+    @Volatile private var socketOpen = false
     @Volatile private var ready = false
+    private val preRollLock = Any()
+    private val preRollQueue = ArrayDeque<ByteArray>()
 
     /** সেশন পুনরুদ্ধারের হ্যান্ডেল (GoAway/নেটওয়ার্ক বিচ্ছিন্নতার পর কনটেক্সট ধরে রাখে)। */
     @Volatile var resumptionHandle: String? = null
@@ -54,8 +57,11 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         lateinit var ws: WebSocket
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (webSocket !== socket) return
                 Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame...")
                 webSocket.send(buildSetup(model, systemPrompt, tools, voiceName).toString())
+                socketOpen = true
+                flushPreRoll(webSocket)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -72,6 +78,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (webSocket !== socket) return
+                socketOpen = false
                 ready = false
                 Log.i("GeminiLiveClient", "[WebSocket] Closed: code=$code, reason=$reason")
                 // 1008 = policy violation (সাধারণত অবৈধ কী/মডেল)
@@ -80,6 +87,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (webSocket !== socket) return
+                socketOpen = false
                 ready = false
                 val http = response?.code
                 Log.w("GeminiLiveClient", "[WebSocket] Failure: http=$http, err=${t.message}")
@@ -167,11 +175,37 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     }
 
     fun sendAudio(pcm16k: ByteArray) {
-        if (!ready) return
+        if (pcm16k.isEmpty()) return
+        val ws = socket ?: return
+        if (!socketOpen) {
+            synchronized(preRollLock) {
+                if (preRollQueue.size >= MAX_PRE_ROLL_FRAMES) {
+                    preRollQueue.removeFirst()
+                }
+                preRollQueue.addLast(pcm16k)
+            }
+            return
+        }
+        flushPreRoll(ws)
+        sendAudioFrame(ws, pcm16k)
+    }
+
+    private fun flushPreRoll(ws: WebSocket) {
+        val frames: List<ByteArray> = synchronized(preRollLock) {
+            if (preRollQueue.isEmpty()) return
+            val copy = preRollQueue.toList()
+            preRollQueue.clear()
+            copy
+        }
+        Log.i("GeminiLiveClient", "[PreRoll] Flushing ${frames.size} queued audio frames on open")
+        frames.forEach { sendAudioFrame(ws, it) }
+    }
+
+    private fun sendAudioFrame(ws: WebSocket, pcm16k: ByteArray) {
         val b64 = Base64.encodeToString(pcm16k, Base64.NO_WRAP)
         // Streamlined JSON construction avoiding 3 nested JSONObject allocations per 40ms frame
         val json = "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"$b64\"}}}"
-        socket?.send(json)
+        ws.send(json)
     }
 
     /**
@@ -248,9 +282,15 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     }
 
     fun close() {
+        socketOpen = false
         ready = false
+        synchronized(preRollLock) { preRollQueue.clear() }
         val s = socket
         socket = null
         s?.close(1000, "client closing")
+    }
+
+    companion object {
+        private const val MAX_PRE_ROLL_FRAMES = 100 // ~4 seconds at 40ms per frame
     }
 }

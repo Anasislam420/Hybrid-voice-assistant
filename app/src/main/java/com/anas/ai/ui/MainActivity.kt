@@ -794,6 +794,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         try {
+            if (intent?.action == com.anas.ai.core.VoiceService.ACTION_REARM_MIC) {
+                vm.engine.rearmMic()
+                return
+            }
             if (intent?.getBooleanExtra(com.anas.ai.proactive.ProactiveAssistantManager.EXTRA_START_VOICE, false) == true) {
                 if (vm.state.value == AssistantState.OFFLINE) {
                     ensurePermissionThenStart()
