@@ -35,13 +35,32 @@ jobs:
       - name: Unit tests
         run: gradle :app:testDebugUnitTest
 
-      - name: Build debug APK
-        run: gradle :app:assembleDebug
+      - name: Build debug & release APKs
+        run: gradle :app:assembleDebug :app:assembleRelease
 
-      - name: Report APK size
-        run: ls -lh app/build/outputs/apk/debug/*.apk
+      - name: Report APK sizes
+        run: |
+          ls -lh app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
+          stat -c "%n: %s bytes" app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: ANAS-AI-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Generate Python openWakeWord reference scores
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
+          python3 -m pip install --quiet openwakeword ai-edge-litert gTTS
+          python3 scripts/oww_parity_reference.py
+
+      - name: Run Android Emulator Parity Instrumented Test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.anas.ai.OpenWakeWordParityInstrumentedTest || (adb logcat -d -s OwwParity TestRunner && exit 1)
+            adb logcat -d -s OwwParity

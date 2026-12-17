@@ -18,10 +18,18 @@ android {
     }
 
     buildTypes {
+        debug {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             // ডিবাগ কী দিয়ে সই করা হয়েছে যাতে release APK সরাসরি ইনস্টল করা যায়।
             // প্রকাশের আগে নিজের keystore দিয়ে বদলান।
             signingConfig = signingConfigs.getByName("debug")

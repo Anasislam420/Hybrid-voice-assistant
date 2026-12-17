@@ -33,9 +33,13 @@ class WakeWordPipelineStep1Test {
 
     @Test fun melScalingMatchesOfficialOpenWakeWordTransform() {
         val pipeline = OpenWakeWordFeaturePipeline(WakeWordConfig())
-        // Set melScratch[0][0][0][0] = 20f -> 20/10 + 2 = 4.0f
-        pipeline.melScratch[0][0][0][0] = 20.0f
-        pipeline.melScratch[0][0][7][31] = -10.0f // -10/10 + 2 = 1.0f
+        // Put 20f at frame 0, bin 0 and -10f at frame 7, bin 31 in melOutputByteBuffer
+        pipeline.melOutputByteBuffer.clear()
+        val fb = pipeline.melOutputByteBuffer.asFloatBuffer()
+        for (i in 0 until 8 * 32) fb.put(0f)
+        fb.put(0, 20.0f)
+        fb.put(7 * 32 + 31, -10.0f)
+        pipeline.melOutputByteBuffer.rewind()
 
         pipeline.updateMelWindowAndPrepareEmbeddingInput()
 
@@ -76,11 +80,5 @@ class WakeWordPipelineStep1Test {
         // After cooldown (>= 2080ms) -> 2 hits trigger again
         assertNull(pipeline.evaluateScore(0.9f, 2_100L))
         assertNotNull(pipeline.evaluateScore(0.9f, 2_180L))
-    }
-
-    @Test fun testModelResourceIsPresentForParityTesting() {
-        val stream = javaClass.classLoader?.getResourceAsStream("wakeword/hey_jarvis_v0.1.tflite")
-        assertNotNull("hey_jarvis_v0.1.tflite should exist in test resources", stream)
-        assertTrue((stream?.readBytes()?.size ?: 0) > 100_000)
     }
 }

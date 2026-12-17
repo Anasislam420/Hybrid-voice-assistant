@@ -161,21 +161,25 @@ class OpenWakeWordEngine(
         }
     }
 
-    internal fun runInferenceOnFrame(frame1280: FloatArray): Float? {
+    fun runInferenceOnFrame(frame1280: FloatArray): Float? {
         val mel = melInterpreter ?: return null
         val emb = embeddingInterpreter ?: return null
         val cls = classifierInterpreter ?: return null
 
         pipeline.prepareMelInput(frame1280)
-        mel.run(pipeline.melInputByteBuffer, pipeline.melScratch)
+        pipeline.melOutputByteBuffer.clear()
+        mel.run(pipeline.melInputByteBuffer, pipeline.melOutputByteBuffer)
 
         pipeline.updateMelWindowAndPrepareEmbeddingInput()
-        emb.run(pipeline.embeddingInputByteBuffer, pipeline.embeddingScratch)
+        pipeline.embeddingOutputByteBuffer.clear()
+        emb.run(pipeline.embeddingInputByteBuffer, pipeline.embeddingOutputByteBuffer)
 
         pipeline.updateFeatureWindowAndPrepareClassifierInput()
-        cls.run(pipeline.classifierInputByteBuffer, pipeline.classifierScratch)
+        pipeline.classifierOutputByteBuffer.clear()
+        cls.run(pipeline.classifierInputByteBuffer, pipeline.classifierOutputByteBuffer)
 
-        return pipeline.classifierScratch[0][0]
+        pipeline.classifierOutputByteBuffer.rewind()
+        return pipeline.classifierOutputByteBuffer.asFloatBuffer().get(0)
     }
 
     override fun reset() {

@@ -31,10 +31,19 @@ class OpenWakeWordFeaturePipeline(
         ByteBuffer.allocateDirect(config.classifierInputFrames * config.embeddingDim * 4)
             .order(ByteOrder.nativeOrder())
 
-    // Scratch arrays reused across frames (zero hot-loop allocation)
-    val melScratch = Array(1) { Array(1) { Array(config.melFramesPerChunk) { FloatArray(config.melBins) } } }
-    val embeddingScratch = Array(1) { Array(1) { Array(1) { FloatArray(config.embeddingDim) } } }
-    val classifierScratch = Array(1) { FloatArray(1) }
+    // Output ByteBuffers reused across frames (zero hot-loop allocation, singleton-dim agnostic)
+    val melOutputByteBuffer: ByteBuffer =
+        ByteBuffer.allocateDirect(config.melFramesPerChunk * config.melBins * 4)
+            .order(ByteOrder.nativeOrder())
+    val melOutputFloats = FloatArray(config.melFramesPerChunk * config.melBins)
+
+    val embeddingOutputByteBuffer: ByteBuffer =
+        ByteBuffer.allocateDirect(config.embeddingDim * 4)
+            .order(ByteOrder.nativeOrder())
+    val embeddingOutputFloats = FloatArray(config.embeddingDim)
+
+    val classifierOutputByteBuffer: ByteBuffer =
+        ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
 
     private var processedFrames = 0
     private var consecutiveHits = 0
@@ -69,10 +78,13 @@ class OpenWakeWordFeaturePipeline(
     }
 
     /**
-     * melScratch (8 x 32) এ অফিসিয়াল স্কেলিং (`x / 10 + 2`) প্রয়োগ করে 76 x 32 স্লাইডিং উইন্ডো আপডেট করে
+     * melOutputByteBuffer (8 x 32) এ অফিসিয়াল স্কেলিং (`x / 10 + 2`) প্রয়োগ করে 76 x 32 স্লাইডিং উইন্ডো আপডেট করে
      * এবং embeddingInputByteBuffer প্রস্তুত করে।
      */
     fun updateMelWindowAndPrepareEmbeddingInput() {
+        melOutputByteBuffer.rewind()
+        melOutputByteBuffer.asFloatBuffer().get(melOutputFloats)
+
         val shift = config.melFramesPerChunk
         val keep = config.embeddingWindowFrames - shift
         // Shift existing rows left by 8 frames (swap references, zero allocation)
@@ -82,12 +94,11 @@ class OpenWakeWordFeaturePipeline(
             melWindow[i + shift] = tmp
         }
         // Fill last 8 rows with transformed mel values: spec / 10f + 2f
-        val newFrames = melScratch[0][0]
         for (f in 0 until shift) {
             val dst = melWindow[keep + f]
-            val src = newFrames[f]
+            val base = f * config.melBins
             for (b in 0 until config.melBins) {
-                dst[b] = src[b] / 10.0f + 2.0f
+                dst[b] = melOutputFloats[base + b] / 10.0f + 2.0f
             }
         }
 
@@ -100,10 +111,13 @@ class OpenWakeWordFeaturePipeline(
     }
 
     /**
-     * embeddingScratch (96) দিয়ে 16 x 96 স্লাইডিং ফিচার উইন্ডো আপডেট করে
+     * embeddingOutputByteBuffer (96) দিয়ে 16 x 96 স্লাইডিং ফিচার উইন্ডো আপডেট করে
      * এবং classifierInputByteBuffer প্রস্তুত করে।
      */
     fun updateFeatureWindowAndPrepareClassifierInput() {
+        embeddingOutputByteBuffer.rewind()
+        embeddingOutputByteBuffer.asFloatBuffer().get(embeddingOutputFloats)
+
         val keep = config.classifierInputFrames - 1
         for (i in 0 until keep) {
             val tmp = featureWindow[i]
@@ -111,8 +125,7 @@ class OpenWakeWordFeaturePipeline(
             featureWindow[i + 1] = tmp
         }
         val dst = featureWindow[keep]
-        val src = embeddingScratch[0][0][0]
-        System.arraycopy(src, 0, dst, 0, config.embeddingDim)
+        System.arraycopy(embeddingOutputFloats, 0, dst, 0, config.embeddingDim)
 
         classifierInputByteBuffer.clear()
         val fb = classifierInputByteBuffer.asFloatBuffer()

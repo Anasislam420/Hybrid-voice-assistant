@@ -9,3 +9,4 @@ app/build/
 .pocketdev/
 attachments/
 .DS_Store
+app/src/androidTest/assets/wakeword_test/
