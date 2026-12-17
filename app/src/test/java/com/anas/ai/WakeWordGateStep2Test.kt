@@ -83,6 +83,24 @@ class WakeWordGateStep2Test {
         assertTrue("POOL_CAPACITY (${OpenWakeWordEngine.POOL_CAPACITY}) must hold >= 25 pre-roll frames", OpenWakeWordEngine.POOL_CAPACITY >= 25)
     }
 
+    @Test fun bypassGateStreamsDirectlyAndTracksPeakRms() {
+        val recorder = AudioRecorder()
+        val fakeEngine = RecordingWakeWordEngine()
+        val gate = AdaptiveEnergyGate(baseThresholdRms = 0.50f, adaptiveEnabled = false) // high threshold
+        val hub = WakeWordHubController(recorder, fakeEngine, gate, enableBeepOnDetect = false)
+        hub.bypassGate = true
+
+        val chunk = ByteArray(1280) { 7 }
+        hub.handleAudioFrame(AudioFrame(chunk, 0.01f, 0.003f, false), 100L)
+        assertTrue(hub.gateOpen)
+        assertEquals(0.003f, hub.peakRms, 0.0001f)
+        assertArrayEquals(chunk, fakeEngine.receivedStream.toByteArray())
+
+        hub.resetStats()
+        assertEquals(0f, hub.peakRms, 0.0001f)
+        assertEquals(0, hub.detectionCount)
+    }
+
     private class RecordingWakeWordEngine : WakeWordEngine {
         override val isReady: Boolean = true
         override val isRunning: Boolean = true

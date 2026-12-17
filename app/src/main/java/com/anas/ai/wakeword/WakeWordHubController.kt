@@ -26,6 +26,9 @@ class WakeWordHubController(
         private set
 
     @Volatile
+    var bypassGate: Boolean = false
+
+    @Volatile
     var detectionCount: Int = 0
         private set
 
@@ -34,12 +37,26 @@ class WakeWordHubController(
         private set
 
     @Volatile
+    var peakRms: Float = 0f
+        private set
+
+    @Volatile
     var lastScore: Float = 0f
+        private set
+
+    @Volatile
+    var peakScore: Float = 0f
         private set
 
     @Volatile
     var gateOpen: Boolean = false
         private set
+
+    fun resetStats() {
+        detectionCount = 0
+        peakRms = 0f
+        peakScore = 0f
+    }
 
     fun start(
         scope: CoroutineScope,
@@ -61,6 +78,7 @@ class WakeWordHubController(
             },
             onScore = { score ->
                 lastScore = score
+                if (score > peakScore) peakScore = score
                 onTelemetry?.invoke(lastRms, gateOpen, score, detectionCount)
             }
         )
@@ -90,6 +108,14 @@ class WakeWordHubController(
      */
     internal fun handleAudioFrame(frame: AudioFrame, nowMs: Long) {
         lastRms = frame.rawRms
+        if (frame.rawRms > peakRms) peakRms = frame.rawRms
+
+        if (bypassGate) {
+            gateOpen = true
+            engine.processPcm16(frame.data, frame.data.size)
+            return
+        }
+
         val decision = gate.evaluate(frame.rawRms, nowMs)
         gateOpen = decision.isOpen
 
