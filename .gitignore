@@ -1,0 +1,11 @@
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+app/build/
+*.apk
+.avatar_inspect/
+.pocketdev/
+attachments/
+.DS_Store

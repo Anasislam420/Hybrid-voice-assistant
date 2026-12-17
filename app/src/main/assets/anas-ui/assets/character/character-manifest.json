@@ -1,0 +1,12 @@
+{
+  "characterId": "anas-ai-3-valkyrie-01",
+  "name": "ANAS AI 3.0 Companion",
+  "rendererType": "PROCEDURAL_RIGGED_2D_SVG_CANVAS",
+  "replaceableInterface": "CharacterAssetInterface",
+  "license": "Original Procedural Artwork - MIT / Royalty-Free for ANAS AI 3.0",
+  "supportedEmotions": [
+    "IDLE", "LISTENING", "THINKING", "SPEAKING",
+    "HAPPY", "LAUGHING", "SAD", "ANGRY", "SURPRISED", "CONFUSED", "ERROR"
+  ],
+  "supportedVisemes": ["SIL", "A", "E", "I", "O", "U", "M", "F", "L"]
+}

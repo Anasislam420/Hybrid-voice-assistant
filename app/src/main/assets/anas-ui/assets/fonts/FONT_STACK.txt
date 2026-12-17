@@ -1,0 +1,7 @@
+ANAS AI 3.0 uses local system-native high-legibility UI and Bengali/Latin font stacks:
+font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Bengali', sans-serif;
+
+No external Google Fonts CDN or remote font URLs are used so that the module loads
+with zero network latency inside Android WebView offline environments.
+You may drop custom .woff2 files into this folder (`public/assets/fonts/`) and reference
+them via `@font-face` in `src/styles/main.css` using relative `./assets/fonts/...` paths.

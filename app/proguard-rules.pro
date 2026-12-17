@@ -1,0 +1,4 @@
+-keep class com.anas.ai.automation.JarvisAccessibilityService { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**

@@ -1,0 +1,465 @@
+package com.anas.ai.core
+
+import android.Manifest
+import android.app.Application
+import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import com.anas.ai.R
+import com.anas.ai.audio.AudioPlayer
+import com.anas.ai.audio.AudioRecorder
+import com.anas.ai.automation.AutomationCapabilityChecker
+import com.anas.ai.automation.AutomationCoordinator
+import com.anas.ai.automation.ToolDispatcher
+import com.anas.ai.gemini.FunctionResponse
+import com.anas.ai.gemini.GeminiLiveClient
+import com.anas.ai.gemini.LiveEvent
+import com.anas.ai.root.RootCapabilityChecker
+import com.anas.ai.root.RootCommandExecutor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * সেশনের কেন্দ্র: Gemini Live সংযোগ, মাইক/স্পিকার, অবস্থা (state), পুনঃসংযোগ, barge-in ও টুল কল।
+ * Application-স্কোপে থাকে, তাই অ্যাপ ব্যাকগ্রাউন্ডে গেলেও (ফোরগ্রাউন্ড সার্ভিসসহ) সেশন চলতে পারে।
+ */
+class AssistantEngine(private val app: Application) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .pingInterval(20, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+    val store = SecureKeyStore(app)
+    val globalMemory = GlobalUserMemory(app)
+    val repo = ConversationRepository(app, initialModeId = store.personality.key)
+    val rootChecker = RootCapabilityChecker()
+    private val rootExecutor = RootCommandExecutor()
+    val coordinator = AutomationCoordinator(app, rootChecker, rootExecutor, store, globalMemory) { requestConfirmation(it) }
+
+    private val client = GeminiLiveClient(http)
+    private val recorder = AudioRecorder()
+    private val player = AudioPlayer { lvl -> if (_state.value == AssistantState.SPEAKING) _level.value = lvl }
+
+    private val _state = MutableStateFlow(AssistantState.OFFLINE)
+    val state: StateFlow<AssistantState> = _state.asStateFlow()
+    private val _level = MutableStateFlow(0f)
+    val level: StateFlow<Float> = _level.asStateFlow()
+    private val _error = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _error.asStateFlow()
+    private val _confirmation = MutableStateFlow<Confirmation?>(null)
+    val confirmation: StateFlow<Confirmation?> = _confirmation.asStateFlow()
+    private val _isMicMuted = MutableStateFlow(false)
+    val isMicMuted: StateFlow<Boolean> = _isMicMuted.asStateFlow()
+
+    fun toggleMicMute(): Boolean {
+        val next = !_isMicMuted.value
+        _isMicMuted.value = next
+        if (next) {
+            _level.value = 0f
+        }
+        return next
+    }
+
+    fun setMicMuted(muted: Boolean) {
+        _isMicMuted.value = muted
+        if (muted) {
+            _level.value = 0f
+        }
+    }
+
+    @Volatile private var sessionActive = false
+    @Volatile private var spoke = false
+    @Volatile private var lastVoice = 0L
+    @Volatile private var lastUserActivityMs = 0L
+    @Volatile private var idleTriggeredForTurn = false
+    @Volatile private var historyInjectedForSession = false
+    private var bargeCount = 0
+    @Volatile private var headset = false
+    private var attempts = 0
+    private var reconnectJob: Job? = null
+    private var idleTimerJob: Job? = null
+
+    init {
+        scope.launch { client.events.collect { handle(it) } }
+        scope.launch {
+            // "ভাবছি" অবস্থা: ব্যবহারকারী কথা বলে ~০.৬৫ সেকেন্ড চুপ থাকলে (অপ্টিমাইজড ৫০ms পোলিং সহ)।
+            while (true) {
+                delay(50)
+                if (sessionActive && _state.value == AssistantState.LISTENING && spoke &&
+                    SystemClock.elapsedRealtime() - lastVoice > 650
+                ) {
+                    val silencePause = SystemClock.elapsedRealtime() - lastVoice
+                    VoiceLatencyTracker.onClientSilenceDetected(silencePause)
+                    _state.value = AssistantState.THINKING
+                }
+            }
+        }
+    }
+
+    // ---------- সেশন নিয়ন্ত্রণ ----------
+
+    fun startSession() {
+        if (sessionActive) return
+        if (store.apiKey == null) { _error.value = app.getString(R.string.err_no_key); return }
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            _error.value = app.getString(R.string.err_no_mic); return
+        }
+        _error.value = null
+        sessionActive = true
+        attempts = 0
+        historyInjectedForSession = false
+        idleTriggeredForTurn = false
+        lastUserActivityMs = SystemClock.elapsedRealtime()
+        client.resumptionHandle = null
+        VoiceService.start(app)
+        routeToSpeaker()
+        player.start(scope, speakerDevice)
+        scope.launch { connect() }
+    }
+
+    /**
+     * মোড পরিবর্তন ও সম্পূর্ণ কনটেক্সট আইসোলেশন:
+     * ১. সক্রিয় WebSocket সেশন ও resumptionHandle রিসেট করে যাতে আগের মোডের কনটেক্সট না ছড়ায়।
+     * ২. UI তালিকা তৎক্ষণাৎ খালি করে শুধুমাত্র নতুন modeId-এর চ্যাট ইতিহাস লোড করে।
+     * ৩. আগে সেশন চালু থাকলে নতুন মোডের systemInstruction ও ইতিহাস নিয়ে পুনরায় শুরু করে।
+     */
+    fun switchMode(newPersonality: Personality) {
+        val wasActive = sessionActive
+        store.personality = newPersonality
+        idleTimerJob?.cancel()
+        if (wasActive) {
+            stopSession()
+        }
+        client.resumptionHandle = null
+        repo.switchMode(newPersonality.key)
+        if (wasActive) {
+            scope.launch {
+                delay(350)
+                startSession()
+            }
+        }
+    }
+
+    /** মোড বদলালে নতুন প্রম্পট ও কণ্ঠ নিয়ে সেশন আবার শুরু করে। */
+    fun restartSession() {
+        if (!sessionActive) return
+        stopSession()
+        scope.launch {
+            delay(400)
+            startSession()
+        }
+    }
+
+    fun stopSession(message: String? = null) {
+        sessionActive = false
+        reconnectJob?.cancel()
+        idleTimerJob?.cancel()
+        recorder.stop()
+        client.close()
+        player.stop()
+        releaseSpeaker()
+        spoke = false
+        _level.value = 0f
+        _state.value = AssistantState.OFFLINE
+        _confirmation.value?.result?.complete(false)
+        repo.endTurn()
+        VoiceService.stop(app)
+        if (message != null) _error.value = message
+    }
+
+    /** টেক্সট বার্তা পাঠানো ও সক্রিয় থাকলে লাইভ সেশনে ফরওয়ার্ড করা। */
+    fun sendTextMessage(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        lastUserActivityMs = SystemClock.elapsedRealtime()
+        idleTriggeredForTurn = false
+        repo.stream(Role.USER, clean)
+        repo.endTurn()
+        if (sessionActive && client.isReady) {
+            client.sendUserText(clean)
+        }
+    }
+
+    /** চ্যাট স্ক্রিন খুললে দীর্ঘ বিরতির পর প্রোঅ্যাক্টিভ গ্রিটিং ট্রিগার করে। */
+    fun onChatScreenOpened() {
+        if (!sessionActive || !client.isReady || _state.value != AssistantState.LISTENING || idleTriggeredForTurn) return
+        val lastTs = repo.getLastInteractionTimestamp(store.personality.key) ?: return
+        val gapMs = System.currentTimeMillis() - lastTs
+        if (gapMs >= LONG_GAP_MS) {
+            idleTriggeredForTurn = true
+            val currentTime = SystemPromptBuilder.formatCurrentTime()
+            val lastSeen = SystemPromptBuilder.formatLastSeenDuration(lastTs)
+            client.sendHiddenSystemEvent(
+                "[SYSTEM_EVENT: User just opened the chat after $lastSeen. Current time is $currentTime. " +
+                    "Proactively initiate a natural, caring, or playful conversation based on the time of day, gap duration, and user preferences.]"
+            )
+        }
+    }
+
+    private suspend fun connect() {
+        val key = store.apiKey ?: return stopSession(app.getString(R.string.err_no_key))
+        _state.value = AssistantState.CONNECTING
+        val a11y = AutomationCapabilityChecker.isAccessibilityEnabled(app)
+        val rootOn = store.rootEnabled && rootChecker.status == RootStatus.GRANTED
+        val currentMode = store.personality
+        val currentTime = SystemPromptBuilder.formatCurrentTime()
+        val lastTs = repo.getLastInteractionTimestamp(currentMode.key)
+        val lastSeenDuration = SystemPromptBuilder.formatLastSeenDuration(lastTs)
+        val userName = globalMemory.userName
+        val userPreferences = globalMemory.formatForPrompt()
+        val memorySummary = if (currentMode == Personality.GIRLFRIEND) {
+            val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
+            val gfStore = pm?.getOrCreateGirlfriendEngine()?.memory ?: com.anas.ai.girlfriend.GirlfriendMemoryStore(app)
+            gfStore.getContextSummary(8)
+        } else null
+        client.connect(
+            key, store.model,
+            SystemPromptBuilder.build(
+                personality = currentMode,
+                accessibilityOn = a11y,
+                rootOn = rootOn,
+                memorySummary = memorySummary,
+                userName = userName,
+                currentTime = currentTime,
+                lastSeenDuration = lastSeenDuration,
+                userPreferences = userPreferences
+            ),
+            ToolDispatcher.declarations(rootOn),
+            currentMode.voice,
+        )
+    }
+
+    private fun startIdleTimer() {
+        idleTimerJob?.cancel()
+        idleTimerJob = scope.launch {
+            while (sessionActive) {
+                delay(1_000)
+                if (sessionActive && client.isReady && _state.value == AssistantState.LISTENING &&
+                    !spoke && !idleTriggeredForTurn &&
+                    SystemClock.elapsedRealtime() - lastUserActivityMs >= IDLE_TIMEOUT_MS
+                ) {
+                    idleTriggeredForTurn = true
+                    val currentTime = SystemPromptBuilder.formatCurrentTime()
+                    client.sendHiddenSystemEvent(
+                        "[SYSTEM_EVENT: User has been silent for a while. Current time is $currentTime. " +
+                            "Proactively initiate a natural, caring, or playful conversation based on the current time of day and user preferences.]"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun scheduleReconnect() {
+        if (reconnectJob?.isActive == true) return
+        reconnectJob = scope.launch {
+            while (sessionActive && attempts < MAX_ATTEMPTS) {
+                attempts++
+                _state.value = AssistantState.CONNECTING
+                delay(minOf(1000L shl (attempts - 1), 15_000L))
+                if (!sessionActive) return@launch
+                connect()
+                val connected = withTimeoutOrNull(10_000) { _state.first { it != AssistantState.CONNECTING } }
+                if (connected != null) return@launch
+            }
+            if (sessionActive) stopSession(app.getString(R.string.err_reconnect))
+        }
+    }
+
+    // ---------- ইভেন্ট ----------
+
+    private fun handle(e: LiveEvent) {
+        when (e) {
+            LiveEvent.Connected -> {
+                attempts = 0
+                _error.value = null
+                if (!historyInjectedForSession) {
+                    historyInjectedForSession = true
+                    val recent = repo.getRecentHistory(store.personality.key, CONTEXT_HISTORY_LIMIT)
+                    if (recent.isNotEmpty()) {
+                        client.sendHistoryContext(recent)
+                    }
+                }
+                lastUserActivityMs = SystemClock.elapsedRealtime()
+                idleTriggeredForTurn = false
+                startIdleTimer()
+                if (!recorder.start(scope, ::onMic)) { stopSession(app.getString(R.string.err_mic_init)); return }
+                _state.value = AssistantState.LISTENING
+            }
+            is LiveEvent.Audio -> {
+                if (_state.value != AssistantState.SPEAKING) {
+                    headset = headsetConnected()
+                    bargeCount = 0
+                    _state.value = AssistantState.SPEAKING
+                }
+                spoke = false
+                player.enqueue(e.pcm)
+            }
+            LiveEvent.Interrupted -> {
+                VoiceLatencyTracker.onTurnInterrupted()
+                player.flush()
+                repo.endTurn()
+                if (sessionActive) _state.value = AssistantState.LISTENING
+            }
+            LiveEvent.TurnComplete -> scope.launch {
+                while (player.pendingMs() > 0) delay(50)
+                delay(250)
+                VoiceLatencyTracker.onPlaybackComplete()
+                repo.endTurn()
+                lastUserActivityMs = SystemClock.elapsedRealtime()
+                if (store.personality == Personality.GIRLFRIEND) {
+                    val lastUser = repo.messages.value.findLast { it.role == Role.USER }?.text
+                    val lastAi = repo.messages.value.findLast { it.role == Role.AI }?.text
+                    if (!lastUser.isNullOrBlank()) {
+                        val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
+                        pm?.setGirlfriendUserMessage(lastUser, lastAi)
+                    }
+                }
+                if (sessionActive && _state.value == AssistantState.SPEAKING) _state.value = AssistantState.LISTENING
+            }
+            is LiveEvent.InputText -> repo.stream(Role.USER, e.text)
+            is LiveEvent.OutputText -> repo.stream(Role.AI, e.text)
+            is LiveEvent.ToolCall -> handleTools(e)
+            LiveEvent.GoAway -> if (sessionActive) {
+                // সেশন নবায়ন: resumption handle দিয়ে নতুন সংযোগ।
+                client.close()
+                scheduleReconnect()
+            }
+            is LiveEvent.Closed -> if (sessionActive) {
+                if (e.fatal) {
+                    val msg = if (e.code in 400..499) app.getString(R.string.err_auth, e.code)
+                    else app.getString(R.string.err_server_closed, e.code, e.reason)
+                    stopSession(msg)
+                } else scheduleReconnect()
+            }
+        }
+    }
+
+    private fun onMic(data: ByteArray, lvl: Float) {
+        if (_isMicMuted.value) {
+            _level.value = 0f
+            return
+        }
+        val st = _state.value
+        if (st != AssistantState.SPEAKING) _level.value = lvl
+        val now = SystemClock.elapsedRealtime()
+        if (lvl > 0.06f) {
+            lastVoice = now
+            lastUserActivityMs = now
+            idleTriggeredForTurn = false
+            if (st == AssistantState.LISTENING) {
+                if (!spoke) {
+                    VoiceLatencyTracker.onUserSpeechStart()
+                } else {
+                    VoiceLatencyTracker.onUserVoiceFrame()
+                }
+                spoke = true
+            }
+        }
+        if (st == AssistantState.SPEAKING) {
+            // হেডফোন থাকলে প্রতিধ্বনি নেই: সহজেই barge-in। স্পিকারে বললে শুধু বেশ জোরালো কণ্ঠে।
+            val threshold = if (headset) 0.35f else 0.75f
+            if (lvl > threshold) {
+                if (++bargeCount >= 5) {
+                    bargeCount = 0
+                    player.flush()
+                    _state.value = AssistantState.LISTENING
+                    spoke = true
+                    lastVoice = now
+                }
+            } else bargeCount = 0
+            // স্পিকারে AI-এর নিজের কণ্ঠের প্রতিধ্বনি সার্ভারে গেলে সার্ভার নিজেই AI-কে থামিয়ে দেয়;
+            // তাই হেডফোন ছাড়া AI বলার সময় মাইকের অডিও পাঠানো হয় না (half-duplex)।
+            if (!headset) return
+        }
+        client.sendAudio(data)
+    }
+
+    private var speakerDevice: AudioDeviceInfo? = null
+    private var speakerForced = false
+
+    /** হেডফোন না থাকলে AI-এর কণ্ঠ ইয়ারপিস নয়, ফোনের মূল স্পিকারে চালায়। */
+    @Suppress("DEPRECATION")
+    private fun routeToSpeaker() {
+        headset = headsetConnected()
+        speakerDevice = null
+        if (headset) return
+        try {
+            val am = app.getSystemService(AudioManager::class.java)
+            speakerDevice = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            am.isSpeakerphoneOn = true
+            speakerForced = true
+        } catch (_: Exception) {}
+    }
+
+    @Suppress("DEPRECATION")
+    private fun releaseSpeaker() {
+        if (!speakerForced) return
+        speakerForced = false
+        try { app.getSystemService(AudioManager::class.java).isSpeakerphoneOn = false } catch (_: Exception) {}
+    }
+
+    private fun headsetConnected(): Boolean = try {
+        val am = app.getSystemService(AudioManager::class.java)
+        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        }
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun handleTools(e: LiveEvent.ToolCall) {
+        _state.value = AssistantState.THINKING
+        scope.launch(Dispatchers.IO) {
+            val responses = e.calls.map { c ->
+                val r = try {
+                    coordinator.execute(c.name, c.args)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (ex: Exception) {
+                    JSONObject().put("ok", false).put("error", ex.javaClass.simpleName)
+                }
+                repo.addSystem("⚙ ${c.name}: " + if (r.optBoolean("ok")) "সফল" else "ব্যর্থ — " + r.optString("error"))
+                FunctionResponse(c.id, c.name, r)
+            }
+            client.sendToolResponses(responses)
+        }
+    }
+
+    // ---------- নিশ্চিতকরণ ----------
+
+    private suspend fun requestConfirmation(message: String): Boolean {
+        val c = Confirmation(message)
+        _confirmation.value = c
+        VoiceService.notifyConfirmation(app)
+        val granted = withTimeoutOrNull(60_000) { c.result.await() } ?: false
+        _confirmation.value = null
+        return granted
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 5
+        const val CONTEXT_HISTORY_LIMIT = 20
+        const val IDLE_TIMEOUT_MS = 18_000L
+        const val LONG_GAP_MS = 30 * 60_000L
+    }
+}

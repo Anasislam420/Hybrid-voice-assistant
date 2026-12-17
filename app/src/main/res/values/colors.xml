@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#070B14</color>
+    <color name="bg_dark">#050810</color>
+    <color name="glass">#141D32</color>
+    <color name="glass_card">#161F36</color>
+    <color name="glass_stroke">#223254</color>
+    <color name="glass_stroke_neon">#3300F2FE</color>
+    <color name="cyan">#00F2FE</color>
+    <color name="cyan_dark">#0891B2</color>
+    <color name="purple">#8B5CF6</color>
+    <color name="purple_dark">#6D28D9</color>
+    <color name="magenta">#EC4899</color>
+    <color name="amber">#FBBF24</color>
+    <color name="slate">#64748B</color>
+    <color name="text">#F1F5F9</color>
+    <color name="muted">#94A3B8</color>
+    <color name="danger">#EF4444</color>
+    <color name="success">#10B981</color>
+</resources>
