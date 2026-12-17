@@ -610,6 +610,13 @@ class MainActivity : AppCompatActivity() {
         if (vm.engine.store.uiMode == AppUiMode.AVATAR) {
             b.avatarVideoView.resumePlayback()
         }
+        // অ্যাপ দৃশ্যমান থাকা অবস্থায় (Android 14+ FGS নীতিমালা মেনে) ওয়েক-ওয়ার্ড লিসেনিং চালু করা
+        if (vm.engine.store.wakeWordEnabled &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            vm.engine.wakeWordState.value == com.anas.ai.wakeword.WakeWordSessionState.OFF
+        ) {
+            vm.engine.enableWakeWordListening(persist = false)
+        }
     }
 
     override fun onDestroy() {

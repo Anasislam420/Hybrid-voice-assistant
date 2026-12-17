@@ -7,9 +7,10 @@
   - Mode-scoped SQLite chat history & `GlobalUserMemory` (`ConversationRepository`, `SystemPromptBuilder`)
   - Phase 1 Audio Pipeline (`AudioRecorder` 16kHz 40ms chunks, AEC/NS/AGC, 4s `CircularAudioRingBuffer`, `preRollQueue`, `VoiceService`, `BootReceiver` tappable boot notification)
   - Automation (`JarvisAccessibilityService`, `RootOperation`), WhatsApp Agent, Calling Agent, AURELIA AIDL Bridge, Proactive/Comic/Girlfriend/Email modules
-- **Implemented (Step 3 + Assistant + Far-Field Fix):**
-  - `ZeroDropHandoffManager` (`OFF -> LISTENING -> DETECTED -> CONNECTING -> SESSION -> LISTENING`) wired into `AssistantEngine` & `GeminiLiveClient` (buffers audio until `setupComplete`, flushes chronologically, handles overflow/timeout/failure, zero network audio before `DETECTED`).
-  - `WakeWordModelResolver` (loads user-trained `hey_anas.tflite` from `filesDir` or `assets`, with debug-only fallback).
-  - Official Android Digital Assistant registration (`AnasVoiceInteractionService`, `ACTION_ASSIST`, `ACTION_VOICE_COMMAND`, `SEARCH_LONG_PRESS`).
-  - Far-field sensitivity tuning (`VOICE_RECOGNITION` default, `0.0025f` gate, `0.35f` threshold).
-- **Pending:** Step 4 (Settings UI switch, notification Stop, call-pause & self-trigger suppression), Step 5 (Train & bundle `hey_anas.tflite` via Colab), Step 6 (Real-device benchmark).
+- **Implemented (Step 4):**
+  - `SecureKeyStore`: `wakeWordEnabled` (default `false`), `wakeWordThreshold`, `wakeWordGateThreshold`.
+  - `SettingsActivity` + `activity_settings.xml`: Wake-word on/off switch (default off), status readout, `hey_anas.tflite` file importer (`WakeWordModelResolver.isValidTfliteBytes`), Battery Optimization exemption button, and Default Digital Assistant shortcut.
+  - `VoiceService`: Notification Stop button disables wake-word & stops session; live status text for `LISTENING` / `PAUSED_FOR_CALL`.
+  - `AssistantEngine`: `AudioManager.AudioRecordingCallback` pauses wake-word when phone call / `CallAudioRecorder` / external app uses mic and resumes afterward; post-speech `800ms` self-trigger suppression while `AudioPlayer` speaks.
+  - `MainActivity`: starts background wake-word service only while app is visible in foreground (`onResume`).
+- **Pending:** Step 5 (Train & import/bundle `hey_anas.tflite` via Colab), Step 6 (Real-device benchmark: 1m/3m 50x detection, 1h TV false-trigger, latency, screen-off battery).

@@ -602,6 +602,85 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
+        <!-- ওয়েক-ওয়ার্ড ও ডিজিটাল অ্যাসিস্ট্যান্ট -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_glass"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="ওয়েক-ওয়ার্ড ও সিস্টেম অ্যাসিস্ট্যান্ট"
+                android:textColor="@color/cyan"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="4dp"
+                android:paddingBottom="6dp"
+                android:text="ডিফল্ট বন্ধ থাকে। চালু করলে স্ক্রিন বন্ধ থাকলেও &quot;Hey Anas&quot; শুনলে জিরো-ড্রপ হ্যান্ডঅফ শুরু হবে (কলের সময় স্বয়ংক্রিয়ভাবে বিরতিতে থাকবে)।"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchWakeWord"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="ব্যাকগ্রাউন্ড ওয়েক-ওয়ার্ড (Hey Anas)"
+                android:textColor="@color/text" />
+
+            <TextView
+                android:id="@+id/tvWakeWordStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_glass"
+                android:padding="8dp"
+                android:textColor="@color/text"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnImportWakeWordModel"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="hey_anas.tflite মডেল ইমপোর্ট করুন" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnBatteryOpt"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:text="ব্যাটারি ছাড়"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnDefaultAssistant"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="ডিফল্ট অ্যাসিস্ট্যান্ট"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- ANAS AI 3.0 — AI Calling Agent -->
         <LinearLayout
             android:layout_width="match_parent"

@@ -101,6 +101,19 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         get() = prefs.getString(KEY_GIRLFRIEND_QUIET, "SILENT") ?: "SILENT"
         set(v) = prefs.edit().putString(KEY_GIRLFRIEND_QUIET, v).apply()
 
+    // ---- Wake-Word Settings (default OFF) ----
+    var wakeWordEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, false)
+        set(v) = prefs.edit().putBoolean(KEY_WAKE_WORD_ENABLED, v).apply()
+
+    var wakeWordThreshold: Float
+        get() = prefs.getFloat(KEY_WAKE_WORD_THRESHOLD, 0.35f)
+        set(v) = prefs.edit().putFloat(KEY_WAKE_WORD_THRESHOLD, v.coerceIn(0.1f, 0.95f)).apply()
+
+    var wakeWordGateThreshold: Float
+        get() = prefs.getFloat(KEY_WAKE_WORD_GATE_THRESHOLD, 0.0025f)
+        set(v) = prefs.edit().putFloat(KEY_WAKE_WORD_GATE_THRESHOLD, v.coerceIn(0.0005f, 0.1f)).apply()
+
     companion object {
         private const val KEY_API = "gemini_api_key"
         private const val KEY_API_FALLBACK = "gemini_api_key_fb"
@@ -113,6 +126,9 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         private const val KEY_GIRLFRIEND_INITIATIVE = "girlfriend_initiative_level"
         private const val KEY_GIRLFRIEND_MEMORY = "girlfriend_memory_enabled"
         private const val KEY_GIRLFRIEND_QUIET = "girlfriend_quiet_behavior"
+        private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
+        private const val KEY_WAKE_WORD_THRESHOLD = "wake_word_threshold"
+        private const val KEY_WAKE_WORD_GATE_THRESHOLD = "wake_word_gate_threshold"
 
         /** সেটিংসে বদলানো যায়; ব্যবহারের আগে "যাচাই ও সংরক্ষণ" চালিয়ে তালিকায় আছে কি না দেখে নিন। */
         const val DEFAULT_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"

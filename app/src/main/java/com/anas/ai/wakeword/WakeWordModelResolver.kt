@@ -72,6 +72,13 @@ object WakeWordModelResolver {
         ).takeIf { it.isReady }
     }
 
+    fun isValidTfliteBytes(bytes: ByteArray): Boolean =
+        bytes.size >= 1024 &&
+            bytes[4] == 'T'.code.toByte() &&
+            bytes[5] == 'F'.code.toByte() &&
+            bytes[6] == 'L'.code.toByte() &&
+            bytes[7] == '3'.code.toByte()
+
     private fun toDirectBuffer(bytes: ByteArray): ByteBuffer =
         ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).apply {
             put(bytes)

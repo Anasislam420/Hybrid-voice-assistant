@@ -46,6 +46,9 @@ class AudioRecorder {
     @Volatile
     private var lastNonZeroRmsMs = 0L
 
+    val activeAudioSessionId: Int
+        get() = try { record?.audioSessionId ?: -1 } catch (_: Throwable) { -1 }
+
     @SuppressLint("MissingPermission")
     fun start(
         scope: CoroutineScope,

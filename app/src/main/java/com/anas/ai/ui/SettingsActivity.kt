@@ -1,12 +1,20 @@
 package com.anas.ai.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.anas.ai.AnasApp
 import com.anas.ai.R
@@ -33,6 +41,29 @@ class SettingsActivity : AppCompatActivity() {
     private val messagingManager by lazy { (application as AnasApp).messagingManager }
     private val proactiveManager by lazy { (application as AnasApp).proactiveManager }
     private val charManager by lazy { CharacterManager.getInstance(this) }
+
+    private val wakeWordPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { res ->
+        val micOk = res[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (micOk) {
+            val started = engine.enableWakeWordListening()
+            b.switchWakeWord.isChecked = started
+        } else {
+            b.switchWakeWord.isChecked = false
+            engine.store.wakeWordEnabled = false
+            Toast.makeText(this, "ওয়েক-ওয়ার্ডের জন্য RECORD_AUDIO অনুমতি প্রয়োজন", Toast.LENGTH_SHORT).show()
+        }
+        refreshWakeWordStatus()
+    }
+
+    private val importModelLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        importCustomWakeWordModel(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,6 +112,7 @@ class SettingsActivity : AppCompatActivity() {
         setupProactiveUI()
         setupGirlfriendUI()
         setupAureliaBridgeUI()
+        setupWakeWordUI()
         b.btnOpenCallingAgentSettings.setOnClickListener {
             startActivity(Intent(this, CallingAgentSettingsActivity::class.java))
         }
@@ -442,6 +474,96 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun setupWakeWordUI() {
+        b.switchWakeWord.isChecked = engine.store.wakeWordEnabled
+        b.switchWakeWord.setOnCheckedChangeListener { _, checked ->
+            if (checked) {
+                val need = mutableListOf<String>()
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    need += Manifest.permission.RECORD_AUDIO
+                }
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    need += Manifest.permission.POST_NOTIFICATIONS
+                }
+                if (need.isNotEmpty()) {
+                    wakeWordPermLauncher.launch(need.toTypedArray())
+                } else {
+                    val started = engine.enableWakeWordListening()
+                    if (!started) {
+                        b.switchWakeWord.isChecked = false
+                        Toast.makeText(this, engine.lastError.value ?: "Wake-word start failed", Toast.LENGTH_SHORT).show()
+                    }
+                    refreshWakeWordStatus()
+                }
+            } else {
+                engine.disableWakeWordListening()
+                refreshWakeWordStatus()
+            }
+        }
+
+        b.btnImportWakeWordModel.setOnClickListener {
+            importModelLauncher.launch(arrayOf("*/*"))
+        }
+
+        b.btnBatteryOpt.setOnClickListener {
+            try {
+                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                startActivity(i)
+            } catch (_: Throwable) {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+        }
+
+        b.btnDefaultAssistant.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+            } catch (_: Throwable) {
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            }
+        }
+
+        refreshWakeWordStatus()
+    }
+
+    private fun importCustomWakeWordModel(uri: Uri) {
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes == null || !com.anas.ai.wakeword.WakeWordModelResolver.isValidTfliteBytes(bytes)) {
+                Toast.makeText(this, "বৈধ .tflite মডেল ফাইল বেছে নিন", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val dest = com.anas.ai.wakeword.WakeWordModelResolver.customModelFile(this)
+            dest.parentFile?.mkdirs()
+            dest.writeBytes(bytes)
+            val ok = engine.reloadWakeWordModel()
+            Toast.makeText(
+                this,
+                if (ok) "hey_anas.tflite সফলভাবে ইমপোর্ট হয়েছে" else "ফাইল সেভ হয়েছে, তবে মডেল লোড হয়নি",
+                Toast.LENGTH_SHORT
+            ).show()
+            refreshWakeWordStatus()
+        } catch (t: Throwable) {
+            Toast.makeText(this, "ইমপোর্ট ব্যর্থ: ${t.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun refreshWakeWordStatus() {
+        val resolved = com.anas.ai.wakeword.WakeWordModelResolver.resolveClassifier(this)
+        val modelLabel = when {
+            resolved == null -> "পাওয়া যায়নি (hey_anas.tflite ইমপোর্ট করুন)"
+            resolved.isCustomHeyAnas -> "hey_anas.tflite (কাস্টম প্রস্তুত)"
+            else -> "${resolved.modelName} (Debug টেস্ট মডেল)"
+        }
+        val pm = getSystemService(PowerManager::class.java)
+        val batteryExempt = pm?.isIgnoringBatteryOptimizations(packageName) == true
+        val stateLabel = if (engine.wakeWordPausedForCall.value) "PAUSED_FOR_CALL" else engine.wakeWordState.value.name
+        b.tvWakeWordStatus.text = "অবস্থা: $stateLabel\nমডেল: $modelLabel\nব্যাটারি ছাড়: ${if (batteryExempt) "অনুমোদিত" else "চালু করুন (স্ক্রিন বন্ধে স্থিরতার জন্য)"}"
     }
 
     private fun save(key: String, model: String) {

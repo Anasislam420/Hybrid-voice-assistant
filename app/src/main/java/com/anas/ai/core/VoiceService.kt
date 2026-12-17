@@ -31,7 +31,9 @@ class VoiceService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 releaseWakeLock()
-                (application as AnasApp).engine.stopSession()
+                val engine = (application as AnasApp).engine
+                engine.disableWakeWordListening(persist = true)
+                engine.stopSession()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -58,12 +60,9 @@ class VoiceService : Service() {
 
         acquireWakeLock()
         createChannel(this)
-        val isMuted = (application as AnasApp).engine.isMicMuted.value
-        val n = buildNotification(
-            this,
-            if (isMuted) "মাইক্রোফোন মিউট করা হয়েছে" else getString(R.string.notif_text),
-            isMuted
-        )
+        val engine = (application as AnasApp).engine
+        val isMuted = engine.isMicMuted.value
+        val n = buildNotification(this, statusTextForEngine(this, engine, isMuted), isMuted)
         if (Build.VERSION.SDK_INT >= 30) {
             startForeground(
                 NOTIF_ID,
@@ -117,6 +116,27 @@ class VoiceService : Service() {
 
         fun stop(ctx: Context) {
             ctx.stopService(Intent(ctx, VoiceService::class.java))
+        }
+
+        fun refreshNotification(ctx: Context) {
+            try {
+                val engine = (ctx.applicationContext as AnasApp).engine
+                val muted = engine.isMicMuted.value
+                val nm = ctx.getSystemService(NotificationManager::class.java)
+                nm.notify(NOTIF_ID, buildNotification(ctx, statusTextForEngine(ctx, engine, muted), muted))
+            } catch (_: Exception) {}
+        }
+
+        private fun statusTextForEngine(ctx: Context, engine: AssistantEngine, muted: Boolean): String {
+            if (muted) return "মাইক্রোফোন মিউট করা হয়েছে"
+            return when (engine.wakeWordState.value) {
+                com.anas.ai.wakeword.WakeWordSessionState.LISTENING ->
+                    if (engine.wakeWordPausedForCall.value) "কলের কারণে ওয়েক-ওয়ার্ড বিরতিতে আছে"
+                    else "ওয়েক-ওয়ার্ড শুনছি (Hey Anas)…"
+                com.anas.ai.wakeword.WakeWordSessionState.DETECTED,
+                com.anas.ai.wakeword.WakeWordSessionState.CONNECTING -> "সংযুক্ত হচ্ছে…"
+                else -> ctx.getString(R.string.notif_text)
+            }
         }
 
         fun notifyConfirmation(ctx: Context) {

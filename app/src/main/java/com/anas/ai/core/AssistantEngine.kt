@@ -5,8 +5,12 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.anas.ai.R
 import com.anas.ai.audio.AudioFrame
@@ -77,14 +81,37 @@ class AssistantEngine(private val app: Application) {
     val isMicMuted: StateFlow<Boolean> = _isMicMuted.asStateFlow()
     private val _wakeWordState = MutableStateFlow(WakeWordSessionState.OFF)
     val wakeWordState: StateFlow<WakeWordSessionState> = _wakeWordState.asStateFlow()
+    private val _wakeWordPausedForCall = MutableStateFlow(false)
+    val wakeWordPausedForCall: StateFlow<Boolean> = _wakeWordPausedForCall.asStateFlow()
 
     private val handoffManager = ZeroDropHandoffManager { nextState ->
         _wakeWordState.value = nextState
+        VoiceService.refreshNotification(app)
     }
     private var wakeWordEngine: WakeWordEngine? = null
     private var wakeWordHub: WakeWordHubController? = null
     @Volatile private var wakeWordEnabled = false
+    @Volatile private var suppressWakeUntilMs = 0L
     private var connectTimeoutJob: Job? = null
+    private var recordingCallbackRegistered = false
+
+    private val audioRecordingCallback = object : AudioManager.AudioRecordingCallback() {
+        override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+            if (!wakeWordEnabled) return
+            val mySessionId = recorder.activeAudioSessionId
+            val externalActive = configs?.any { cfg ->
+                cfg.clientAudioSessionId != mySessionId
+            } ?: false
+            val am = app.getSystemService(AudioManager::class.java)
+            val inCallMode = am != null && (am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION)
+
+            if ((externalActive || inCallMode) && !sessionActive) {
+                pauseWakeWordForCall()
+            } else if (!externalActive && !inCallMode && _wakeWordPausedForCall.value) {
+                resumeWakeWordAfterCall()
+            }
+        }
+    }
 
     fun toggleMicMute(): Boolean {
         val next = !_isMicMuted.value
@@ -164,26 +191,34 @@ class AssistantEngine(private val app: Application) {
      * ধাপ ৩: ওয়েক-ওয়ার্ড লিসেনিং চালু করা (OFF -> LISTENING)।
      * ওয়েকের আগে কোনো অডিও নেটওয়ার্কে পাঠানো বা ডিস্কে সেভ করা হয় না।
      */
-    fun enableWakeWordListening(customEngine: WakeWordEngine? = null): Boolean {
+    fun enableWakeWordListening(customEngine: WakeWordEngine? = null, persist: Boolean = true): Boolean {
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             _error.value = app.getString(R.string.err_no_mic)
             return false
         }
-        val eng = customEngine ?: wakeWordEngine ?: WakeWordModelResolver.createEngineIfAvailable(app)
+        val cfg = com.anas.ai.wakeword.WakeWordConfig(
+            threshold = store.wakeWordThreshold,
+            consecutiveFrames = 1
+        )
+        val eng = customEngine ?: wakeWordEngine ?: WakeWordModelResolver.createEngineIfAvailable(app, cfg)
         if (eng == null || !eng.isReady) {
             _error.value = "Wake-word model not found (hey_anas.tflite)"
             return false
         }
         wakeWordEngine = eng
         wakeWordEnabled = true
+        _wakeWordPausedForCall.value = false
+        if (persist) store.wakeWordEnabled = true
 
-        val gate = AdaptiveEnergyGate()
+        val gate = AdaptiveEnergyGate(baseThresholdRms = store.wakeWordGateThreshold)
         val hub = WakeWordHubController(recorder, eng, gate, enableBeepOnDetect = false)
         wakeWordHub = hub
 
         eng.start(
             onDetected = { det -> onWakeWordDetected(det.modelName, det.score) }
         )
+
+        registerAudioRecordingCallbackIfNeeded()
 
         if (!sessionActive) {
             handoffManager.startListening()
@@ -195,22 +230,80 @@ class AssistantEngine(private val app: Application) {
             return false
         }
         VoiceService.start(app)
+        VoiceService.refreshNotification(app)
         return true
     }
 
-    fun disableWakeWordListening() {
+    fun disableWakeWordListening(persist: Boolean = true) {
         wakeWordEnabled = false
+        _wakeWordPausedForCall.value = false
+        if (persist) store.wakeWordEnabled = false
+        unregisterAudioRecordingCallback()
         wakeWordEngine?.stop()
         wakeWordHub = null
         if (!sessionActive) {
             recorder.stop()
             handoffManager.stopAll()
             VoiceService.stop(app)
+        } else {
+            VoiceService.refreshNotification(app)
         }
     }
 
+    fun reloadWakeWordModel(): Boolean {
+        val wasEnabled = wakeWordEnabled || store.wakeWordEnabled
+        wakeWordEngine?.close()
+        wakeWordEngine = null
+        wakeWordHub = null
+        return if (wasEnabled) enableWakeWordListening(persist = false) else WakeWordModelResolver.resolveClassifier(app) != null
+    }
+
+    /**
+     * ফোন কল বা অন্য কোনো অ্যাপ (যেমন CallAudioRecorder) মাইক নিলে ওয়েক-ওয়ার্ড পজ করে।
+     */
+    fun pauseWakeWordForCall() {
+        if (!wakeWordEnabled || _wakeWordPausedForCall.value) return
+        Log.i("AssistantEngine", "Pausing wake-word: external mic / call active")
+        _wakeWordPausedForCall.value = true
+        wakeWordEngine?.stop()
+        if (!sessionActive) {
+            recorder.stop()
+        }
+        VoiceService.refreshNotification(app)
+    }
+
+    /**
+     * কল বা অন্য অ্যাপের মাইক ব্যবহার শেষ হলে ওয়েক-ওয়ার্ড পুনরায় চালু করে।
+     */
+    fun resumeWakeWordAfterCall() {
+        if (!wakeWordEnabled || !_wakeWordPausedForCall.value) return
+        Log.i("AssistantEngine", "Resuming wake-word after call / external mic release")
+        _wakeWordPausedForCall.value = false
+        if (!sessionActive) {
+            enableWakeWordListening(persist = false)
+        }
+    }
+
+    private fun registerAudioRecordingCallbackIfNeeded() {
+        if (recordingCallbackRegistered) return
+        try {
+            val am = app.getSystemService(AudioManager::class.java) ?: return
+            am.registerAudioRecordingCallback(audioRecordingCallback, Handler(Looper.getMainLooper()))
+            recordingCallbackRegistered = true
+        } catch (_: Throwable) {}
+    }
+
+    private fun unregisterAudioRecordingCallback() {
+        if (!recordingCallbackRegistered) return
+        try {
+            app.getSystemService(AudioManager::class.java)?.unregisterAudioRecordingCallback(audioRecordingCallback)
+        } catch (_: Throwable) {}
+        recordingCallbackRegistered = false
+    }
+
     private fun onWakeWordDetected(modelName: String, score: Float) {
-        if (!wakeWordEnabled || sessionActive) return
+        if (!wakeWordEnabled || sessionActive || _wakeWordPausedForCall.value) return
+        if (SystemClock.elapsedRealtime() < suppressWakeUntilMs) return
         if (store.apiKey == null) {
             _error.value = app.getString(R.string.err_no_key)
             return
@@ -337,15 +430,16 @@ class AssistantEngine(private val app: Application) {
         _state.value = AssistantState.OFFLINE
         _confirmation.value?.result?.complete(false)
         repo.endTurn()
-        if (wakeWordEnabled) {
+        if (wakeWordEnabled && !_wakeWordPausedForCall.value) {
             // সেশন শেষ হলেও ওয়েক-ওয়ার্ড লিসেনিংয়ের জন্য মাইক রিস্টার্ট না করে LISTENING-এ ফিরে যাওয়া
+            suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
             handoffManager.onSessionEnded(resumeListening = true)
             wakeWordHub?.gate?.reset()
             wakeWordEngine?.reset()
         } else {
             recorder.stop()
             handoffManager.stopAll()
-            VoiceService.stop(app)
+            if (!wakeWordEnabled) VoiceService.stop(app)
         }
         if (message != null) _error.value = message
     }
@@ -479,17 +573,20 @@ class AssistantEngine(private val app: Application) {
                     _state.value = AssistantState.SPEAKING
                 }
                 spoke = false
+                suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 player.enqueue(e.pcm)
             }
             LiveEvent.Interrupted -> {
                 VoiceLatencyTracker.onTurnInterrupted()
                 player.flush()
+                suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 repo.endTurn()
                 if (sessionActive) _state.value = AssistantState.LISTENING
             }
             LiveEvent.TurnComplete -> scope.launch {
                 while (player.pendingMs() > 0) delay(50)
                 delay(250)
+                suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 VoiceLatencyTracker.onPlaybackComplete()
                 repo.endTurn()
                 lastUserActivityMs = SystemClock.elapsedRealtime()
@@ -548,8 +645,14 @@ class AssistantEngine(private val app: Application) {
                 spoke = true
             }
         }
-        // Wake-word LISTENING অবস্থায় স্থানীয়ভাবে ডিটেকশন চলে; নেটওয়ার্কে কিছুই যায় না
-        if (!sessionActive && wakeWordEnabled && handoffManager.state == WakeWordSessionState.LISTENING) {
+        // Wake-word LISTENING অবস্থায় স্থানীয়ভাবে ডিটেকশন চলে; নেটওয়ার্কে কিছুই যায় না।
+        // অ্যাসিস্ট্যান্ট কথা বলার সময় (বা বলার পর ৮০০ms পর্যন্ত) নিজের কণ্ঠে সেলফ-ট্রিগার রোধ করা হয়।
+        if (!sessionActive && wakeWordEnabled && !_wakeWordPausedForCall.value &&
+            handoffManager.state == WakeWordSessionState.LISTENING
+        ) {
+            if (st == AssistantState.SPEAKING || player.pendingMs() > 0 || now < suppressWakeUntilMs) {
+                return
+            }
             wakeWordHub?.handleAudioFrame(frame, now)
             return
         }
@@ -642,5 +745,6 @@ class AssistantEngine(private val app: Application) {
         const val CONTEXT_HISTORY_LIMIT = 20
         const val IDLE_TIMEOUT_MS = 18_000L
         const val LONG_GAP_MS = 30 * 60_000L
+        const val POST_SPEECH_ECHO_SUPPRESS_MS = 800L
     }
 }
