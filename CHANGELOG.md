@@ -1,0 +1,11 @@
+# CHANGELOG.md — ANAS AI (`com.anas.ai`)
+
+## [Unreleased] - `feature/wake-word`
+- Fixed `BootReceiver` to post a tappable ready notification (`VoiceService.notifyBootReady`) instead of starting a `microphone` foreground service directly on boot (Android 14+ compliance).
+- Added `AGENT_RULES.md`, `PROJECT_STATE.md`, `ARCHITECTURE.md`, and `CHANGELOG.md`.
+- (Step 1) Added LiteRT/TFLite on-device `WakeWordEngine` & `OpenWakeWordEngine` pipeline (`melspectrogram` → `embedding_model` → `classifier`) with 1280-sample (80ms) accumulation, separate inference thread, zero hot-loop allocation, and Python-vs-Android parity verification.
+
+## [2.0.0] - `main`
+- Implemented Mode-Scoped SQLite Chat History & Context Isolation (`modeId`), `GlobalUserMemory`, `IdleTimer` + Time-Awareness, and updated Girlfriend Mode persona.
+- Implemented Phase 1 Low-Latency Audio Pipeline (`CircularAudioRingBuffer`, `preRollQueue`, AEC/NS/AGC, `VoiceService` `WakeLock`, Dead Mic recovery).
+- Fixed 3 pre-existing `ComicEntertainmentEngine` unit tests and updated `README.md`.

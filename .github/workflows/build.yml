@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "feature/**"]
   workflow_dispatch:
 
 jobs:
@@ -37,6 +37,9 @@ jobs:
 
       - name: Build debug APK
         run: gradle :app:assembleDebug
+
+      - name: Report APK size
+        run: ls -lh app/build/outputs/apk/debug/*.apk
 
       - uses: actions/upload-artifact@v4
         with:
