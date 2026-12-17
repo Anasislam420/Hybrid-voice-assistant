@@ -33,7 +33,7 @@ class WakeWordDebugTestActivity : AppCompatActivity() {
     private var engine: OpenWakeWordEngine? = null
     private var hub: WakeWordHubController? = null
 
-    private var selectedAudioSource = MediaRecorder.AudioSource.VOICE_COMMUNICATION
+    private var selectedAudioSource = MediaRecorder.AudioSource.VOICE_RECOGNITION
     private var selectedModelName = "hey_jarvis"
     private var selectedModelAsset = "wakeword/hey_jarvis_v0.1.tflite"
     private var gateBypass = false
@@ -128,7 +128,7 @@ class WakeWordDebugTestActivity : AppCompatActivity() {
         val eng = engine ?: OpenWakeWordEngine.fromAssets(
             context = this,
             classifierAssetPath = selectedModelAsset,
-            config = WakeWordConfig(modelName = selectedModelName, threshold = 0.5f, consecutiveFrames = 2)
+            config = WakeWordConfig(modelName = selectedModelName, threshold = 0.35f, consecutiveFrames = 1)
         ).also { engine = it }
 
         if (!eng.isReady) {

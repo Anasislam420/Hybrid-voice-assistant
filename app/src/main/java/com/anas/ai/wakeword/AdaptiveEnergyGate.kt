@@ -12,8 +12,8 @@ class AdaptiveEnergyGate(
     @Volatile var adaptiveEnabled: Boolean = true,
     @Volatile var hangoverMs: Long = DEFAULT_HANGOVER_MS,
     val preRollBytes: Int = DEFAULT_PRE_ROLL_BYTES,
-    private val noiseMultiplier: Float = 2.5f,
-    private val maxAdaptiveThresholdRms: Float = 0.035f,
+    private val noiseMultiplier: Float = 1.8f,
+    private val maxAdaptiveThresholdRms: Float = 0.025f,
 ) {
     data class Decision(
         val isOpen: Boolean,
@@ -69,8 +69,8 @@ class AdaptiveEnergyGate(
     }
 
     companion object {
-        const val DEFAULT_BASE_THRESHOLD_RMS = 0.006f
-        const val DEFAULT_HANGOVER_MS = 1_200L
+        const val DEFAULT_BASE_THRESHOLD_RMS = 0.0025f
+        const val DEFAULT_HANGOVER_MS = 1_800L
         // ~2 seconds at 16 kHz, mono, PCM16 = 16,000 * 2 * 2 = 64,000 bytes
         const val DEFAULT_PRE_ROLL_BYTES = 64_000
     }

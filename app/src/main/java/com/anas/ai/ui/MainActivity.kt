@@ -792,13 +792,24 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Throwable) {}
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
     private fun handleIntent(intent: Intent?) {
         try {
-            if (intent?.action == com.anas.ai.core.VoiceService.ACTION_REARM_MIC) {
+            val action = intent?.action
+            if (action == com.anas.ai.core.VoiceService.ACTION_REARM_MIC) {
                 vm.engine.rearmMic()
                 return
             }
-            if (intent?.getBooleanExtra(com.anas.ai.proactive.ProactiveAssistantManager.EXTRA_START_VOICE, false) == true) {
+            if (action == Intent.ACTION_ASSIST ||
+                action == Intent.ACTION_VOICE_COMMAND ||
+                action == "android.intent.action.SEARCH_LONG_PRESS" ||
+                intent?.getBooleanExtra(com.anas.ai.proactive.ProactiveAssistantManager.EXTRA_START_VOICE, false) == true
+            ) {
                 if (vm.state.value == AssistantState.OFFLINE) {
                     ensurePermissionThenStart()
                 }

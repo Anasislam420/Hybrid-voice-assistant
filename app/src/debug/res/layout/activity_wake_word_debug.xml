@@ -157,7 +157,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="Gate Base Threshold: 0.006"
+            android:text="Gate Base Threshold: 0.0025"
             android:textColor="#F0F6FC"
             android:textSize="15sp" />
 
@@ -167,7 +167,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:max="49"
-            android:progress="5" />
+            android:progress="2" />
 
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/swAdaptive"
@@ -208,15 +208,16 @@
                 android:id="@+id/rbVoiceComm"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:checked="true"
-                android:text="VOICE_COMMUNICATION (Hardware AEC)"
+                android:checked="false"
+                android:text="VOICE_COMMUNICATION (Near-field / Hardware AEC)"
                 android:textColor="#C9D1D9" />
 
             <RadioButton
                 android:id="@+id/rbVoiceRec"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="VOICE_RECOGNITION (Clean / Far-field)"
+                android:checked="true"
+                android:text="VOICE_RECOGNITION (Far-field 1-3m Recommended)"
                 android:textColor="#C9D1D9" />
         </RadioGroup>
 

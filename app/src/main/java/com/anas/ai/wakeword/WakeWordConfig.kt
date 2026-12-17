@@ -6,8 +6,8 @@ package com.anas.ai.wakeword
  */
 data class WakeWordConfig(
     val modelName: String = "hey_anas",
-    val threshold: Float = 0.5f,
-    val consecutiveFrames: Int = 2,
+    val threshold: Float = 0.35f,
+    val consecutiveFrames: Int = 1,
     val cooldownMs: Long = 2_000L,
     val sampleRate: Int = 16_000,
     val frameSamples: Int = 1280,
