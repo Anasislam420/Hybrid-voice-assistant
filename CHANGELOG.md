@@ -3,6 +3,8 @@
 ## [Unreleased] - `feature/wake-word`
 - Fixed `BootReceiver` to post a tappable ready notification (`VoiceService.notifyBootReady`) instead of starting a `microphone` foreground service directly on boot (Android 14+ compliance).
 - Added `AGENT_RULES.md`, `PROJECT_STATE.md`, `ARCHITECTURE.md`, and `CHANGELOG.md`.
+- (Step 3) Added `ZeroDropHandoffManager` (`OFF -> LISTENING -> DETECTED -> CONNECTING -> SESSION -> LISTENING`) & `WakeWordModelResolver` (`hey_anas.tflite`), wired into `AssistantEngine` and `GeminiLiveClient` (`setupComplete` flush, timeout/overflow handling).
+- Added Official Android Digital Assistant registration (`AnasVoiceInteractionService`, `ACTION_ASSIST`, `ACTION_VOICE_COMMAND`) and far-field wake-word tuning (`VOICE_RECOGNITION`, `0.0025f` gate, `0.35f` threshold).
 - (Step 2) Connected `WakeWordEngine` to `AudioRecorder` via `WakeWordHubController` + `AdaptiveEnergyGate` (hangover + ~2s pre-roll reset/flush, `POOL_CAPACITY=64`), and added debug-only `WakeWordDebugTestActivity`.
 - (Step 1) Added LiteRT/TFLite on-device `WakeWordEngine` & `OpenWakeWordEngine` pipeline (`melspectrogram` → `embedding_model` → `classifier`) with 1280-sample (80ms) accumulation, separate inference thread, zero hot-loop allocation, and Python-vs-Android parity verification.
 

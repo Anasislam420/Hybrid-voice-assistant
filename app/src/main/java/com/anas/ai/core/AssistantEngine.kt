@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.anas.ai.R
@@ -19,6 +20,12 @@ import com.anas.ai.gemini.GeminiLiveClient
 import com.anas.ai.gemini.LiveEvent
 import com.anas.ai.root.RootCapabilityChecker
 import com.anas.ai.root.RootCommandExecutor
+import com.anas.ai.wakeword.AdaptiveEnergyGate
+import com.anas.ai.wakeword.WakeWordEngine
+import com.anas.ai.wakeword.WakeWordHubController
+import com.anas.ai.wakeword.WakeWordModelResolver
+import com.anas.ai.wakeword.WakeWordSessionState
+import com.anas.ai.wakeword.ZeroDropHandoffManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +75,16 @@ class AssistantEngine(private val app: Application) {
     val confirmation: StateFlow<Confirmation?> = _confirmation.asStateFlow()
     private val _isMicMuted = MutableStateFlow(false)
     val isMicMuted: StateFlow<Boolean> = _isMicMuted.asStateFlow()
+    private val _wakeWordState = MutableStateFlow(WakeWordSessionState.OFF)
+    val wakeWordState: StateFlow<WakeWordSessionState> = _wakeWordState.asStateFlow()
+
+    private val handoffManager = ZeroDropHandoffManager { nextState ->
+        _wakeWordState.value = nextState
+    }
+    private var wakeWordEngine: WakeWordEngine? = null
+    private var wakeWordHub: WakeWordHubController? = null
+    @Volatile private var wakeWordEnabled = false
+    private var connectTimeoutJob: Job? = null
 
     fun toggleMicMute(): Boolean {
         val next = !_isMicMuted.value
@@ -129,16 +146,124 @@ class AssistantEngine(private val app: Application) {
         idleTriggeredForTurn = false
         lastUserActivityMs = SystemClock.elapsedRealtime()
         client.resumptionHandle = null
+        handoffManager.startManualConnecting()
         VoiceService.start(app)
         VoiceService.cancelDeadMicNotification(app)
         routeToSpeaker()
         player.start(scope, speakerDevice)
-        // Zero-drop handoff: WebSocket কানেক্ট হওয়ার আগেই Shared Mic Hub চালু করে Pre-roll-এ অডিও জমা রাখা
+        // Zero-drop handoff: WebSocket কানেক্ট হওয়ার আগেই Shared Mic Hub চালু করে বাফারিং শুরু করা
         if (!startMicHub()) {
             stopSession(app.getString(R.string.err_mic_init))
             return
         }
+        startConnectTimeoutWatchdog()
         scope.launch { connect() }
+    }
+
+    /**
+     * ধাপ ৩: ওয়েক-ওয়ার্ড লিসেনিং চালু করা (OFF -> LISTENING)।
+     * ওয়েকের আগে কোনো অডিও নেটওয়ার্কে পাঠানো বা ডিস্কে সেভ করা হয় না।
+     */
+    fun enableWakeWordListening(customEngine: WakeWordEngine? = null): Boolean {
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            _error.value = app.getString(R.string.err_no_mic)
+            return false
+        }
+        val eng = customEngine ?: wakeWordEngine ?: WakeWordModelResolver.createEngineIfAvailable(app)
+        if (eng == null || !eng.isReady) {
+            _error.value = "Wake-word model not found (hey_anas.tflite)"
+            return false
+        }
+        wakeWordEngine = eng
+        wakeWordEnabled = true
+
+        val gate = AdaptiveEnergyGate()
+        val hub = WakeWordHubController(recorder, eng, gate, enableBeepOnDetect = false)
+        wakeWordHub = hub
+
+        eng.start(
+            onDetected = { det -> onWakeWordDetected(det.modelName, det.score) }
+        )
+
+        if (!sessionActive) {
+            handoffManager.startListening()
+        }
+        if (!startMicHub(MediaRecorder.AudioSource.VOICE_RECOGNITION)) {
+            wakeWordEnabled = false
+            handoffManager.stopAll()
+            _error.value = app.getString(R.string.err_mic_init)
+            return false
+        }
+        VoiceService.start(app)
+        return true
+    }
+
+    fun disableWakeWordListening() {
+        wakeWordEnabled = false
+        wakeWordEngine?.stop()
+        wakeWordHub = null
+        if (!sessionActive) {
+            recorder.stop()
+            handoffManager.stopAll()
+            VoiceService.stop(app)
+        }
+    }
+
+    private fun onWakeWordDetected(modelName: String, score: Float) {
+        if (!wakeWordEnabled || sessionActive) return
+        if (store.apiKey == null) {
+            _error.value = app.getString(R.string.err_no_key)
+            return
+        }
+        // DETECTED: মাইক বন্ধ বা রিস্টার্ট না করেই রিং বাফারের ~1.5s অডিওসহ হ্যান্ডঅফ বাফারিং শুরু
+        val preRoll = recorder.ringBuffer.readLastBytes(ZeroDropHandoffManager.WAKE_PREROLL_BYTES)
+        if (!handoffManager.onWakeWordDetected(preRoll)) return
+
+        _error.value = null
+        sessionActive = true
+        attempts = 0
+        historyInjectedForSession = false
+        idleTriggeredForTurn = false
+        lastUserActivityMs = SystemClock.elapsedRealtime()
+        client.resumptionHandle = null
+        repo.addSystem("🎙 ওয়েক-ওয়ার্ড ($modelName: ${"%.2f".format(score)})")
+
+        routeToSpeaker()
+        player.start(scope, speakerDevice)
+        startConnectTimeoutWatchdog()
+        scope.launch { connect() }
+    }
+
+    private fun startConnectTimeoutWatchdog() {
+        connectTimeoutJob?.cancel()
+        connectTimeoutJob = scope.launch {
+            delay(ZeroDropHandoffManager.CONNECT_TIMEOUT_MS)
+            if (sessionActive && handoffManager.state == WakeWordSessionState.CONNECTING) {
+                handleHandoffFailureOrTimeout("সংযোগ টাইমআউট (${ZeroDropHandoffManager.CONNECT_TIMEOUT_MS / 1000}s)")
+            }
+        }
+    }
+
+    private fun handleHandoffFailureOrTimeout(reason: String) {
+        connectTimeoutJob?.cancel()
+        reconnectJob?.cancel()
+        idleTimerJob?.cancel()
+        sessionActive = false
+        client.close()
+        player.stop()
+        releaseSpeaker()
+        spoke = false
+        _level.value = 0f
+        _state.value = AssistantState.OFFLINE
+        _error.value = reason
+        handoffManager.onConnectionFailedOrTimeout(reason, resumeListening = wakeWordEnabled)
+        if (wakeWordEnabled) {
+            wakeWordHub?.gate?.reset()
+            wakeWordEngine?.reset()
+        } else {
+            recorder.stop()
+            VoiceService.stop(app)
+        }
     }
 
     /**
@@ -146,18 +271,22 @@ class AssistantEngine(private val app: Application) {
      */
     fun rearmMic() {
         VoiceService.cancelDeadMicNotification(app)
-        if (!sessionActive) {
+        if (!sessionActive && !wakeWordEnabled) {
             startSession()
             return
         }
         recorder.stop()
-        if (!startMicHub()) {
+        val src = if (wakeWordEnabled) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        if (!startMicHub(src)) {
             stopSession(app.getString(R.string.err_mic_init))
         }
     }
 
-    private fun startMicHub(): Boolean = recorder.startHub(
+    private fun startMicHub(
+        audioSource: Int = if (wakeWordEnabled) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.VOICE_COMMUNICATION
+    ): Boolean = recorder.startHub(
         scope = scope,
+        audioSource = audioSource,
         onDeadMic = { VoiceService.notifyDeadMic(app) },
         onFrame = ::onMicFrame
     )
@@ -197,9 +326,9 @@ class AssistantEngine(private val app: Application) {
 
     fun stopSession(message: String? = null) {
         sessionActive = false
+        connectTimeoutJob?.cancel()
         reconnectJob?.cancel()
         idleTimerJob?.cancel()
-        recorder.stop()
         client.close()
         player.stop()
         releaseSpeaker()
@@ -208,7 +337,16 @@ class AssistantEngine(private val app: Application) {
         _state.value = AssistantState.OFFLINE
         _confirmation.value?.result?.complete(false)
         repo.endTurn()
-        VoiceService.stop(app)
+        if (wakeWordEnabled) {
+            // সেশন শেষ হলেও ওয়েক-ওয়ার্ড লিসেনিংয়ের জন্য মাইক রিস্টার্ট না করে LISTENING-এ ফিরে যাওয়া
+            handoffManager.onSessionEnded(resumeListening = true)
+            wakeWordHub?.gate?.reset()
+            wakeWordEngine?.reset()
+        } else {
+            recorder.stop()
+            handoffManager.stopAll()
+            VoiceService.stop(app)
+        }
         if (message != null) _error.value = message
     }
 
@@ -315,6 +453,7 @@ class AssistantEngine(private val app: Application) {
     private fun handle(e: LiveEvent) {
         when (e) {
             LiveEvent.Connected -> {
+                connectTimeoutJob?.cancel()
                 attempts = 0
                 _error.value = null
                 if (!historyInjectedForSession) {
@@ -324,6 +463,9 @@ class AssistantEngine(private val app: Application) {
                         client.sendHistoryContext(recent)
                     }
                 }
+                // setupComplete-এর পর বাফারে জমা সমস্ত প্রি-রোল ও হ্যান্ডঅফ অডিও ক্রমানুসারে ফ্লাশ করা
+                handoffManager.onSetupComplete { chunk -> client.sendAudioDirect(chunk) }
+                client.flushPreRoll()
                 lastUserActivityMs = SystemClock.elapsedRealtime()
                 idleTriggeredForTurn = false
                 startIdleTimer()
@@ -373,7 +515,11 @@ class AssistantEngine(private val app: Application) {
                 if (e.fatal) {
                     val msg = if (e.code in 400..499) app.getString(R.string.err_auth, e.code)
                     else app.getString(R.string.err_server_closed, e.code, e.reason)
-                    stopSession(msg)
+                    if (handoffManager.state == WakeWordSessionState.CONNECTING) {
+                        handleHandoffFailureOrTimeout(msg)
+                    } else {
+                        stopSession(msg)
+                    }
                 } else scheduleReconnect()
             }
         }
@@ -402,6 +548,11 @@ class AssistantEngine(private val app: Application) {
                 spoke = true
             }
         }
+        // Wake-word LISTENING অবস্থায় স্থানীয়ভাবে ডিটেকশন চলে; নেটওয়ার্কে কিছুই যায় না
+        if (!sessionActive && wakeWordEnabled && handoffManager.state == WakeWordSessionState.LISTENING) {
+            wakeWordHub?.handleAudioFrame(frame, now)
+            return
+        }
         if (st == AssistantState.SPEAKING) {
             // হেডফোন থাকলে প্রতিধ্বনি নেই: সহজেই barge-in। স্পিকারে বললে শুধু বেশ জোরালো কণ্ঠে।
             val threshold = if (headset) 0.35f else 0.75f
@@ -418,7 +569,7 @@ class AssistantEngine(private val app: Application) {
             // তাই হেডফোন ছাড়া AI বলার সময় মাইকের অডিও পাঠানো হয় না (half-duplex)।
             if (!headset) return
         }
-        client.sendAudio(data)
+        handoffManager.onAudioChunk(data) { chunk -> client.sendAudioDirect(chunk) }
     }
 
     private var speakerDevice: AudioDeviceInfo? = null

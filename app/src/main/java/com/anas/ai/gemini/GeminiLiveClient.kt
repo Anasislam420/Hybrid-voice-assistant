@@ -61,7 +61,6 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                 Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame...")
                 webSocket.send(buildSetup(model, systemPrompt, tools, voiceName).toString())
                 socketOpen = true
-                flushPreRoll(webSocket)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -177,7 +176,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     fun sendAudio(pcm16k: ByteArray) {
         if (pcm16k.isEmpty()) return
         val ws = socket ?: return
-        if (!socketOpen) {
+        if (!ready) {
             synchronized(preRollLock) {
                 if (preRollQueue.size >= MAX_PRE_ROLL_FRAMES) {
                     preRollQueue.removeFirst()
@@ -190,6 +189,20 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         sendAudioFrame(ws, pcm16k)
     }
 
+    /** setupComplete হওয়ার পর প্রি-রোল কিউতে থাকা ফ্রেমগুলো ক্রমানুসারে ফ্লাশ করে। */
+    fun flushPreRoll() {
+        val ws = socket ?: return
+        if (!ready) return
+        flushPreRoll(ws)
+    }
+
+    /** setupComplete হওয়ার পর সরাসরি WebSocket-এ একটি PCM16 ফ্রেম পাঠায়। */
+    fun sendAudioDirect(pcm16k: ByteArray) {
+        if (pcm16k.isEmpty() || !ready) return
+        val ws = socket ?: return
+        sendAudioFrame(ws, pcm16k)
+    }
+
     private fun flushPreRoll(ws: WebSocket) {
         val frames: List<ByteArray> = synchronized(preRollLock) {
             if (preRollQueue.isEmpty()) return
@@ -197,7 +210,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
             preRollQueue.clear()
             copy
         }
-        Log.i("GeminiLiveClient", "[PreRoll] Flushing ${frames.size} queued audio frames on open")
+        Log.i("GeminiLiveClient", "[PreRoll] Flushing ${frames.size} queued audio frames after setupComplete")
         frames.forEach { sendAudioFrame(ws, it) }
     }
 
