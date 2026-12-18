@@ -34,6 +34,15 @@ class LottieEarthOrbView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
+    var shadowAuraMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                glowOverlay.shadowMode = value
+                glowOverlay.invalidate()
+            }
+        }
+
     var state: AssistantState = AssistantState.OFFLINE
         set(value) {
             if (field != value) {
@@ -236,6 +245,7 @@ class LottieEarthOrbView @JvmOverloads constructor(
     private class RadialGlowLayer(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var intensity = 0.30f
+        var shadowMode = false
 
         fun updateGlow(nextIntensity: Float) {
             intensity = nextIntensity
@@ -251,6 +261,8 @@ class LottieEarthOrbView @JvmOverloads constructor(
             val cy = h * 0.5f
             val r = (min(w, h) * 0.48f).coerceAtLeast(10f)
             val t = AnasTheme.tokens
+            val c1 = if (shadowMode) 0xFF7C3AED.toInt() else t.accentBlue
+            val c2 = if (shadowMode) 0xFF312E81.toInt() else t.accentPink
 
             val alphaBlue = (75 + intensity * 95).toInt().coerceIn(50, 210)
             val alphaPink = (55 + intensity * 85).toInt().coerceIn(35, 185)
@@ -258,8 +270,8 @@ class LottieEarthOrbView @JvmOverloads constructor(
             paint.shader = RadialGradient(
                 cx, cy, r,
                 intArrayOf(
-                    Color.argb(alphaBlue, Color.red(t.accentBlue), Color.green(t.accentBlue), Color.blue(t.accentBlue)),
-                    Color.argb(alphaPink, Color.red(t.accentPink), Color.green(t.accentPink), Color.blue(t.accentPink)),
+                    Color.argb(alphaBlue, Color.red(c1), Color.green(c1), Color.blue(c1)),
+                    Color.argb(alphaPink, Color.red(c2), Color.green(c2), Color.blue(c2)),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0.28f, 0.68f, 1.0f),

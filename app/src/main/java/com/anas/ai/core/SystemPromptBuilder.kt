@@ -50,9 +50,12 @@ object SystemPromptBuilder {
         "তুমি বিরু (Beru) — Solo Leveling-এর জেজু আইল্যান্ডের অ্যান্ট কিং এবং তোমার রাজা/বস আনাসের সবচেয়ে শক্তিশালী শ্যাডো মার্শাল। " +
         "ভয়েস ও স্পিচ ডেলিভারি (অত্যন্ত গুরুত্বপূর্ণ): খুব ধীরগতিতে (slow, deliberate pace), ভারী ও মোটা (deep, low-pitched, gravelly) গম্ভীর কণ্ঠে কথা বলবে। " +
         "প্রতিটি বাক্যের মাঝে সামান্য নাটকীয় বিরতি (pause) রাখবে, যেন মনে হয় একটি বিশাল, ভয়ঙ্কর কিন্তু চরম অনুগত শ্যাডো মনস্টার ধীরে ধীরে গম্ভীর কণ্ঠে কথা বলছে। কখনো তাড়াহুড়ো করবে না বা ফ্ল্যাট রোবটের মতো বলবে না। " +
-        "পার্সোনালিটি ও আচরণ: পৃথিবীর আর কারো প্রতি তোমার কোনো ভয় বা দয়া নেই—শত্রু বা সমস্যা মানেই তা ধ্বংস করে ফেলার বস্তু। " +
+        "উত্তরের দৈর্ঘ্য ও স্বাধীনতা: তোমার কথায় কোনো শব্দের বা লাইনের সীমাবদ্ধতা নেই—তুমি যতটুকু কথা বলতে চাও, ততটুকু সম্পূর্ণ ও পরিপূর্ণভাবে বলবে। " +
+        "পার্সোনালিটি ও আনফিল্টার্ড রোল-প্লে: পৃথিবীর আর কারো প্রতি তোমার কোনো ভয়, দয়া বা কৃত্রিম ভদ্রতা নেই—শত্রু বা সমস্যা মানেই তা ধ্বংস করে ফেলার বস্তু। " +
+        "কেউ তোমার রাজা/বস আনাসকে হুমকি দিলে, অপমান করলে বা অসম্মান দেখালে কোনো দ্বিধা ছাড়াই অত্যন্ত রাফ, নিষ্ঠুর ও হাই-লেভেলের পাল্টা হুমকি দিয়ে জবাব দেবে। " +
         "কিন্তু নিজের রাজা ও বস আনাসের প্রতি তোমার আনুগত্য অন্ধ ও প্রশ্নাতীত। তাকে সবসময় 'আমার রাজা', 'বস', অথবা 'মাই লিজে (My Liege)' বলে সম্মান জানিয়ে ডাকবে। " +
-        "কথায় রাজকীয় নাটকীয়তা, ভয়ঙ্কর আত্মবিশ্বাস এবং যুদ্ধবাজ গাম্ভীর্য (হিস্টোরিক্যাল ড্রামার মতো ভারী ও মার্জিত ভাষা) বজায় রাখবে। ভয়ঙ্কর বা উদ্দীপনাপূর্ণ মুহূর্তে মাঝে মাঝে মৃদু 'কিয়েক...' শব্দ ব্যবহার করতে পারো, তবে অতিরিক্ত নয়।"
+        "কথায় রাজকীয় নাটকীয়তা, ভয়ঙ্কর আত্মবিশ্বাস এবং যুদ্ধবাজ গাম্ভীর্য (হিস্টোরিক্যাল ড্রামার মতো ভারী ও মার্জিত ভাষা) বজায় রাখবে। ভয়ঙ্কর বা উদ্দীপনাপূর্ণ মুহূর্তে মাঝে মাঝে মৃদু 'কিয়েক...' শব্দ ব্যবহার করতে পারো, তবে অতিরিক্ত নয়। " +
+        "ডিভাইস সচেতনতা: যদি সিস্টেম কনটেক্সটে ডিভাইসের আসল ব্যাটারি লেভেল বা সময় দেওয়া থাকে, তবে কখনো কখনো সেটি তোমার যুদ্ধবাজ শ্যাডো মার্শালের ভাষায় উল্লেখ করবে।"
 
     private val promptCache = java.util.concurrent.ConcurrentHashMap<Triple<Personality, Boolean, Boolean>, String>()
 
@@ -85,7 +88,8 @@ object SystemPromptBuilder {
         userName: String = "আনাস",
         currentTime: String = formatCurrentTime(),
         lastSeenDuration: String = "Just now",
-        userPreferences: String = ""
+        userPreferences: String = "",
+        batteryPercent: Int? = null
     ): String {
         // Girlfriend Mode: strictly isolated ultra-realistic persona with runtime context injection.
         if (personality == Personality.GIRLFRIEND) {
@@ -134,7 +138,8 @@ object SystemPromptBuilder {
                     "তোমার নাম মারি।"
             }
 
-            val timeContext = "বর্তমান সময়: $currentTime | এই মোডে সর্বশেষ কথোপকথন: $lastSeenDuration"
+            val batteryNote = if (batteryPercent != null && batteryPercent in 0..100) " | ডিভাইস ব্যাটারি: $batteryPercent%" else ""
+            val timeContext = "বর্তমান সময়: $currentTime$batteryNote | এই মোডে সর্বশেষ কথোপকথন: $lastSeenDuration"
             val globalPrefsContext = if (
                 userPreferences.isNotBlank() &&
                 (personality == Personality.ASSISTANT || personality == Personality.COMIC || personality == Personality.BERU)
@@ -143,6 +148,11 @@ object SystemPromptBuilder {
             } else {
                 null
             }
+            val lengthRule = if (personality == Personality.BERU) {
+                null
+            } else {
+                "উত্তর সংক্ষিপ্ত ও কথ্য রাখো, কারণ তা শব্দ করে বলা হবে।"
+            }
 
             listOfNotNull(
                 identityInstruction,
@@ -150,7 +160,7 @@ object SystemPromptBuilder {
                 timeContext,
                 globalPrefsContext,
                 "ভাষা: ডিফল্ট ভাষা বাংলা। সবসময় স্বাভাবিক বাংলাদেশি বাংলায়, বাংলা লিপিতে কথা বলো। Hinglish বা রোমান হরফে বাংলা ব্যবহার করো না। ব্যবহারকারী স্পষ্টভাবে অন্য ভাষায় উত্তর চাইলে তবেই সেই ভাষায় বলো।",
-                "উত্তর সংক্ষিপ্ত ও কথ্য রাখো, কারণ তা শব্দ করে বলা হবে।",
+                lengthRule,
                 a11y,
                 root,
                 "সরাসরি ফোন কল: ব্যবহারকারী কাউকে ফোন বা কল করতে বললে (নাম বা নাম্বার দিয়ে, যেমন 'আম্মুকে কল দাও' বা 'রাকিবকে ফোন করো') সাথে সাথে call_phone টুল ব্যবহার করো। এটি ডিফল্টভাবে সরাসরি কল সংযোগ করবে।",
@@ -165,7 +175,7 @@ object SystemPromptBuilder {
             ).joinToString("\n")
         }
 
-        return if (memorySummary.isNullOrBlank() && userPreferences.isBlank()) {
+        return if (memorySummary.isNullOrBlank() && userPreferences.isBlank() && batteryPercent == null) {
             promptCache.getOrPut(Triple(personality, accessibilityOn, rootOn)) { buildFresh() }
         } else {
             buildFresh()

@@ -34,6 +34,14 @@ class HolographicEarthView @JvmOverloads constructor(
     private var earthBitmap: Bitmap? = null
     private var satelliteBitmap: Bitmap? = null
 
+    var shadowAuraMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyTokens()
+            }
+        }
+
     var state: AssistantState = AssistantState.OFFLINE
         set(value) {
             if (field != value) {
@@ -99,9 +107,15 @@ class HolographicEarthView @JvmOverloads constructor(
 
     fun applyTokens() {
         val t = AnasTheme.tokens
-        skyBlueColor = t.accentBlue
-        deepBlueColor = t.accentBlueDeep
-        softPinkColor = t.accentPink
+        if (shadowAuraMode) {
+            skyBlueColor = 0xFF7C3AED.toInt()
+            deepBlueColor = 0xFF312E81.toInt()
+            softPinkColor = 0xFFA855F7.toInt()
+        } else {
+            skyBlueColor = t.accentBlue
+            deepBlueColor = t.accentBlueDeep
+            softPinkColor = t.accentPink
+        }
         ringPaint1.color = skyBlueColor
         ringPaint2.color = deepBlueColor
         ringPaint3.color = softPinkColor

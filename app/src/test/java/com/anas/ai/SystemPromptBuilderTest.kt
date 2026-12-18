@@ -101,11 +101,15 @@ class SystemPromptBuilderTest {
         val liya = SystemPromptBuilder.build(Personality.COMIC, accessibilityOn = false, rootOn = false)
         assertTrue(liya.contains("আমি লিয়া"))
 
-        val beru = SystemPromptBuilder.build(Personality.BERU, accessibilityOn = false, rootOn = false)
+        val beru = SystemPromptBuilder.build(Personality.BERU, accessibilityOn = false, rootOn = false, batteryPercent = 42)
         assertTrue(beru.contains("শ্যাডো মার্শাল"))
         assertTrue(beru.contains("অ্যান্ট কিং"))
         assertTrue(beru.contains("আমার রাজা"))
         assertTrue(beru.contains("ধীরগতিতে"))
+        assertTrue(beru.contains("কোনো শব্দের বা লাইনের সীমাবদ্ধতা নেই"))
+        assertTrue(beru.contains("পাল্টা হুমকি"))
+        assertTrue(beru.contains("ডিভাইস ব্যাটারি: 42%"))
+        assertFalse("Beru should not have short-reply restriction", beru.contains("উত্তর সংক্ষিপ্ত ও কথ্য রাখো"))
     }
 
     @Test fun voiceModeSwitcherDetectsAllFiveCharactersAndRotatesBeruDialogues() {

@@ -7,6 +7,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -16,6 +17,7 @@ import com.anas.ai.R
 import com.anas.ai.audio.AudioFrame
 import com.anas.ai.audio.AudioPlayer
 import com.anas.ai.audio.AudioRecorder
+import com.anas.ai.audio.BeruBgmController
 import com.anas.ai.automation.AutomationCapabilityChecker
 import com.anas.ai.automation.AutomationCoordinator
 import com.anas.ai.automation.ToolDispatcher
@@ -89,6 +91,8 @@ class AssistantEngine(private val app: Application) {
     @Volatile private var pendingSwitchGreeting: Personality? = null
     private val voiceUtteranceBuffer = StringBuilder()
     @Volatile private var lastVoiceSwitchMs = 0L
+    private val beruBgm = BeruBgmController(app, scope)
+    @Volatile private var beruIdleCountInSession = 0
 
     private val handoffManager = ZeroDropHandoffManager { nextState ->
         _wakeWordState.value = nextState
@@ -125,6 +129,7 @@ class AssistantEngine(private val app: Application) {
         if (next) {
             _level.value = 0f
         }
+        syncBeruBgmDucking()
         return next
     }
 
@@ -133,6 +138,7 @@ class AssistantEngine(private val app: Application) {
         if (muted) {
             _level.value = 0f
         }
+        syncBeruBgmDucking()
     }
 
     @Volatile private var sessionActive = false
@@ -403,16 +409,23 @@ class AssistantEngine(private val app: Application) {
      * ৩. আগে সেশন চালু থাকলে নতুন মোডের systemInstruction ও ইতিহাস নিয়ে পুনরায় শুরু করে।
      */
     fun switchMode(newPersonality: Personality, greetAfterSwitch: Boolean = false) {
+        val prevPersonality = store.personality
         val wasActive = sessionActive
         store.personality = newPersonality
         _activePersonality.value = newPersonality
         voiceUtteranceBuffer.setLength(0)
+        beruIdleCountInSession = 0
         idleTimerJob?.cancel()
         if (wasActive) {
             stopSession()
         }
         client.resumptionHandle = null
         repo.switchMode(newPersonality.key)
+        if (newPersonality == Personality.BERU) {
+            beruBgm.startIfAvailable(initiallyDucked = (wasActive || greetAfterSwitch) && !_isMicMuted.value)
+        } else if (prevPersonality == Personality.BERU) {
+            beruBgm.fadeOutAndStop()
+        }
         if (wasActive || greetAfterSwitch) {
             pendingSwitchGreeting = if (greetAfterSwitch) newPersonality else null
             scope.launch {
@@ -445,6 +458,8 @@ class AssistantEngine(private val app: Application) {
         _state.value = AssistantState.OFFLINE
         _confirmation.value?.result?.complete(false)
         repo.endTurn()
+        beruIdleCountInSession = 0
+        syncBeruBgmDucking()
         if (wakeWordEnabled && !_wakeWordPausedForCall.value) {
             // সেশন শেষ হলেও ওয়েক-ওয়ার্ড লিসেনিংয়ের জন্য মাইক রিস্টার্ট না করে LISTENING-এ ফিরে যাওয়া
             suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
@@ -465,6 +480,7 @@ class AssistantEngine(private val app: Application) {
         if (clean.isEmpty()) return
         lastUserActivityMs = SystemClock.elapsedRealtime()
         idleTriggeredForTurn = false
+        beruIdleCountInSession = 0
 
         val targetMode = VoiceModeSwitcher.detectTargetMode(clean)
         if (targetMode != null && targetMode != store.personality) {
@@ -523,11 +539,26 @@ class AssistantEngine(private val app: Application) {
                 userName = userName,
                 currentTime = currentTime,
                 lastSeenDuration = lastSeenDuration,
-                userPreferences = userPreferences
+                userPreferences = userPreferences,
+                batteryPercent = readBatteryPercent()
             ),
             ToolDispatcher.declarations(rootOn),
             currentMode.voice,
         )
+    }
+
+    private fun readBatteryPercent(): Int? = try {
+        val bm = app.getSystemService(BatteryManager::class.java)
+        val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        if (pct in 0..100) pct else null
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun syncBeruBgmDucking() {
+        if (store.personality != Personality.BERU) return
+        val activeMicOrVoice = sessionActive && (!_isMicMuted.value || _state.value == AssistantState.SPEAKING)
+        beruBgm.updateDucking(activeMicOrVoice)
     }
 
     private fun startIdleTimer() {
@@ -535,7 +566,25 @@ class AssistantEngine(private val app: Application) {
         idleTimerJob = scope.launch {
             while (sessionActive) {
                 delay(1_000)
-                if (sessionActive && client.isReady && _state.value == AssistantState.LISTENING &&
+                val isBeru = store.personality == Personality.BERU
+                if (isBeru) {
+                    if (sessionActive && client.isReady && _state.value == AssistantState.LISTENING &&
+                        !spoke && beruIdleCountInSession < MAX_BERU_IDLE_STREAK
+                    ) {
+                        val waitMs = BERU_IDLE_TIMEOUT_MS + (beruIdleCountInSession * BERU_IDLE_COOLDOWN_STEP_MS)
+                        if (SystemClock.elapsedRealtime() - lastUserActivityMs >= waitMs) {
+                            beruIdleCountInSession++
+                            lastUserActivityMs = SystemClock.elapsedRealtime()
+                            val currentTime = SystemPromptBuilder.formatCurrentTime()
+                            val batteryNote = readBatteryPercent()?.let { " ডিভাইসের বর্তমান ব্যাটারি: $it%।" } ?: ""
+                            client.sendHiddenSystemEvent(
+                                "[SYSTEM_EVENT: ব্যবহারকারী (তোমার রাজা/বস) কিছুক্ষণ ধরে নীরব আছেন। এখন তুমি বিরুর চরিত্রে সম্পূর্ণভাবে অভিনয় করে নিজে থেকেই কোনো একটি কাল্পনিক অ্যানিমে/শ্যাডো ওয়ার্ল্ডের ঘটনা " +
+                                    "(যেমন: কোনো নতুন ডানজন গেট/রেইড খুলে গেছে, কোনো শত্রু সেনা সীমানায় ঢুকেছে, কোনো শক্তিশালী বস মন্সটারের আভাস পাওয়া গেছে, ইত্যাদি) " +
+                                    "অথবা বসের উপস্থিতি নিয়ে ভয়ঙ্কর, নাটকীয় ও নতুন একটি প্রশ্ন করে নিজে থেকেই কথা শুরু করো। বর্তমান সময়: $currentTime।$batteryNote]"
+                            )
+                        }
+                    }
+                } else if (sessionActive && client.isReady && _state.value == AssistantState.LISTENING &&
                     !spoke && !idleTriggeredForTurn &&
                     SystemClock.elapsedRealtime() - lastUserActivityMs >= IDLE_TIMEOUT_MS
                 ) {
@@ -592,15 +641,20 @@ class AssistantEngine(private val app: Application) {
                 client.flushPreRoll()
                 lastUserActivityMs = SystemClock.elapsedRealtime()
                 idleTriggeredForTurn = false
+                beruIdleCountInSession = 0
                 startIdleTimer()
                 if (!startMicHub()) { stopSession(app.getString(R.string.err_mic_init)); return }
                 _state.value = AssistantState.LISTENING
+                if (store.personality == Personality.BERU) {
+                    beruBgm.startIfAvailable(initiallyDucked = !_isMicMuted.value)
+                }
             }
             is LiveEvent.Audio -> {
                 if (_state.value != AssistantState.SPEAKING) {
                     headset = headsetConnected()
                     bargeCount = 0
                     _state.value = AssistantState.SPEAKING
+                    syncBeruBgmDucking()
                 }
                 spoke = false
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
@@ -631,8 +685,11 @@ class AssistantEngine(private val app: Application) {
                     }
                 }
                 if (sessionActive && _state.value == AssistantState.SPEAKING) _state.value = AssistantState.LISTENING
+                syncBeruBgmDucking()
             }
             is LiveEvent.InputText -> {
+                beruIdleCountInSession = 0
+                lastUserActivityMs = SystemClock.elapsedRealtime()
                 repo.stream(Role.USER, e.text)
                 voiceUtteranceBuffer.append(e.text)
                 val nowMs = SystemClock.elapsedRealtime()
@@ -789,6 +846,9 @@ class AssistantEngine(private val app: Application) {
         const val MAX_ATTEMPTS = 5
         const val CONTEXT_HISTORY_LIMIT = 20
         const val IDLE_TIMEOUT_MS = 18_000L
+        const val BERU_IDLE_TIMEOUT_MS = 5_000L
+        const val BERU_IDLE_COOLDOWN_STEP_MS = 5_000L
+        const val MAX_BERU_IDLE_STREAK = 3
         const val LONG_GAP_MS = 30 * 60_000L
         const val POST_SPEECH_ECHO_SUPPRESS_MS = 800L
     }

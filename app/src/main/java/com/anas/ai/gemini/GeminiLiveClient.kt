@@ -105,6 +105,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                 "generationConfig",
                 JSONObject()
                     .put("responseModalities", JSONArray().put("AUDIO"))
+                    .put("maxOutputTokens", 2048)
                     .put(
                         "speechConfig",
                         JSONObject().put(

@@ -17,6 +17,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.EditText
@@ -260,7 +261,13 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 launch {
-                    vm.engine.activePersonality.collect {
+                    vm.engine.activePersonality.collect { p ->
+                        val isBeru = p == Personality.BERU
+                        b.holographicEarth.shadowAuraMode = isBeru
+                        b.lottieEarthOrb.shadowAuraMode = isBeru
+                        if (isBeru) {
+                            b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
                         updateMoodCard(vm.messages.value.lastOrNull { m -> m.role == Role.USER }?.text)
                         renderState(vm.state.value)
                     }
