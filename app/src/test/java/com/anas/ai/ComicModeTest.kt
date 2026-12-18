@@ -27,9 +27,9 @@ class ComicModeTest {
     @Test
     fun testComicSystemPromptBuilder() {
         val prompt = SystemPromptBuilder.build(Personality.COMIC, accessibilityOn = false, rootOn = false)
-        assertTrue("Identity should be Mari", prompt.contains("তোমার নাম মারি"))
+        assertTrue("Identity should be Liya", prompt.contains("তোমার নাম লিয়া"))
         assertTrue("Developer should be Md. Gazi Anas", prompt.contains("আমার ডেভলপার মোঃ গাজী আনাস"))
-        assertTrue("Should contain Comic persona header", prompt.contains("হাস্যরস ও ধাঁধা (কমিক মোড)"))
+        assertTrue("Should contain Comic persona header", prompt.contains("হাস্যরস ও ধাঁধা (লিয়া)"))
         assertTrue("Bengali default", prompt.contains("ডিফল্ট ভাষা বাংলা"))
         assertTrue("Riddle strict rules", prompt.contains("ধাঁধার কঠোর নিয়ম"))
         assertTrue("One riddle at a time", prompt.contains("একবারে কেবল একটি ধাঁধা"))

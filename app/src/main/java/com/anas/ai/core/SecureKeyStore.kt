@@ -122,6 +122,7 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
     companion object {
         const val ORB_STYLE_CHARACTER = "character"
         const val ORB_STYLE_EARTH = "earth"
+        const val ORB_STYLE_LOTTIE = "lottie"
 
         private const val KEY_ORB_STYLE = "home_orb_style"
         private const val KEY_API = "gemini_api_key"

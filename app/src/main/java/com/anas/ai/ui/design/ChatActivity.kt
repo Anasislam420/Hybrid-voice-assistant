@@ -96,6 +96,11 @@ class ChatActivity : AppCompatActivity() {
                         b.bottomNav.setMicState(engine.state.value != AssistantState.OFFLINE, muted)
                     }
                 }
+                launch {
+                    engine.activePersonality.collect {
+                        refreshModeLabel()
+                    }
+                }
             }
         }
 

@@ -288,7 +288,7 @@ class AvatarActivity : AppCompatActivity() {
         }
 
         if (mode == 0) b.avatarVideoView.resumePlayback() else b.avatarVideoView.pausePlayback()
-        if (mode == 1) b.avatarGlobeView.resumeAnimation() else b.avatarGlobeView.pauseAnimation()
+        if (mode == 1) b.avatarGlobeView.resumeOrb() else b.avatarGlobeView.pauseOrb()
     }
 
     private fun showQuickTypeDialog() {
@@ -398,14 +398,14 @@ class AvatarActivity : AppCompatActivity() {
         applyTransparentSystemBars()
         b.bgGradient.applyTokens()
         if (stageMode == 0) b.avatarVideoView.resumePlayback()
-        if (stageMode == 1) b.avatarGlobeView.resumeAnimation()
+        if (stageMode == 1) b.avatarGlobeView.resumeOrb()
         animeBridge?.onActivityResume()
     }
 
     override fun onPause() {
         super.onPause()
         b.avatarVideoView.pausePlayback()
-        b.avatarGlobeView.pauseAnimation()
+        b.avatarGlobeView.pauseOrb()
         animeBridge?.onActivityPause()
     }
 

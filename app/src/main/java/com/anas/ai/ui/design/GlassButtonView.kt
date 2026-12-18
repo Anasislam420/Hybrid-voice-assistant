@@ -87,8 +87,17 @@ class GlassButtonView @JvmOverloads constructor(
             }
         }
 
-        AnasTheme.attachPressScale(this, 0.94f)
+        AnasTheme.attachTactilePressPhysics(this, AnasDimensionTokens.BUTTON_ELEVATION_DP, AnasDimensionTokens.PRESSED_SCALE)
         applyTokens(AnasTheme.tokens)
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else 0.54f
+        elevation = AnasTheme.dp(
+            context,
+            if (enabled) AnasDimensionTokens.BUTTON_ELEVATION_DP else 1f
+        )
     }
 
     fun setText(text: CharSequence?) {
@@ -126,36 +135,41 @@ class GlassButtonView @JvmOverloads constructor(
 
     fun applyTokens(tokens: AnasColorTokens = AnasTheme.tokens) {
         currentTokens = tokens
-        val blurReady = AnasTheme.supportsBackgroundBlur()
+        val baseElev = AnasTheme.dp(context, AnasDimensionTokens.BUTTON_ELEVATION_DP)
         when (variant) {
             Variant.PRIMARY_BLUE -> {
                 background = AnasTheme.buildPrimaryBluePillDrawable(context, cornerRadiusDp, tokens)
                 tvLabel.setTextColor(tokens.textOnAccent)
                 ivIcon.imageTintList = ColorStateList.valueOf(tokens.textOnAccent)
-                elevation = AnasTheme.dp(context, 10f)
+                elevation = AnasTheme.dp(context, AnasDimensionTokens.SELECTED_PILL_ELEVATION_DP)
             }
             Variant.SOFT_PINK -> {
-                background = AnasTheme.buildGlassDrawable(
-                    context, cornerRadiusDp = cornerRadiusDp, tintedPink = true, blurActive = blurReady, t = tokens
+                background = AnasTheme.buildNeumorphicRaisedDrawable(
+                    context, cornerRadiusDp = cornerRadiusDp, tintedPink = true, t = tokens
                 )
                 tvLabel.setTextColor(tokens.textPrimary)
                 ivIcon.imageTintList = ColorStateList.valueOf(tokens.accentPink)
-                elevation = AnasTheme.dp(context, 8f)
+                elevation = baseElev
             }
             Variant.GLASS, Variant.ICON_CIRCLE -> {
-                background = AnasTheme.buildGlassDrawable(
-                    context, cornerRadiusDp = cornerRadiusDp, blurActive = blurReady, t = tokens
+                background = AnasTheme.buildNeumorphicRaisedDrawable(
+                    context, cornerRadiusDp = cornerRadiusDp, t = tokens
                 )
                 tvLabel.setTextColor(tokens.textPrimary)
                 ivIcon.imageTintList = ColorStateList.valueOf(
                     if (variant == Variant.ICON_CIRCLE) tokens.textPrimary else tokens.iconTint
                 )
-                elevation = AnasTheme.dp(context, 8f)
+                elevation = baseElev
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            outlineAmbientShadowColor = if (variant == Variant.PRIMARY_BLUE) Color.parseColor("#443B9EFF") else tokens.glassShadow
-            outlineSpotShadowColor = if (variant == Variant.PRIMARY_BLUE) Color.parseColor("#553B9EFF") else tokens.glassShadow
+            val shadow = when (variant) {
+                Variant.PRIMARY_BLUE -> 0x552A7DE1
+                Variant.SOFT_PINK -> 0x40D95F9C
+                else -> tokens.glassShadow
+            }
+            outlineAmbientShadowColor = shadow
+            outlineSpotShadowColor = shadow
         }
     }
 }

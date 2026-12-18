@@ -6,6 +6,7 @@
         <attr name="glassTinted" format="boolean" />
         <attr name="glassTintedPink" format="boolean" />
         <attr name="glassEnableBlur" format="boolean" />
+        <attr name="glassInset" format="boolean" />
     </declare-styleable>
 
     <declare-styleable name="GlassButtonView">

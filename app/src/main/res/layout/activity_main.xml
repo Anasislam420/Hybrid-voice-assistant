@@ -172,6 +172,12 @@
                             android:layout_height="match_parent"
                             android:visibility="gone" />
 
+                        <com.anas.ai.ui.design.LottieEarthOrbView
+                            android:id="@+id/lottieEarthOrb"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:visibility="gone" />
+
                         <TextView
                             android:id="@+id/tvVoiceStateChip"
                             android:layout_width="wrap_content"
@@ -419,13 +425,14 @@
                 </LinearLayout>
             </androidx.core.widget.NestedScrollView>
 
-            <!-- ৬. চ্যাট ইনপুট বার (গ্লাস পিল) -->
+            <!-- ৬. চ্যাট ইনপুট বার (রিসেসড নিউমরফিক পিল + আলাদা ৩ডি সেন্ড বোতাম) -->
             <com.anas.ai.ui.design.GlassCardView
                 android:id="@+id/cardChatInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                app:glassCornerRadius="999dp">
+                app:glassCornerRadius="999dp"
+                app:glassInset="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -468,8 +475,9 @@
                         android:id="@+id/btnSendHomeChat"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        app:gbCornerRadius="999dp"
                         app:gbIcon="@drawable/ic_glass_send"
-                        app:gbVariant="iconCircle" />
+                        app:gbVariant="primaryBlue" />
                 </LinearLayout>
             </com.anas.ai.ui.design.GlassCardView>
 
@@ -546,13 +554,14 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- ফিক্সড সার্চ বার -->
+            <!-- ফিক্সড সার্চ বার (ইনসেট নিউমরফিক) -->
             <com.anas.ai.ui.design.GlassCardView
                 android:id="@+id/cardSidebarSearch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                app:glassCornerRadius="999dp">
+                app:glassCornerRadius="999dp"
+                app:glassInset="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"

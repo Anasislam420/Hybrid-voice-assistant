@@ -172,7 +172,7 @@ class MainActivity : AppCompatActivity() {
             GlassScreenRouter.handleBottomTab(this, 3)
         }
         b.btnQuickSong.setOnClickListener {
-            vm.engine.switchMode(Personality.SONG)
+            vm.engine.switchMode(Personality.ASSISTANT)
             vm.engine.sendTextMessage("আমাকে সুন্দর একটা বাংলা গান গেয়ে শোনাও বা সাজেস্ট করো।")
             GlassScreenRouter.handleBottomTab(this, 3)
         }
@@ -233,6 +233,7 @@ class MainActivity : AppCompatActivity() {
                     vm.level.collect { lvl ->
                         b.holographicEarth.setAudioLevel(lvl)
                         b.proceduralGlobe.audioLevel = lvl
+                        b.lottieEarthOrb.audioLevel = lvl
                     }
                 }
                 launch {
@@ -256,6 +257,12 @@ class MainActivity : AppCompatActivity() {
                 launch {
                     vm.isMicMuted.collect { muted ->
                         b.bottomNav.setMicState(vm.state.value != AssistantState.OFFLINE, muted)
+                    }
+                }
+                launch {
+                    vm.engine.activePersonality.collect {
+                        updateMoodCard(vm.messages.value.lastOrNull { m -> m.role == Role.USER }?.text)
+                        renderState(vm.state.value)
                     }
                 }
             }
@@ -420,12 +427,10 @@ class MainActivity : AppCompatActivity() {
         val personality = vm.engine.store.personality
         b.tvMoodTitle.text = when (personality) {
             Personality.GIRLFRIEND -> "স্নেহময়ী"
-            Personality.COMIC -> "ফুরফুরে"
-            Personality.SONG -> "সুরেলা"
-            Personality.ROOT_PRO -> "অপারেটর"
-            Personality.FRIENDLY -> "আড্ডাবাজ"
-            Personality.PROFESSIONAL -> "মনোযোগী"
-            Personality.ASSISTANT -> "প্রস্তুত"
+            Personality.COMIC -> "ফুরফুরে (লিয়া)"
+            Personality.ROOT_PRO -> "JARVIS"
+            Personality.BERU -> "শ্যাডো মার্শাল (বিরু)"
+            Personality.ASSISTANT -> "প্রস্তুত (আলিয়া)"
         }
         val emotion = EmotionDetector.detect(lastUserText.orEmpty())
         b.tvMoodSub.text = when (emotion) {
@@ -443,6 +448,7 @@ class MainActivity : AppCompatActivity() {
         try {
             b.holographicEarth.state = s
             b.proceduralGlobe.state = s
+            b.lottieEarthOrb.state = s
             b.bottomNav.setMicState(s != AssistantState.OFFLINE, vm.isMicMuted.value)
 
             b.tvVoiceStateChip.text = if (vm.isMicMuted.value) {
@@ -646,21 +652,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyHomeOrbStyle() {
-        val isEarth = vm.engine.store.orbStyle == SecureKeyStore.ORB_STYLE_EARTH
+        val style = vm.engine.store.orbStyle
         b.holographicEarth.applyTokens()
-        if (isEarth) {
-            b.holographicEarth.visibility = View.GONE
-            b.holographicEarth.pauseAnimation()
-            b.frameCharacter.visibility = View.GONE
-            b.proceduralGlobe.visibility = View.VISIBLE
-            b.proceduralGlobe.resumeAnimation()
-        } else {
-            b.proceduralGlobe.visibility = View.GONE
-            b.proceduralGlobe.pauseAnimation()
-            b.holographicEarth.visibility = View.VISIBLE
-            b.holographicEarth.resumeAnimation()
-            b.frameCharacter.visibility = View.VISIBLE
-            renderCharacterOrbImage(charManager.activeProfile.value)
+        when (style) {
+            SecureKeyStore.ORB_STYLE_EARTH -> {
+                b.holographicEarth.visibility = View.GONE
+                b.holographicEarth.pauseAnimation()
+                b.frameCharacter.visibility = View.GONE
+                b.lottieEarthOrb.visibility = View.GONE
+                b.lottieEarthOrb.pauseOrb()
+                b.proceduralGlobe.visibility = View.VISIBLE
+                b.proceduralGlobe.resumeAnimation()
+            }
+            SecureKeyStore.ORB_STYLE_LOTTIE -> {
+                b.holographicEarth.visibility = View.GONE
+                b.holographicEarth.pauseAnimation()
+                b.frameCharacter.visibility = View.GONE
+                b.proceduralGlobe.visibility = View.GONE
+                b.proceduralGlobe.pauseAnimation()
+                b.lottieEarthOrb.visibility = View.VISIBLE
+                b.lottieEarthOrb.resumeOrb()
+            }
+            else -> {
+                b.proceduralGlobe.visibility = View.GONE
+                b.proceduralGlobe.pauseAnimation()
+                b.lottieEarthOrb.visibility = View.GONE
+                b.lottieEarthOrb.pauseOrb()
+                b.holographicEarth.visibility = View.VISIBLE
+                b.holographicEarth.resumeAnimation()
+                b.frameCharacter.visibility = View.VISIBLE
+                renderCharacterOrbImage(charManager.activeProfile.value)
+            }
         }
     }
 
@@ -695,6 +717,7 @@ class MainActivity : AppCompatActivity() {
         clockHandler.removeCallbacks(clockRunnable)
         b.holographicEarth.pauseAnimation()
         b.proceduralGlobe.pauseAnimation()
+        b.lottieEarthOrb.pauseOrb()
     }
 
     override fun onNewIntent(intent: Intent) {

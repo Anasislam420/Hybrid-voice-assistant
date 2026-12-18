@@ -275,11 +275,13 @@ class SettingsDetailActivity : AppCompatActivity() {
         val t = AnasTheme.tokens
         lateinit var optCharacter: com.anas.ai.ui.design.GlassListItemView
         lateinit var optEarth: com.anas.ai.ui.design.GlassListItemView
+        lateinit var optLottie: com.anas.ai.ui.design.GlassListItemView
 
         fun refreshSelection() {
-            val isEarth = engine.store.orbStyle == SecureKeyStore.ORB_STYLE_EARTH
-            optCharacter.setSelectedItem(!isEarth, bluePinkGradient = true)
-            optEarth.setSelectedItem(isEarth, bluePinkGradient = true)
+            val style = engine.store.orbStyle
+            optCharacter.setSelectedItem(style != SecureKeyStore.ORB_STYLE_EARTH && style != SecureKeyStore.ORB_STYLE_LOTTIE, bluePinkGradient = true)
+            optEarth.setSelectedItem(style == SecureKeyStore.ORB_STYLE_EARTH, bluePinkGradient = true)
+            optLottie.setSelectedItem(style == SecureKeyStore.ORB_STYLE_LOTTIE, bluePinkGradient = true)
         }
 
         optCharacter = com.anas.ai.ui.design.GlassListItemView(this).apply {
@@ -305,7 +307,7 @@ class SettingsDetailActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            ).apply { bottomMargin = dp(10) }
             setOnClickListener {
                 engine.store.orbStyle = SecureKeyStore.ORB_STYLE_EARTH
                 refreshSelection()
@@ -314,8 +316,25 @@ class SettingsDetailActivity : AppCompatActivity() {
         }
         optEarth.applyTokens(t)
 
+        optLottie = com.anas.ai.ui.design.GlassListItemView(this).apply {
+            setTitle("অ্যানিমেটেড পৃথিবী (Lottie)")
+            setSubtitle("গ্লো-আভাযুক্ত লাইভ Lottie পৃথিবী অ্যানিমেশন")
+            setIcon(R.drawable.ic_glass_bolt)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener {
+                engine.store.orbStyle = SecureKeyStore.ORB_STYLE_LOTTIE
+                refreshSelection()
+                Toast.makeText(this@SettingsDetailActivity, "অ্যানিমেটেড পৃথিবী (Lottie) নির্বাচিত", Toast.LENGTH_SHORT).show()
+            }
+        }
+        optLottie.applyTokens(t)
+
         card.addView(optCharacter)
         card.addView(optEarth)
+        card.addView(optLottie)
         refreshSelection()
     }
 

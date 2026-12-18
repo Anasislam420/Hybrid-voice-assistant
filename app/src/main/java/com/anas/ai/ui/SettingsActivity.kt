@@ -116,9 +116,13 @@ class SettingsActivity : AppCompatActivity() {
                     ) { openSection(SettingsDetailActivity.SEC_PERSONA) },
                     SettingsItem(
                         title = "অর্ব স্টাইল",
-                        subtitle = if (engine.store.orbStyle == com.anas.ai.core.SecureKeyStore.ORB_STYLE_EARTH) "প্রসিডিউরাল পৃথিবী" else "ক্যারেক্টার ছবি (ডিফল্ট)",
+                        subtitle = when (engine.store.orbStyle) {
+                            com.anas.ai.core.SecureKeyStore.ORB_STYLE_EARTH -> "প্রসিডিউরাল পৃথিবী"
+                            com.anas.ai.core.SecureKeyStore.ORB_STYLE_LOTTIE -> "অ্যানিমেটেড পৃথিবী (Lottie)"
+                            else -> "ক্যারেক্টার ছবি (ডিফল্ট)"
+                        },
                         iconRes = R.drawable.ic_glass_globe,
-                        keywords = "orb style character earth globe অর্ব স্টাইল ক্যারেক্টার ছবি পৃথিবী"
+                        keywords = "orb style character earth globe lottie অর্ব স্টাইল ক্যারেক্টার ছবি পৃথিবী"
                     ) { openSection(SettingsDetailActivity.SEC_ORB_STYLE) },
                     SettingsItem(
                         title = "ভয়েস ইঞ্জিন ও ওয়েক-ওয়ার্ড",

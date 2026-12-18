@@ -1,6 +1,7 @@
 package com.anas.ai
 
 import com.anas.ai.core.AssistantState
+import com.anas.ai.core.SecureKeyStore
 import com.anas.ai.ui.design.AnasDimensionTokens
 import com.anas.ai.ui.design.AnasTheme
 import com.anas.ai.ui.design.AnasThemeMode
@@ -55,5 +56,22 @@ class DesignSystemTest {
         assertTrue(states.contains(AssistantState.LISTENING))
         assertTrue(states.contains(AssistantState.THINKING))
         assertTrue(states.contains(AssistantState.SPEAKING))
+    }
+
+    @Test
+    fun orbStylesKeepCharacterAsDefaultAndIncludeLottie() {
+        assertEquals("character", SecureKeyStore.ORB_STYLE_CHARACTER)
+        assertEquals("earth", SecureKeyStore.ORB_STYLE_EARTH)
+        assertEquals("lottie", SecureKeyStore.ORB_STYLE_LOTTIE)
+    }
+
+    @Test
+    fun neumorphicElevationAndPhysicsTokensAreConfigured() {
+        assertTrue(AnasDimensionTokens.CARD_ELEVATION_DP > AnasDimensionTokens.PRESSED_ELEVATION_DP)
+        assertTrue(AnasDimensionTokens.BUTTON_ELEVATION_DP > AnasDimensionTokens.PRESSED_ELEVATION_DP)
+        assertTrue(AnasDimensionTokens.MIC_ELEVATION_DP >= AnasDimensionTokens.NAV_ELEVATION_DP)
+        assertTrue(AnasDimensionTokens.PRESS_DURATION_MS in 60L..120L)
+        assertNotEquals(AnasTheme.LightTokens.neuHighlightTop, AnasTheme.DarkTokens.neuHighlightTop)
+        assertNotEquals(AnasTheme.LightTokens.neuShadowBottom, AnasTheme.DarkTokens.neuShadowBottom)
     }
 }

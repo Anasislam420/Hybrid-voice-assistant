@@ -132,7 +132,7 @@
     <string name="proactive_history_cleared">প্রোঅ্যাক্টিভ ইতিহাস সফলভাবে রিসেট করা হয়েছে।</string>
 
     <!-- গার্লফ্রেন্ড মোড (মারি) সেটিংস -->
-    <string name="sec_girlfriend_mode">রোমান্টিক প্রেমিকা মোড (মারি) সেটিংস</string>
+    <string name="sec_girlfriend_mode">Girlfriend Mode (মারি) সেটিংস</string>
     <string name="girlfriend_settings_help">মারির স্বতঃস্ফূর্ত আলাপচারিতা, উদ্যোগের মাত্রা ও মেমরি সংরক্ষণ নিয়ন্ত্রণ করুন।</string>
     <string name="girlfriend_proactive_switch">মারির স্বতঃস্ফূর্ত আলাপ (Proactive Conversation)</string>
     <string name="girlfriend_memory_switch">স্মৃতি মনে রাখা (Memory Storage)</string>

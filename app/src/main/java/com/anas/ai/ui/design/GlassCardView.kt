@@ -10,11 +10,10 @@ import android.widget.FrameLayout
 import com.anas.ai.R
 
 /**
- * সেন্ট্রাল গ্লাস কার্ড কম্পোনেন্ট:
- * - আধা-স্বচ্ছ সাদা ফিল (API 31+ ব্লার সাপোর্টসহ, পুরনো Android-এ সলিড ফলব্যাক)
- * - ১ dp হালকা সাদা বর্ডার
- * - বড় কর্নার রেডিয়াস (২৪–৩২ dp, ডিফল্ট ২৮ dp)
- * - নরম শ্যাডো ও উপরে হালকা হাইলাইট গ্র্যাডিয়েন্ট
+ * সফট-নিউমরফিক ৩ডি গ্লাস কার্ড কম্পোনেন্ট:
+ * - Raised মোড: বহুমুখী শ্যাডো, দিকনির্দেশক সারফেস গ্রেডিয়েন্ট, উপরের হালকা হাইলাইট ও ১ dp সাদা বর্ডার
+ * - Inset মোড (`app:glassInset="true"`): চ্যাট ইনপুট/সার্চ বারের জন্য রিসেসড নিউমরফিক ওয়েল
+ * - ক্লিকেবল কার্ডে স্বয়ংক্রিয় ৩ডি ট্যাকটাইল প্রেস ফিজিক্স
  */
 open class GlassCardView @JvmOverloads constructor(
     context: Context,
@@ -27,6 +26,7 @@ open class GlassCardView @JvmOverloads constructor(
     var tintedBlue: Boolean = false
     var tintedPink: Boolean = false
     var enableBlur: Boolean = true
+    var insetMode: Boolean = false
 
     private var currentTokens: AnasColorTokens = AnasTheme.tokens
     private var backdropBlurTarget: View? = null
@@ -47,24 +47,35 @@ open class GlassCardView @JvmOverloads constructor(
             tintedBlue = ta.getBoolean(R.styleable.GlassCardView_glassTinted, false)
             tintedPink = ta.getBoolean(R.styleable.GlassCardView_glassTintedPink, false)
             enableBlur = ta.getBoolean(R.styleable.GlassCardView_glassEnableBlur, true)
+            insetMode = ta.getBoolean(R.styleable.GlassCardView_glassInset, false)
             ta.recycle()
         }
 
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(
-                    0, 0, view.width, view.height,
-                    AnasTheme.dp(context, cornerRadiusDp)
-                )
+                val r = minOf(AnasTheme.dp(context, cornerRadiusDp), minOf(view.width, view.height) / 2f)
+                outline.setRoundRect(0, 0, view.width, view.height, r)
             }
+        }
+        if (isClickable && !insetMode) {
+            AnasTheme.attachTactilePressPhysics(this, AnasDimensionTokens.CARD_ELEVATION_DP, 0.975f)
         }
         applyCardTokens(AnasTheme.tokens)
     }
 
-    /**
-     * ব্যাকড্রপ ব্লারের জন্য ঐচ্ছিক সিবলিং ব্যাকগ্রাউন্ড লেয়ার যুক্ত করে (API 31+ এ সক্রিয়, নিচে নিরাপদ ফলব্যাক)।
-     */
+    override fun setClickable(clickable: Boolean) {
+        super.setClickable(clickable)
+        if (clickable && !insetMode) {
+            AnasTheme.attachTactilePressPhysics(this, AnasDimensionTokens.CARD_ELEVATION_DP, 0.975f)
+        }
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else 0.56f
+    }
+
     fun bindBackdropForBlur(backdropView: View, blurRadiusPx: Float = 24f) {
         backdropBlurTarget = backdropView
         if (enableBlur && AnasTheme.supportsBackgroundBlur()) {
@@ -81,20 +92,29 @@ open class GlassCardView @JvmOverloads constructor(
 
     private fun applyCardTokens(tokens: AnasColorTokens) {
         currentTokens = tokens
-        val blurReady = enableBlur && AnasTheme.supportsBackgroundBlur()
-        background = AnasTheme.buildGlassDrawable(
+        if (insetMode) {
+            background = AnasTheme.buildNeumorphicInsetDrawable(context, cornerRadiusDp, tokens)
+            elevation = 0f
+            return
+        }
+
+        background = AnasTheme.buildNeumorphicRaisedDrawable(
             context = context,
             cornerRadiusDp = cornerRadiusDp,
             borderWidthDp = borderWidthDp,
             tintedBlue = tintedBlue,
             tintedPink = tintedPink,
-            blurActive = blurReady,
             t = tokens
         )
         elevation = AnasTheme.dp(context, AnasDimensionTokens.CARD_ELEVATION_DP)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            outlineAmbientShadowColor = tokens.glassShadow
-            outlineSpotShadowColor = tokens.glassShadow
+            val shadowCol = when {
+                tintedPink -> 0x42D95F9C
+                tintedBlue -> 0x403B82F6
+                else -> tokens.glassShadow
+            }
+            outlineAmbientShadowColor = shadowCol
+            outlineSpotShadowColor = shadowCol
         }
     }
 }

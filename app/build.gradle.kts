@@ -70,6 +70,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.google.ai.edge.litert:litert:1.4.2")
+    implementation("com.airbnb.android:lottie:6.7.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

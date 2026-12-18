@@ -15,16 +15,14 @@ data class ChatMessage(
 )
 
 enum class Personality(val key: String, val labelBn: String, val voice: String) {
-    ASSISTANT("assistant", "সহকারী (স্মার্ট)", "Kore"),
-    GIRLFRIEND("girlfriend", "রোমান্টিক (প্রেমিকা মোড)", "Aoede"),
-    SONG("song", "গান ও মিউজিক মোড", "Puck"),
+    ASSISTANT("assistant", "অ্যাসিস্ট্যান্ট (আলিয়া)", "Kore"),
+    GIRLFRIEND("girlfriend", "Girlfriend Mode (মারি)", "Aoede"),
     ROOT_PRO("root_pro", "হাই-লেভেল রুট ও টুলস (JARVIS)", "Charon"),
-    FRIENDLY("friendly", "বন্ধুসুলভ আড্ডা", "Puck"),
-    PROFESSIONAL("professional", "পেশাদার", "Charon"),
-    COMIC("comic", "হাস্যরস ও ধাঁধা (কমিক মোড)", "Aoede");
+    COMIC("comic", "হাস্যরস ও ধাঁধা (লিয়া)", "Aoede"),
+    BERU("beru", "শ্যাডো মার্শাল (বিরু)", "Fenrir");
 
     val isMaleVoice: Boolean
-        get() = voice in listOf("Puck", "Charon", "Fenrir")
+        get() = voice in listOf("Puck", "Charon", "Fenrir", "Orus")
 
     companion object {
         fun fromKey(key: String?): Personality = entries.firstOrNull { it.key == key } ?: ASSISTANT

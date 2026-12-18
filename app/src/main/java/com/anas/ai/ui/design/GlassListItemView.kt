@@ -101,8 +101,13 @@ class GlassListItemView @JvmOverloads constructor(
         setTitle(titleText)
         setSubtitle(subtitleText)
 
-        AnasTheme.attachPressScale(this, 0.97f)
+        AnasTheme.attachTactilePressPhysics(this, 6f, 0.975f)
         applyTokens(AnasTheme.tokens)
+    }
+
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else 0.54f
     }
 
     fun setTitle(text: CharSequence?) {
@@ -149,8 +154,12 @@ class GlassListItemView @JvmOverloads constructor(
             tvTitle.setTextColor(tokens.textOnAccent)
             tvSubtitle.setTextColor(0xFFE2E8F0.toInt())
             ivChevron.imageTintList = ColorStateList.valueOf(tokens.textOnAccent)
+            elevation = AnasTheme.dp(context, AnasDimensionTokens.SELECTED_PILL_ELEVATION_DP)
+            translationZ = AnasTheme.dp(context, 2f)
         } else {
             super.applyTokens(tokens)
+            elevation = AnasTheme.dp(context, 6f)
+            translationZ = 0f
             badgeContainer.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(tokens.iconBadgeBg)

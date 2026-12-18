@@ -94,7 +94,7 @@ class GlassBottomNavView @JvmOverloads constructor(
         micHalo.layoutParams = LayoutParams(haloSize, haloSize, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         micHalo.isClickable = true
         micHalo.isFocusable = true
-        AnasTheme.attachPressScale(micHalo, 0.92f)
+        AnasTheme.attachTactilePressPhysics(micHalo, AnasDimensionTokens.MIC_ELEVATION_DP, 0.92f)
 
         micInner.layoutParams = LayoutParams(innerSize, innerSize, Gravity.CENTER)
         micIcon.setImageResource(R.drawable.ic_glass_mic)
@@ -135,7 +135,7 @@ class GlassBottomNavView @JvmOverloads constructor(
         }
         box.addView(iv)
         box.addView(tv)
-        AnasTheme.attachPressScale(box, 0.94f)
+        AnasTheme.attachTactilePressPhysics(box, 4f, 0.94f)
         box.setOnClickListener {
             setSelectedTab(tab.id)
             onTabSelected?.invoke(tab.id)
@@ -193,48 +193,65 @@ class GlassBottomNavView @JvmOverloads constructor(
         barCard.applyTokens(tokens)
         barCard.elevation = AnasTheme.dp(context, AnasDimensionTokens.NAV_ELEVATION_DP)
 
-        // Glowing blue outer halo + crisp inner white/blue button matching reference
-        val haloBg = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                Color.argb(190, Color.red(tokens.accentBlue), Color.green(tokens.accentBlue), Color.blue(tokens.accentBlue)),
-                Color.argb(230, Color.red(tokens.accentBlueDeep), Color.green(tokens.accentBlueDeep), Color.blue(tokens.accentBlueDeep))
-            )
-        ).apply {
-            shape = GradientDrawable.OVAL
-            setStroke(AnasTheme.dpInt(context, 2f), Color.parseColor("#B3FFFFFF"))
-        }
-        micHalo.background = haloBg
-        micHalo.elevation = AnasTheme.dp(context, 16f)
+        // 3D floating blue outer halo + raised inner white sphere
+        micHalo.background = build3DMicHaloDrawable(
+            Color.argb(205, Color.red(tokens.accentBlue), Color.green(tokens.accentBlue), Color.blue(tokens.accentBlue)),
+            Color.argb(240, Color.red(tokens.accentBlueDeep), Color.green(tokens.accentBlueDeep), Color.blue(tokens.accentBlueDeep))
+        )
+        micHalo.elevation = AnasTheme.dp(context, AnasDimensionTokens.MIC_ELEVATION_DP)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val glowShadow = Color.argb(110, Color.red(tokens.accentBlue), Color.green(tokens.accentBlue), Color.blue(tokens.accentBlue))
+            val glowShadow = Color.argb(125, Color.red(tokens.accentBlueDeep), Color.green(tokens.accentBlueDeep), Color.blue(tokens.accentBlueDeep))
             micHalo.outlineAmbientShadowColor = glowShadow
             micHalo.outlineSpotShadowColor = glowShadow
         }
 
+        val rim = AnasTheme.dpInt(context, 1.5f)
         val innerCircle = LayerDrawable(
             arrayOf(
                 GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#F5FFFFFF"))
+                    setColor(0x304B6B98)
+                },
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFFFFFFFF.toInt(), 0xFFEAF3FE.toInt())
+                ).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(AnasTheme.dpInt(context, 1f), 0xFFFFFFFF.toInt())
                 }
             )
-        )
+        ).apply {
+            setLayerInset(0, 0, rim, 0, 0)
+            setLayerInset(1, 0, 0, 0, rim)
+        }
         micInner.background = innerCircle
+        micInner.elevation = AnasTheme.dp(context, 4f)
         micIcon.imageTintList = ColorStateList.valueOf(tokens.accentBlueDeep)
 
         renderSelection()
     }
+
+    private fun build3DMicHaloDrawable(c1: Int, c2: Int): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply {
+            shape = GradientDrawable.OVAL
+            setStroke(AnasTheme.dpInt(context, 2f), 0xCCFFFFFF.toInt())
+        }
 
     private fun renderSelection() {
         val t = currentTokens
         tabViews.forEach { holder ->
             if (holder.index == selectedIndex) {
                 holder.container.background = AnasTheme.buildPrimaryBluePillDrawable(context, 20f, t)
+                holder.container.elevation = AnasTheme.dp(context, 8f)
+                holder.container.translationY = -AnasTheme.dp(context, 1.5f)
                 holder.icon.imageTintList = ColorStateList.valueOf(t.textOnAccent)
                 holder.label.setTextColor(t.textOnAccent)
             } else {
-                holder.container.background = null
+                holder.container.background = AnasTheme.buildNeumorphicRaisedDrawable(
+                    context, cornerRadiusDp = 18f, borderWidthDp = 0.8f, t = t
+                )
+                holder.container.elevation = AnasTheme.dp(context, 2f)
+                holder.container.translationY = 0f
                 holder.icon.imageTintList = ColorStateList.valueOf(t.textPrimary)
                 holder.label.setTextColor(t.textSecondary)
             }

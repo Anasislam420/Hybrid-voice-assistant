@@ -83,6 +83,12 @@ class AssistantEngine(private val app: Application) {
     val wakeWordState: StateFlow<WakeWordSessionState> = _wakeWordState.asStateFlow()
     private val _wakeWordPausedForCall = MutableStateFlow(false)
     val wakeWordPausedForCall: StateFlow<Boolean> = _wakeWordPausedForCall.asStateFlow()
+    private val _activePersonality = MutableStateFlow(store.personality)
+    val activePersonality: StateFlow<Personality> = _activePersonality.asStateFlow()
+
+    @Volatile private var pendingSwitchGreeting: Personality? = null
+    private val voiceUtteranceBuffer = StringBuilder()
+    @Volatile private var lastVoiceSwitchMs = 0L
 
     private val handoffManager = ZeroDropHandoffManager { nextState ->
         _wakeWordState.value = nextState
@@ -396,18 +402,21 @@ class AssistantEngine(private val app: Application) {
      * ২. UI তালিকা তৎক্ষণাৎ খালি করে শুধুমাত্র নতুন modeId-এর চ্যাট ইতিহাস লোড করে।
      * ৩. আগে সেশন চালু থাকলে নতুন মোডের systemInstruction ও ইতিহাস নিয়ে পুনরায় শুরু করে।
      */
-    fun switchMode(newPersonality: Personality) {
+    fun switchMode(newPersonality: Personality, greetAfterSwitch: Boolean = false) {
         val wasActive = sessionActive
         store.personality = newPersonality
+        _activePersonality.value = newPersonality
+        voiceUtteranceBuffer.setLength(0)
         idleTimerJob?.cancel()
         if (wasActive) {
             stopSession()
         }
         client.resumptionHandle = null
         repo.switchMode(newPersonality.key)
-        if (wasActive) {
+        if (wasActive || greetAfterSwitch) {
+            pendingSwitchGreeting = if (greetAfterSwitch) newPersonality else null
             scope.launch {
-                delay(350)
+                if (wasActive) delay(350)
                 startSession()
             }
         }
@@ -456,6 +465,15 @@ class AssistantEngine(private val app: Application) {
         if (clean.isEmpty()) return
         lastUserActivityMs = SystemClock.elapsedRealtime()
         idleTriggeredForTurn = false
+
+        val targetMode = VoiceModeSwitcher.detectTargetMode(clean)
+        if (targetMode != null && targetMode != store.personality) {
+            repo.stream(Role.USER, clean)
+            repo.endTurn()
+            switchMode(targetMode, greetAfterSwitch = true)
+            return
+        }
+
         repo.stream(Role.USER, clean)
         repo.endTurn()
         if (sessionActive && client.isReady) {
@@ -563,6 +581,12 @@ class AssistantEngine(private val app: Application) {
                         client.sendHistoryContext(recent)
                     }
                 }
+                val greetMode = pendingSwitchGreeting
+                if (greetMode == store.personality) {
+                    pendingSwitchGreeting = null
+                    idleTriggeredForTurn = true
+                    client.sendHiddenSystemEvent(VoiceModeSwitcher.switchGreetingPrompt(greetMode))
+                }
                 // setupComplete-এর পর বাফারে জমা সমস্ত প্রি-রোল ও হ্যান্ডঅফ অডিও ক্রমানুসারে ফ্লাশ করা
                 handoffManager.onSetupComplete { chunk -> client.sendAudioDirect(chunk) }
                 client.flushPreRoll()
@@ -586,6 +610,7 @@ class AssistantEngine(private val app: Application) {
                 VoiceLatencyTracker.onTurnInterrupted()
                 player.flush()
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
+                voiceUtteranceBuffer.setLength(0)
                 repo.endTurn()
                 if (sessionActive) _state.value = AssistantState.LISTENING
             }
@@ -594,6 +619,7 @@ class AssistantEngine(private val app: Application) {
                 delay(250)
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 VoiceLatencyTracker.onPlaybackComplete()
+                voiceUtteranceBuffer.setLength(0)
                 repo.endTurn()
                 lastUserActivityMs = SystemClock.elapsedRealtime()
                 if (store.personality == Personality.GIRLFRIEND) {
@@ -606,7 +632,20 @@ class AssistantEngine(private val app: Application) {
                 }
                 if (sessionActive && _state.value == AssistantState.SPEAKING) _state.value = AssistantState.LISTENING
             }
-            is LiveEvent.InputText -> repo.stream(Role.USER, e.text)
+            is LiveEvent.InputText -> {
+                repo.stream(Role.USER, e.text)
+                voiceUtteranceBuffer.append(e.text)
+                val nowMs = SystemClock.elapsedRealtime()
+                if (nowMs - lastVoiceSwitchMs >= 2_000L) {
+                    val targetMode = VoiceModeSwitcher.detectTargetMode(voiceUtteranceBuffer.toString())
+                    if (targetMode != null && targetMode != store.personality) {
+                        lastVoiceSwitchMs = nowMs
+                        voiceUtteranceBuffer.setLength(0)
+                        repo.endTurn()
+                        switchMode(targetMode, greetAfterSwitch = true)
+                    }
+                }
+            }
             is LiveEvent.OutputText -> repo.stream(Role.AI, e.text)
             is LiveEvent.ToolCall -> handleTools(e)
             LiveEvent.GoAway -> if (sessionActive) {
