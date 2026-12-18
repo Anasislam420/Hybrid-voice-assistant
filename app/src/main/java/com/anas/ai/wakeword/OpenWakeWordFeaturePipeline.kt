@@ -49,6 +49,9 @@ class OpenWakeWordFeaturePipeline(
     private var consecutiveHits = 0
     private var lastTriggerMs = 0L
 
+    @Volatile
+    var runtimeThreshold: Float = config.threshold
+
     fun reset() {
         melInputFloats.fill(0f)
         for (row in melWindow) row.fill(1.0f)
@@ -148,7 +151,7 @@ class OpenWakeWordFeaturePipeline(
             consecutiveHits = 0
             return null
         }
-        if (rawScore >= config.threshold) {
+        if (rawScore >= runtimeThreshold) {
             consecutiveHits++
         } else {
             consecutiveHits = 0

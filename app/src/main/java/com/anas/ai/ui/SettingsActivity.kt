@@ -509,6 +509,29 @@ class SettingsActivity : AppCompatActivity() {
             importModelLauncher.launch(arrayOf("*/*"))
         }
 
+        val initThresh = engine.store.wakeWordThreshold
+        b.sbWakeWordThreshold.progress = ((initThresh - 0.10f) * 100f).toInt().coerceIn(0, 75)
+        b.tvWakeWordThreshLabel.text = String.format(
+            java.util.Locale.US,
+            "সেন্সিটিভিটি থ্রেশহোল্ড: %.2f (কম = দূর থেকে সহজে ধরবে)",
+            initThresh
+        )
+        b.sbWakeWordThreshold.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                val thresh = 0.10f + progress / 100f
+                b.tvWakeWordThreshLabel.text = String.format(
+                    java.util.Locale.US,
+                    "সেন্সিটিভিটি থ্রেশহোল্ড: %.2f (কম = দূর থেকে সহজে ধরবে)",
+                    thresh
+                )
+                if (fromUser) {
+                    engine.updateWakeWordThreshold(thresh)
+                }
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+        })
+
         b.btnBatteryOpt.setOnClickListener {
             try {
                 val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {

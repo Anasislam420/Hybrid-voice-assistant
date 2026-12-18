@@ -19,6 +19,7 @@ OUT_DIR = os.path.join("app", "src", "androidTest", "assets", "wakeword_test")
 MEL_PATH = os.path.join("app", "src", "main", "assets", "wakeword", "melspectrogram.tflite")
 EMB_PATH = os.path.join("app", "src", "main", "assets", "wakeword", "embedding_model.tflite")
 MODEL_PATH = os.path.join("app", "src", "androidTest", "assets", "wakeword", "hey_jarvis_v0.1.tflite")
+HEY_ANAS_PATH = os.path.join("app", "src", "main", "assets", "wakeword", "hey_anas.tflite")
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 1280
 
@@ -78,38 +79,48 @@ def main() -> int:
     silence_wav = os.path.join(OUT_DIR, "silence.wav")
     normal_wav = os.path.join(OUT_DIR, "normal_speech.wav")
     jarvis_wav = os.path.join(OUT_DIR, "hey_jarvis.wav")
+    anas_wav = os.path.join(OUT_DIR, "hey_anas.wav")
 
     # 3.2 seconds (40 frames) of pure silence
     write_wav_16k(silence_wav, np.zeros(40 * FRAME_SAMPLES, dtype=np.int16))
     synth_tts_16k("The weather is nice today, let us go for a walk.", normal_wav, lead_sil_sec=2.0, trail_sil_sec=0.8)
     synth_tts_16k("Hey Jarvis", jarvis_wav, lead_sil_sec=2.0, trail_sil_sec=1.2)
+    synth_tts_16k("Hey Anas", anas_wav, lead_sil_sec=2.0, trail_sil_sec=1.2)
 
-    mdl = Model(
-        wakeword_models=[MODEL_PATH],
-        inference_framework="tflite",
-        melspec_model_path=MEL_PATH,
-        embedding_model_path=EMB_PATH,
-    )
-    mdl_name = list(mdl.models.keys())[0]
+    def eval_model(model_path: str, wav_list: list[tuple[str, str]]) -> dict:
+        mdl = Model(
+            wakeword_models=[model_path],
+            inference_framework="tflite",
+            melspec_model_path=MEL_PATH,
+            embedding_model_path=EMB_PATH,
+        )
+        mname = list(mdl.models.keys())[0]
+        res = {}
+        for cname, wpath in wav_list:
+            mdl.reset()
+            with wave.open(wpath, "rb") as wf:
+                pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
+            scores = []
+            for i in range(0, len(pcm), FRAME_SAMPLES):
+                chunk = pcm[i:i + FRAME_SAMPLES]
+                if len(chunk) < FRAME_SAMPLES:
+                    break
+                pred = mdl.predict(chunk)
+                scores.append(float(pred[mname]))
+            res[cname] = scores
+            print(f"[Python openWakeWord:{mname}] {cname}: frames={len(scores)}, max={max(scores):.6f}, min={min(scores):.6f}")
+        return res
 
-    clips = {}
-    for name, wav_path in [("silence", silence_wav), ("normal_speech", normal_wav), ("hey_jarvis", jarvis_wav)]:
-        mdl.reset()
-        with wave.open(wav_path, "rb") as wf:
-            pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
-        scores = []
-        for i in range(0, len(pcm), FRAME_SAMPLES):
-            chunk = pcm[i:i + FRAME_SAMPLES]
-            if len(chunk) < FRAME_SAMPLES:
-                break
-            pred = mdl.predict(chunk)
-            scores.append(float(pred[mdl_name]))
-        clips[name] = scores
-        print(f"[Python openWakeWord] {name}: frames={len(scores)}, max={max(scores):.6f}, min={min(scores):.6f}")
+    clips = eval_model(MODEL_PATH, [("silence", silence_wav), ("normal_speech", normal_wav), ("hey_jarvis", jarvis_wav)])
+    hey_anas_clips = eval_model(HEY_ANAS_PATH, [("silence", silence_wav), ("normal_speech", normal_wav), ("hey_anas", anas_wav)])
 
     ref_path = os.path.join(OUT_DIR, "python_reference.json")
     with open(ref_path, "w", encoding="utf-8") as f:
-        json.dump({"model": mdl_name, "frame_samples": FRAME_SAMPLES, "clips": clips}, f, indent=2)
+        json.dump(
+            {"model": "hey_jarvis_v0.1", "frame_samples": FRAME_SAMPLES, "clips": clips, "hey_anas_clips": hey_anas_clips},
+            f,
+            indent=2,
+        )
     print(f"Wrote reference scores to {ref_path}")
     return 0
 

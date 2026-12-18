@@ -49,6 +49,10 @@ class OpenWakeWordEngine(
     override val isReady: Boolean get() = initialized.get()
     override val isRunning: Boolean get() = running.get()
 
+    fun setThreshold(threshold: Float) {
+        pipeline.runtimeThreshold = threshold.coerceIn(0.05f, 0.99f)
+    }
+
     init {
         for (i in 0 until POOL_CAPACITY) {
             freePool.offer(FloatArray(config.frameSamples))

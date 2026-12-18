@@ -250,6 +250,12 @@ class AssistantEngine(private val app: Application) {
         }
     }
 
+    fun updateWakeWordThreshold(threshold: Float) {
+        val clamped = threshold.coerceIn(0.10f, 0.90f)
+        store.wakeWordThreshold = clamped
+        (wakeWordEngine as? com.anas.ai.wakeword.OpenWakeWordEngine)?.setThreshold(clamped)
+    }
+
     fun reloadWakeWordModel(): Boolean {
         val wasEnabled = wakeWordEnabled || store.wakeWordEnabled
         wakeWordEngine?.close()

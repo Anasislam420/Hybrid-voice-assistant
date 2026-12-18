@@ -33,6 +33,13 @@ class WakeWordHubController(
         private set
 
     @Volatile
+    var lastDetectionLatencyMs: Long = 0L
+        private set
+
+    @Volatile
+    private var lastGateOpenedMs: Long = 0L
+
+    @Volatile
     var lastRms: Float = 0f
         private set
 
@@ -56,6 +63,7 @@ class WakeWordHubController(
         detectionCount = 0
         peakRms = 0f
         peakScore = 0f
+        lastDetectionLatencyMs = 0L
     }
 
     fun start(
@@ -71,7 +79,8 @@ class WakeWordHubController(
         engine.start(
             onDetected = { det ->
                 detectionCount++
-                Log.i(TAG, "Wake-word DETECTED: ${det.modelName} score=${det.score} count=$detectionCount")
+                lastDetectionLatencyMs = if (lastGateOpenedMs > 0L) (det.timestampMs - lastGateOpenedMs).coerceAtLeast(0L) else 0L
+                Log.i(TAG, "Wake-word DETECTED: ${det.modelName} score=${det.score} latency=${lastDetectionLatencyMs}ms count=$detectionCount")
                 if (enableBeepOnDetect) playDetectBeep()
                 onDetected?.invoke(det)
                 onTelemetry?.invoke(lastRms, gateOpen, lastScore, detectionCount)
@@ -120,6 +129,7 @@ class WakeWordHubController(
         gateOpen = decision.isOpen
 
         if (decision.justOpened) {
+            lastGateOpenedMs = nowMs
             engine.reset()
             val preRoll = recorder.ringBuffer.readLastBytes(gate.preRollBytes)
             if (preRoll.isNotEmpty()) {

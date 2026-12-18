@@ -645,6 +645,23 @@
                 android:textColor="@color/text"
                 android:textSize="12sp" />
 
+            <TextView
+                android:id="@+id/tvWakeWordThreshLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="সেন্সিটিভিটি থ্রেশহোল্ড: 0.35 (কম মান = দূর থেকে সহজে ধরবে)"
+                android:textColor="@color/text"
+                android:textSize="12sp" />
+
+            <SeekBar
+                android:id="@+id/sbWakeWordThreshold"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:max="75"
+                android:progress="25" />
+
             <Button
                 android:id="@+id/btnImportWakeWordModel"
                 style="@style/Widget.Material3.Button.TonalButton"
