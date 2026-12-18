@@ -5,6 +5,7 @@ import android.content.Intent
 import com.anas.ai.ui.CallingAgentSettingsActivity
 import com.anas.ai.ui.MainActivity
 import com.anas.ai.ui.SettingsActivity
+import com.anas.ai.ui.SettingsDetailActivity
 
 /**
  * সব স্ক্রিনের নেভিগেশন ও বটম-ন্যাভ রাউটিং।

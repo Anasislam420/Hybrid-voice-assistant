@@ -53,6 +53,7 @@ import com.anas.ai.ui.design.AnasThemeMode
 import com.anas.ai.ui.design.GlassButtonView
 import com.anas.ai.ui.design.GlassCardView
 import com.anas.ai.ui.design.GlassNavHelper
+import com.anas.ai.ui.design.GlassScreenRouter
 import com.anas.ai.wakeword.WakeWordModelResolver
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
@@ -428,7 +429,7 @@ class SettingsDetailActivity : AppCompatActivity() {
             GlassNavHelper.openScreen(this, Intent(this, CallingAgentSettingsActivity::class.java))
         }
         addButton("সক্রিয় মোড পরিবর্তন করুন", false, card) {
-            openSection(SEC_PERSONA)
+            GlassScreenRouter.openSettings(this, SEC_PERSONA)
         }
     }
 
@@ -692,7 +693,7 @@ class SettingsDetailActivity : AppCompatActivity() {
             b.topBar.applyTokens()
         }
         addButton("নোটিফিকেশন ও অনুমতি অবস্থা দেখুন", false, card) {
-            openSection(SEC_MESSAGING)
+            GlassScreenRouter.openSettings(this, SEC_MESSAGING)
         }
     }
 
