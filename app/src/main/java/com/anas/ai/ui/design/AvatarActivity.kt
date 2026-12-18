@@ -9,13 +9,10 @@ import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.webkit.WebView
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,13 +30,11 @@ import com.anas.ai.AnasApp
 import com.anas.ai.R
 import com.anas.ai.character.CharacterManager
 import com.anas.ai.character.CharacterType
-import com.anas.ai.core.AppUiMode
 import com.anas.ai.core.AssistantState
 import com.anas.ai.core.Personality
 import com.anas.ai.core.Role
 import com.anas.ai.databinding.ActivityAvatarBinding
 import com.anas.ai.ui.anime.AnimeAssistantBridge
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.launch
 
 class AvatarActivity : AppCompatActivity() {
@@ -64,7 +59,7 @@ class AvatarActivity : AppCompatActivity() {
         setContentView(b.root)
 
         applyEdgeToEdgeInsets()
-        styleFloatingGlassControls()
+        styleFloating3DGlassControls()
         b.waveAvatar.setBarCount(14)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -74,7 +69,6 @@ class AvatarActivity : AppCompatActivity() {
         })
 
         b.btnBack.setOnClickListener { GlassNavHelper.finishWithTransition(this) }
-        b.btnModeToggle.setOnClickListener { showModePickerBottomSheet() }
         b.btnAvatarSettings.setOnClickListener { GlassScreenRouter.openSettings(this) }
 
         setupAnimeBridge()
@@ -114,9 +108,9 @@ class AvatarActivity : AppCompatActivity() {
                 launch {
                     engine.isMicMuted.collect { muted ->
                         b.btnMute.setImageResource(if (muted) R.drawable.ic_cockpit_mic_off else R.drawable.ic_glass_mic)
-                        b.btnMute.background = buildTranslucentGlassDrawable(
+                        b.btnMute.background = build3DGlassDrawable(
                             cornerRadiusDp = 999f,
-                            fillAlpha = if (muted) 0x77 else 0x45,
+                            fillAlpha = if (muted) 0x7A else 0x4A,
                             tintRed = muted
                         )
                     }
@@ -144,61 +138,108 @@ class AvatarActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(b.avatarRoot)
     }
 
-    private fun styleFloatingGlassControls() {
-        listOf(b.btnBack, b.btnModeToggle, b.btnAvatarSettings, b.btnMute, b.btnTypeChat, b.btnOpenVision, b.btnOpenChat).forEach { btn ->
-            btn.background = buildTranslucentGlassDrawable(cornerRadiusDp = 999f, fillAlpha = 0x48)
-            AnasTheme.attachPressScale(btn, 0.92f)
+    private fun styleFloating3DGlassControls() {
+        listOf(b.btnBack, b.btnAvatarSettings, b.btnMute, b.btnTypeChat, b.btnOpenVision, b.btnOpenChat).forEach { btn ->
+            btn.background = build3DGlassDrawable(cornerRadiusDp = 999f, fillAlpha = 0x4A)
+            AnasTheme.attachPressScale(btn, 0.91f)
         }
-        b.pillAvatarState.background = buildTranslucentGlassDrawable(cornerRadiusDp = 999f, fillAlpha = 0x45)
-        b.bottomControlBar.background = buildTranslucentGlassDrawable(cornerRadiusDp = 30f, fillAlpha = 0x40)
-        b.btnMainMic.background = buildCenterGradientMicDrawable(active = false)
-        AnasTheme.attachPressScale(b.btnMainMic, 0.92f)
+        b.pillAvatarState.background = build3DGlassDrawable(cornerRadiusDp = 999f, fillAlpha = 0x44)
+        b.bottomControlBar.background = build3DGlassDrawable(cornerRadiusDp = 30f, fillAlpha = 0x3D)
+        b.btnMainMic.background = build3DCenterGradientMicDrawable(active = false)
+        AnasTheme.attachPressScale(b.btnMainMic, 0.91f)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val shadow = 0x55000000
-            listOf(b.btnBack, b.btnModeToggle, b.btnAvatarSettings, b.bottomControlBar, b.btnMainMic).forEach { v ->
-                v.outlineAmbientShadowColor = shadow
-                v.outlineSpotShadowColor = shadow
+            val darkShadow = 0x88000000.toInt()
+            listOf(b.btnBack, b.btnAvatarSettings, b.bottomControlBar, b.btnMute, b.btnTypeChat, b.btnOpenVision, b.btnOpenChat).forEach { v ->
+                v.outlineAmbientShadowColor = darkShadow
+                v.outlineSpotShadowColor = darkShadow
             }
+            b.btnMainMic.outlineAmbientShadowColor = 0xAA3B9EFF.toInt()
+            b.btnMainMic.outlineSpotShadowColor = 0xCC3B9EFF.toInt()
         }
     }
 
     /**
-     * ২০–৩৫% স্বচ্ছ সাদা ফিল, ১ dp হালকা সাদা বর্ডার ও উপরে নরম হাইলাইট।
-     * Android 12+ এ ব্যাকড্রপ সিবলিং থাকলে ব্লার চালু করে, পুরনো ভার্সনে স্বচ্ছ-সলিড ফলব্যাক দেয়।
+     * ৩ডি গ্লাসি ইফেক্ট: বহুমুখী শেড-হাইলাইট লেয়ার + নিচে গভীর বেভেল শেড + ১ dp সাদা রিম বর্ডার।
+     * Android 12+ এ ব্লার-সামঞ্জস্যপূর্ণ স্বচ্ছতা ও পুরনো ভার্সনে সলিড-স্বচ্ছ ফলব্যাক।
      */
-    private fun buildTranslucentGlassDrawable(
+    private fun build3DGlassDrawable(
         cornerRadiusDp: Float,
         fillAlpha: Int = 0x48,
         tintRed: Boolean = false
     ): Drawable {
         val rPx = AnasTheme.dp(this, cornerRadiusDp)
         val borderPx = AnasTheme.dpInt(this, 1f)
-        val safeAlpha = if (AnasTheme.supportsBackgroundBlur()) fillAlpha else (fillAlpha + 0x18).coerceAtMost(0x78)
-        val fillColor = if (tintRed) Color.argb(safeAlpha, 225, 29, 72) else Color.argb(safeAlpha, 255, 255, 255)
-        val base = GradientDrawable().apply {
+        val insetPx = AnasTheme.dpInt(this, 1.5f)
+        val aTop = if (AnasTheme.supportsBackgroundBlur()) (fillAlpha + 0x16).coerceAtMost(0x78) else (fillAlpha + 0x26).coerceAtMost(0x88)
+        val aMid = if (AnasTheme.supportsBackgroundBlur()) fillAlpha else (fillAlpha + 0x14).coerceAtMost(0x72)
+        val aBot = (aMid - 0x12).coerceAtLeast(0x1E)
+
+        val topColor = if (tintRed) Color.argb(aTop, 244, 63, 94) else Color.argb(aTop, 255, 255, 255)
+        val midColor = if (tintRed) Color.argb(aMid, 225, 29, 72) else Color.argb(aMid, 232, 242, 255)
+        val botColor = if (tintRed) Color.argb(aBot, 159, 18, 57) else Color.argb(aBot, 198, 220, 248)
+
+        // নিচের গভীর 3D রিম শ্যাডো লেয়ার
+        val depthShadow = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = rPx
-            setColor(fillColor)
-            setStroke(borderPx, 0x8CFFFFFF.toInt())
+            setColor(0x36081226)
         }
-        val highlight = GradientDrawable(
+
+        // মূল স্বচ্ছ ৩ডি গ্লাস বডি
+        val body = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(topColor, midColor, botColor)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = rPx
+            setStroke(borderPx, 0xB5FFFFFF.toInt())
+        }
+
+        // উপরের কাঁচের গ্লসি স্পেকুলার হাইলাইট
+        val specular = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x38FFFFFF, Color.TRANSPARENT)
+            intArrayOf(0x58FFFFFF, 0x14FFFFFF, Color.TRANSPARENT)
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = rPx
         }
-        return LayerDrawable(arrayOf(base, highlight))
+
+        return LayerDrawable(arrayOf(depthShadow, body, specular)).apply {
+            setLayerInset(0, 0, insetPx, 0, 0)
+            setLayerInset(1, 0, 0, 0, insetPx)
+            setLayerInset(2, insetPx, insetPx, insetPx, insetPx * 3)
+        }
     }
 
-    private fun buildCenterGradientMicDrawable(active: Boolean): Drawable {
+    private fun build3DCenterGradientMicDrawable(active: Boolean): Drawable {
         val t = AnasTheme.tokens
-        val cStart = if (active) t.accentPink else t.accentBlue
-        val cEnd = if (active) t.accentBlueDeep else 0xFF6366F1.toInt()
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(cStart, cEnd)).apply {
+        val cTop = if (active) t.accentPink else 0xFF7DD3FC.toInt()
+        val cMid = if (active) 0xFF8B5CF6.toInt() else t.accentBlue
+        val cBot = if (active) t.accentBlueDeep else 0xFF1E40AF.toInt()
+        val inset = AnasTheme.dpInt(this, 2f)
+
+        val outerShadow = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setStroke(AnasTheme.dpInt(this@AvatarActivity, 2f), 0xCCFFFFFF.toInt())
+            setColor(0x55051026)
+        }
+        val sphereBody = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(cTop, cMid, cBot)
+        ).apply {
+            shape = GradientDrawable.OVAL
+            setStroke(AnasTheme.dpInt(this@AvatarActivity, 1.5f), 0xE6FFFFFF.toInt())
+        }
+        val topGloss = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x66FFFFFF, 0x00FFFFFF)
+        ).apply {
+            shape = GradientDrawable.OVAL
+        }
+        return LayerDrawable(arrayOf(outerShadow, sphereBody, topGloss)).apply {
+            setLayerInset(0, 0, inset, 0, 0)
+            setLayerInset(1, 0, 0, 0, inset)
+            setLayerInset(2, inset * 2, inset, inset * 2, AnasTheme.dpInt(this@AvatarActivity, 26f))
         }
     }
 
@@ -250,75 +291,6 @@ class AvatarActivity : AppCompatActivity() {
         if (mode == 1) b.avatarGlobeView.resumeAnimation() else b.avatarGlobeView.pauseAnimation()
     }
 
-    private fun showModePickerBottomSheet() {
-        val dialog = BottomSheetDialog(this)
-        val t = AnasTheme.tokens
-        val d = resources.displayMetrics.density
-
-        val container = GlassCardView(this).apply {
-            cornerRadiusDp = 28f
-            val inner = LinearLayout(this@AvatarActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                val pad = (18 * d).toInt()
-                setPadding(pad, pad, pad, (24 * d).toInt())
-            }
-            val title = TextView(this@AvatarActivity).apply {
-                text = "অ্যাভাটার মোড নির্বাচন করুন"
-                textSize = 17f
-                setTextColor(t.textPrimary)
-                AnasTheme.applyBengaliSafeTypography(this)
-                setPadding((4 * d).toInt(), 0, 0, (12 * d).toInt())
-            }
-            inner.addView(title)
-
-            fun addOption(titleTxt: String, subTxt: String, iconRes: Int, selected: Boolean, onPick: () -> Unit) {
-                val item = GlassListItemView(this@AvatarActivity).apply {
-                    setTitle(titleTxt)
-                    setSubtitle(subTxt)
-                    setIcon(iconRes)
-                    setSelectedItem(selected, bluePinkGradient = true)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = (10 * d).toInt() }
-                    setOnClickListener {
-                        dialog.dismiss()
-                        onPick()
-                    }
-                }
-                item.applyTokens(t)
-                inner.addView(item)
-            }
-
-            addOption("ভিডিও অ্যাভাটার", "ফুল-স্ক্রিন লাইভ পোর্ট্রেট ও লিপ-সিঙ্ক", R.drawable.ic_glass_user, stageMode == 0) {
-                engine.store.uiMode = AppUiMode.AVATAR
-                charManager.setActiveProfile(CharacterManager.ID_ANAS_OPERATOR)
-                setStageMode(0)
-            }
-            addOption("প্রসিডিউরাল পৃথিবী", "ঘূর্ণায়মান থ্রি-ডি ইফেক্ট গ্লোব", R.drawable.ic_glass_globe, stageMode == 1) {
-                engine.store.uiMode = AppUiMode.CLASSIC
-                charManager.setActiveProfile(CharacterManager.ID_QUANTUM_ORB)
-                setStageMode(1)
-            }
-            addOption("অ্যানিমে ২ডি সঙ্গী", "ইন্টারঅ্যাক্টিভ ২ডি অ্যাভাটার", R.drawable.ic_glass_heart, stageMode == 2) {
-                charManager.setActiveProfile(CharacterManager.ID_ANIME_COMPANION)
-                setStageMode(2)
-            }
-
-            addView(inner)
-            applyTokens(t)
-        }
-
-        val wrapper = FrameLayout(this).apply {
-            val m = (12 * d).toInt()
-            setPadding(m, m, m, m)
-            addView(container, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        }
-        dialog.setContentView(wrapper)
-        (wrapper.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
-        dialog.show()
-    }
-
     private fun showQuickTypeDialog() {
         val t = AnasTheme.tokens
         val input = EditText(this).apply {
@@ -368,7 +340,7 @@ class AvatarActivity : AppCompatActivity() {
                 AssistantState.SPEAKING -> R.drawable.dot_green
             }
         )
-        b.btnMainMic.background = buildCenterGradientMicDrawable(active = s != AssistantState.OFFLINE)
+        b.btnMainMic.background = build3DCenterGradientMicDrawable(active = s != AssistantState.OFFLINE)
 
         animeBridge?.let { bridge ->
             when (s) {
