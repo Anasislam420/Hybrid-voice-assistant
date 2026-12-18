@@ -1,182 +1,310 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/avatarRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true">
+    android:background="#0B1324">
 
+    <!-- ফুল-স্ক্রিন অ্যাভাটার ব্যাকগ্রাউন্ড লেয়ার (কোনো কার্ড/প্যাডিং/কর্নার রেডিয়াস ছাড়া) -->
     <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
         android:id="@+id/bgGradient"
         android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <com.anas.ai.ui.view.AvatarVideoView
+        android:id="@+id/avatarVideoView"
+        android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <LinearLayout
+    <com.anas.ai.ui.design.ProceduralEarthGlobeView
+        android:id="@+id/avatarGlobeView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/webViewContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/ivCharacterPreview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/app_name"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <!-- আইকন ও টেক্সট স্পষ্ট পড়ার জন্য হালকা উপর-নিচ স্ক্রিম -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="170dp"
+        android:layout_gravity="top"
+        android:background="@drawable/bg_avatar_top_scrim" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="220dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_avatar_bottom_scrim" />
+
+    <!-- উপরের ভাসমান গ্লাস হেডার ও স্টেট পিল -->
+    <LinearLayout
+        android:id="@+id/topOverlayGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
         android:orientation="vertical"
         android:paddingStart="16dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="14dp">
+        android:paddingTop="12dp"
+        android:paddingEnd="16dp">
 
-        <com.anas.ai.ui.design.GlassTopBarView
-            android:id="@+id/topBar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:gtbLeftIcon="@drawable/ic_glass_back"
-            app:gtbRightIcon="@drawable/ic_glass_settings"
-            app:gtbTitle="অ্যাভাটার ও চরিত্র" />
-
-        <!-- স্টেটাস পিল -->
-        <com.anas.ai.ui.design.GlassButtonView
-            android:id="@+id/btnAvatarState"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
-            app:gbIcon="@drawable/ic_glass_bolt"
-            app:gbText="প্রস্তুত • লাইভ অ্যাভাটার"
-            app:gbVariant="glass" />
-
-        <!-- প্রধান অ্যাভাটার স্টেজ কার্ড -->
-        <com.anas.ai.ui.design.GlassCardView
-            android:id="@+id/cardStage"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="12dp"
-            android:layout_weight="1"
-            app:glassCornerRadius="30dp">
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:padding="8dp">
-
-                <com.anas.ai.ui.view.AvatarVideoView
-                    android:id="@+id/avatarVideoView"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
-
-                <com.anas.ai.ui.design.ProceduralEarthGlobeView
-                    android:id="@+id/avatarGlobeView"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone" />
-
-                <FrameLayout
-                    android:id="@+id/webViewContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone" />
-
-                <ImageView
-                    android:id="@+id/ivCharacterPreview"
-                    android:layout_width="220dp"
-                    android:layout_height="220dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:scaleType="fitCenter"
-                    android:visibility="gone" />
-
-                <com.anas.ai.ui.view.VoiceWaveformView
-                    android:id="@+id/waveAvatar"
-                    android:layout_width="180dp"
-                    android:layout_height="28dp"
-                    android:layout_gravity="bottom|center_horizontal"
-                    android:layout_marginBottom="14dp" />
-            </FrameLayout>
-        </com.anas.ai.ui.design.GlassCardView>
-
-        <!-- চরিত্র বাছাই পিল -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:gravity="center"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <com.anas.ai.ui.design.GlassButtonView
-                android:id="@+id/btnCharVideo"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                app:gbText="ভিডিও অ্যাভাটার"
-                app:gbVariant="glass" />
+            <!-- বাম: গোল গ্লাস ব্যাক বোতাম -->
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="Back"
+                android:elevation="8dp"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_glass_back"
+                app:tint="#FFFFFF" />
 
-            <com.anas.ai.ui.design.GlassButtonView
-                android:id="@+id/btnCharGlobe"
+            <!-- মাঝে: অ্যাপ নাম -->
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                app:gbText="পৃথিবী"
-                app:gbVariant="glass" />
+                android:gravity="center"
+                android:orientation="vertical">
 
-            <com.anas.ai.ui.design.GlassButtonView
-                android:id="@+id/btnCharAnime"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                app:gbText="অ্যানিমে ২ডি"
-                app:gbVariant="glass" />
+                <TextView
+                    android:id="@+id/tvAvatarAppTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="true"
+                    android:shadowColor="#80000000"
+                    android:shadowDx="0"
+                    android:shadowDy="1"
+                    android:shadowRadius="4"
+                    android:text="@string/app_name"
+                    android:textColor="#FFFFFF"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvAvatarSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="true"
+                    android:shadowColor="#80000000"
+                    android:shadowDx="0"
+                    android:shadowDy="1"
+                    android:shadowRadius="3"
+                    android:text="লাইভ অ্যাভাটার"
+                    android:textColor="#DCEEFF"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- ডান: মোড টগল গোল গ্লাস বোতাম -->
+            <ImageButton
+                android:id="@+id/btnModeToggle"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="অ্যাভাটার মোড"
+                android:elevation="8dp"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_glass_bolt"
+                app:tint="#FFFFFF" />
+
+            <!-- ডান: সেটিংস গোল গ্লাস বোতাম -->
+            <ImageButton
+                android:id="@+id/btnAvatarSettings"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="@string/btn_settings"
+                android:elevation="8dp"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_glass_settings"
+                app:tint="#FFFFFF" />
         </LinearLayout>
 
-        <!-- গ্লাসি কন্ট্রোল ডেক -->
-        <com.anas.ai.ui.design.GlassCardView
-            android:id="@+id/cardControls"
+        <!-- মাঝে স্টেট (READY / ভাবছি...) গ্লাস পিল -->
+        <LinearLayout
+            android:id="@+id/pillAvatarState"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="10dp"
+            android:elevation="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp">
+
+            <ImageView
+                android:id="@+id/dotAvatarState"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:contentDescription="@null"
+                android:src="@drawable/dot_gray" />
+
+            <TextView
+                android:id="@+id/tvAvatarState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:includeFontPadding="true"
+                android:letterSpacing="0.04"
+                android:shadowColor="#66000000"
+                android:shadowRadius="3"
+                android:text="READY"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- নিচের ভয়েস ডট ও ভাসমান গ্লাস কন্ট্রোল বার -->
+    <LinearLayout
+        android:id="@+id/bottomOverlayGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp">
+
+        <!-- অডিও ভিজ্যুয়ালাইজার ডট -->
+        <com.anas.ai.ui.view.VoiceWaveformView
+            android:id="@+id/waveAvatar"
+            android:layout_width="190dp"
+            android:layout_height="24dp"
+            android:layout_marginBottom="12dp" />
+
+        <!-- ভাসমান গোল গ্লাস কন্ট্রোল বার (৫টি বাটন আগের ক্রমে) -->
+        <LinearLayout
+            android:id="@+id/bottomControlBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            app:glassCornerRadius="28dp">
+            android:elevation="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="10dp">
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <!-- ১. মাইক মিউট -->
+            <FrameLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="10dp">
+                android:layout_weight="1">
 
-                <com.anas.ai.ui.design.GlassButtonView
+                <ImageButton
                     android:id="@+id/btnMute"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:gbIcon="@drawable/ic_glass_mic"
-                    app:gbVariant="iconCircle" />
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Mute Mic"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_glass_mic"
+                    app:tint="#FFFFFF" />
+            </FrameLayout>
 
-                <com.anas.ai.ui.design.GlassButtonView
-                    android:id="@+id/btnOpenVision"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    app:gbIcon="@drawable/ic_glass_camera"
-                    app:gbVariant="iconCircle" />
+            <!-- ২. কিবোর্ড (টাইপ চ্যাট) -->
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
 
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
+                <ImageButton
+                    android:id="@+id/btnTypeChat"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Type Chat"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_cockpit_keyboard"
+                    app:tint="#FFFFFF" />
+            </FrameLayout>
 
-                <com.anas.ai.ui.design.GlassButtonView
+            <!-- ৩. মাঝখানে বড় গ্র্যাডিয়েন্ট মাইক -->
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.2">
+
+                <ImageButton
                     android:id="@+id/btnMainMic"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:gbIcon="@drawable/ic_glass_mic"
-                    app:gbText="কথা বলুন"
-                    app:gbVariant="primaryBlue" />
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/btn_start"
+                    android:elevation="10dp"
+                    android:padding="16dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_glass_mic"
+                    app:tint="#FFFFFF" />
+            </FrameLayout>
 
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
+            <!-- ৪. ক্যামেরা / ভিশন -->
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
 
-                <com.anas.ai.ui.design.GlassButtonView
+                <ImageButton
+                    android:id="@+id/btnOpenVision"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Vision Camera"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_glass_camera"
+                    app:tint="#FFFFFF" />
+            </FrameLayout>
+
+            <!-- ৫. চ্যাট -->
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageButton
                     android:id="@+id/btnOpenChat"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:gbIcon="@drawable/ic_glass_chat"
-                    app:gbVariant="iconCircle" />
-            </LinearLayout>
-        </com.anas.ai.ui.design.GlassCardView>
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Chat History"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_glass_chat"
+                    app:tint="#FFFFFF" />
+            </FrameLayout>
+        </LinearLayout>
     </LinearLayout>
+
 </FrameLayout>
