@@ -41,7 +41,7 @@
                 android:layout_height="wrap_content"
                 app:gbIcon="@drawable/ic_glass_bolt"
                 app:gbText="মোড: সহকারী"
-                app:gbVariant="pill_glass" />
+                app:gbVariant="glass" />
 
             <View
                 android:layout_width="0dp"
@@ -53,7 +53,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 app:gbText="ইতিহাস মুছুন"
-                app:gbVariant="pill_glass" />
+                app:gbVariant="glass" />
         </LinearLayout>
 
         <!-- মেসেজ লিস্ট কার্ড -->
@@ -63,7 +63,7 @@
             android:layout_height="0dp"
             android:layout_marginTop="10dp"
             android:layout_weight="1"
-            app:gcCornerRadius="26dp">
+            app:glassCornerRadius="26dp">
 
             <FrameLayout
                 android:layout_width="match_parent"
@@ -97,7 +97,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            app:gcCornerRadius="999dp">
+            app:glassCornerRadius="999dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -141,7 +141,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     app:gbIcon="@drawable/ic_glass_send"
-                    app:gbVariant="icon_circle" />
+                    app:gbVariant="iconCircle" />
             </LinearLayout>
         </com.anas.ai.ui.design.GlassCardView>
 

@@ -34,7 +34,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            app:gcCornerRadius="999dp">
+            app:glassCornerRadius="999dp">
 
             <LinearLayout
                 android:layout_width="match_parent"

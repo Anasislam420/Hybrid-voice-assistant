@@ -104,7 +104,7 @@
                             android:layout_height="wrap_content"
                             android:clickable="true"
                             android:focusable="true"
-                            app:gcCornerRadius="22dp">
+                            app:glassCornerRadius="22dp">
 
                             <LinearLayout
                                 android:layout_width="wrap_content"
@@ -179,7 +179,7 @@
                             android:layout_weight="1"
                             app:gbIcon="@drawable/ic_glass_flame"
                             app:gbText="রোস্ট"
-                            app:gbVariant="pill_glass" />
+                            app:gbVariant="glass" />
 
                         <com.anas.ai.ui.design.GlassButtonView
                             android:id="@+id/btnQuickSong"
@@ -189,7 +189,7 @@
                             android:layout_weight="1"
                             app:gbIcon="@drawable/ic_glass_music"
                             app:gbText="গান"
-                            app:gbVariant="pill_glass" />
+                            app:gbVariant="glass" />
 
                         <com.anas.ai.ui.design.GlassButtonView
                             android:id="@+id/btnQuickMind"
@@ -198,7 +198,7 @@
                             android:layout_weight="1.15"
                             app:gbIcon="@drawable/ic_glass_heart"
                             app:gbText="মনের কথা"
-                            app:gbVariant="pill_glass" />
+                            app:gbVariant="glass" />
                     </LinearLayout>
 
                     <!-- ৫. আবহাওয়া / আজ / মুড গ্লাস কার্ড -->
@@ -218,7 +218,7 @@
                             android:layout_weight="1"
                             android:clickable="true"
                             android:focusable="true"
-                            app:gcCornerRadius="24dp">
+                            app:glassCornerRadius="24dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -279,7 +279,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="6dp"
                             android:layout_weight="0.92"
-                            app:gcCornerRadius="24dp">
+                            app:glassCornerRadius="24dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -340,8 +340,8 @@
                             android:layout_weight="1"
                             android:clickable="true"
                             android:focusable="true"
-                            app:gcCornerRadius="24dp"
-                            app:gcTintedPink="true">
+                            app:glassCornerRadius="24dp"
+                            app:glassTintedPink="true">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -404,7 +404,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                app:gcCornerRadius="999dp">
+                app:glassCornerRadius="999dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -448,7 +448,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         app:gbIcon="@drawable/ic_glass_send"
-                        app:gbVariant="icon_circle" />
+                        app:gbVariant="iconCircle" />
                 </LinearLayout>
             </com.anas.ai.ui.design.GlassCardView>
 
@@ -531,7 +531,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                app:gcCornerRadius="999dp">
+                app:glassCornerRadius="999dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"

@@ -45,7 +45,7 @@
                     android:id="@+id/cardApps"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:gcCornerRadius="26dp">
+                    app:glassCornerRadius="26dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -107,7 +107,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             app:gbText="নোটিফিকেশন এক্সেস সেটিংস"
-                            app:gbVariant="pill_glass" />
+                            app:gbVariant="glass" />
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>
 
@@ -117,8 +117,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    app:gcCornerRadius="26dp"
-                    app:gcTintedBlue="true">
+                    app:glassCornerRadius="26dp"
+                    app:glassTinted="true">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -152,7 +152,7 @@
                             android:layout_marginTop="10dp"
                             app:gbIcon="@drawable/ic_glass_phone"
                             app:gbText="AI কলিং এজেন্ট সেটিংস"
-                            app:gbVariant="primary_blue" />
+                            app:gbVariant="primaryBlue" />
 
                         <com.anas.ai.ui.design.GlassButtonView
                             android:id="@+id/btnOpenConnectors"
@@ -161,7 +161,7 @@
                             android:layout_marginTop="8dp"
                             app:gbIcon="@drawable/ic_glass_link"
                             app:gbText="যুক্ত অ্যাকাউন্ট (GitHub, Notion, Telegram, AURELIA)"
-                            app:gbVariant="pill_glass" />
+                            app:gbVariant="glass" />
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>
             </LinearLayout>

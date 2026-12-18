@@ -45,7 +45,7 @@
                     android:id="@+id/cardProactive"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:gcCornerRadius="26dp">
+                    app:glassCornerRadius="26dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -95,8 +95,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    app:gcCornerRadius="26dp"
-                    app:gcTintedPink="true">
+                    app:glassCornerRadius="26dp"
+                    app:glassTintedPink="true">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -151,7 +151,7 @@
                                 android:layout_marginEnd="8dp"
                                 android:layout_weight="1"
                                 app:gbText="Accessibility"
-                                app:gbVariant="primary_blue" />
+                                app:gbVariant="primaryBlue" />
 
                             <com.anas.ai.ui.design.GlassButtonView
                                 android:id="@+id/btnCheckRoot"
@@ -159,7 +159,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 app:gbText="Root যাচাই"
-                                app:gbVariant="pill_glass" />
+                                app:gbVariant="glass" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>

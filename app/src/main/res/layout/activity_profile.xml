@@ -45,8 +45,8 @@
                     android:id="@+id/cardProfile"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:gcCornerRadius="28dp"
-                    app:gcTintedBlue="true">
+                    app:glassCornerRadius="28dp"
+                    app:glassTinted="true">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -96,7 +96,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    app:gcCornerRadius="26dp">
+                    app:glassCornerRadius="26dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -143,7 +143,7 @@
                                 android:layout_weight="1"
                                 app:gbIcon="@drawable/ic_glass_lock"
                                 app:gbText="PIN সেট করুন"
-                                app:gbVariant="primary_blue" />
+                                app:gbVariant="primaryBlue" />
 
                             <com.anas.ai.ui.design.GlassButtonView
                                 android:id="@+id/btnOpenAccountSettings"
@@ -152,7 +152,7 @@
                                 android:layout_weight="1"
                                 app:gbIcon="@drawable/ic_glass_key"
                                 app:gbText="API ও অ্যাকাউন্ট"
-                                app:gbVariant="pill_glass" />
+                                app:gbVariant="glass" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>

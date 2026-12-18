@@ -25,6 +25,7 @@ open class GlassCardView @JvmOverloads constructor(
     var cornerRadiusDp: Float = AnasDimensionTokens.CORNER_CARD_LARGE_DP
     var borderWidthDp: Float = AnasDimensionTokens.BORDER_WIDTH_DP
     var tintedBlue: Boolean = false
+    var tintedPink: Boolean = false
     var enableBlur: Boolean = true
 
     private var currentTokens: AnasColorTokens = AnasTheme.tokens
@@ -44,6 +45,7 @@ open class GlassCardView @JvmOverloads constructor(
             )
             borderWidthDp = borderPx / context.resources.displayMetrics.density
             tintedBlue = ta.getBoolean(R.styleable.GlassCardView_glassTinted, false)
+            tintedPink = ta.getBoolean(R.styleable.GlassCardView_glassTintedPink, false)
             enableBlur = ta.getBoolean(R.styleable.GlassCardView_glassEnableBlur, true)
             ta.recycle()
         }
@@ -85,6 +87,7 @@ open class GlassCardView @JvmOverloads constructor(
             cornerRadiusDp = cornerRadiusDp,
             borderWidthDp = borderWidthDp,
             tintedBlue = tintedBlue,
+            tintedPink = tintedPink,
             blurActive = blurReady,
             t = tokens
         )

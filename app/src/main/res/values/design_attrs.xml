@@ -4,6 +4,7 @@
         <attr name="glassCornerRadius" format="dimension" />
         <attr name="glassBorderWidth" format="dimension" />
         <attr name="glassTinted" format="boolean" />
+        <attr name="glassTintedPink" format="boolean" />
         <attr name="glassEnableBlur" format="boolean" />
     </declare-styleable>
 

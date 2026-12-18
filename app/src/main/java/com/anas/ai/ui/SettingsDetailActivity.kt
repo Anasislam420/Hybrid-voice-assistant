@@ -787,7 +787,7 @@ class SettingsDetailActivity : AppCompatActivity() {
 
     private fun addButton(label: String, primary: Boolean, parent: LinearLayout, onClick: () -> Unit): GlassButtonView {
         val btn = GlassButtonView(this).apply {
-            setVariant(if (primary) GlassButtonView.Variant.PRIMARY_BLUE else GlassButtonView.Variant.PILL_GLASS)
+            setVariant(if (primary) GlassButtonView.Variant.PRIMARY_BLUE else GlassButtonView.Variant.GLASS)
             setText(label)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,

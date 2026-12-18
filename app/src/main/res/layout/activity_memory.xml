@@ -45,7 +45,7 @@
                     android:id="@+id/cardIdentity"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:gcCornerRadius="26dp">
+                    app:glassCornerRadius="26dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -100,7 +100,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             app:gbText="নাম ও রুটিন সংরক্ষণ করুন"
-                            app:gbVariant="primary_blue" />
+                            app:gbVariant="primaryBlue" />
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>
 
@@ -110,7 +110,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    app:gcCornerRadius="26dp">
+                    app:glassCornerRadius="26dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -155,7 +155,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 app:gbText="+ পছন্দ"
-                                app:gbVariant="primary_blue" />
+                                app:gbVariant="primaryBlue" />
 
                             <com.anas.ai.ui.design.GlassButtonView
                                 android:id="@+id/btnAddDislike"
@@ -163,7 +163,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 app:gbText="+ অপছন্দ"
-                                app:gbVariant="pill_glass" />
+                                app:gbVariant="glass" />
                         </LinearLayout>
 
                         <TextView
@@ -184,8 +184,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    app:gcCornerRadius="24dp"
-                    app:gcTintedPink="true">
+                    app:glassCornerRadius="24dp"
+                    app:glassTintedPink="true">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -207,7 +207,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             app:gbText="সব গ্লোবাল মেমরি মুছুন"
-                            app:gbVariant="pill_glass" />
+                            app:gbVariant="glass" />
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>
             </LinearLayout>
