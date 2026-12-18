@@ -211,12 +211,64 @@ object AnasTheme {
         }
         val highlight = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#44FFFFFF"), Color.TRANSPARENT)
+            intArrayOf(0x44FFFFFF, Color.TRANSPARENT)
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusPx
         }
         return LayerDrawable(arrayOf(fill, highlight))
+    }
+
+    /**
+     * সাইডবার সিলেক্টেড আইটেমের জন্য গাঢ় নীল-গোলাপি গ্র্যাডিয়েন্ট হাইলাইট ড্রয়েবল।
+     */
+    fun buildSelectedBluePinkPillDrawable(
+        context: Context,
+        cornerRadiusDp: Float = AnasDimensionTokens.CORNER_CARD_MEDIUM_DP,
+        t: AnasColorTokens = tokens
+    ): Drawable {
+        val radiusPx = dp(context, cornerRadiusDp)
+        val fill = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(t.accentBlueDeep, t.accentBlue, t.accentPink)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setStroke(dpInt(context, 1f), 0x99FFFFFF.toInt())
+        }
+        val highlight = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x3DFFFFFF, Color.TRANSPARENT)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+        }
+        return LayerDrawable(arrayOf(fill, highlight))
+    }
+
+    fun applySystemBars(activity: android.app.Activity, t: AnasColorTokens = tokens) {
+        val w = activity.window ?: return
+        w.statusBarColor = t.bgGradientTop
+        w.navigationBarColor = t.bgGradientBottom
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val ctrl = w.insetsController
+            val lightIcons = if (currentMode == AnasThemeMode.LIGHT) {
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            } else 0
+            ctrl?.setSystemBarsAppearance(
+                lightIcons,
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            w.decorView.systemUiVisibility = if (currentMode == AnasThemeMode.LIGHT &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ) {
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            } else 0
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")

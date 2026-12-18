@@ -1,5 +1,6 @@
 package com.anas.ai
 
+import com.anas.ai.core.AssistantState
 import com.anas.ai.ui.design.AnasDimensionTokens
 import com.anas.ai.ui.design.AnasTheme
 import com.anas.ai.ui.design.AnasThemeMode
@@ -44,5 +45,15 @@ class DesignSystemTest {
         assertTrue(AnasDimensionTokens.CORNER_CARD_LARGE_DP in 24f..32f)
         assertTrue(AnasDimensionTokens.CORNER_CARD_MEDIUM_DP in 24f..32f)
         assertEquals(1f, AnasDimensionTokens.BORDER_WIDTH_DP, 0.001f)
+    }
+
+    @Test
+    fun assistantStatesCoverAllReactiveGlobeModes() {
+        val states = AssistantState.entries
+        assertEquals(5, states.size)
+        assertTrue(states.contains(AssistantState.OFFLINE))
+        assertTrue(states.contains(AssistantState.LISTENING))
+        assertTrue(states.contains(AssistantState.THINKING))
+        assertTrue(states.contains(AssistantState.SPEAKING))
     }
 }

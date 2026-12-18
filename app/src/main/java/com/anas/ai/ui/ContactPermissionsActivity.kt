@@ -5,6 +5,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.anas.ai.AnasApp
 import com.anas.ai.R
@@ -12,6 +13,8 @@ import com.anas.ai.calling.core.ContactPermissionState
 import com.anas.ai.calling.core.SupportedCallingApp
 import com.anas.ai.calling.detection.CallContactResolver
 import com.anas.ai.databinding.ActivityContactPermissionsBinding
+import com.anas.ai.ui.design.AnasTheme
+import com.anas.ai.ui.design.GlassNavHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,9 +25,16 @@ class ContactPermissionsActivity : AppCompatActivity() {
     private val manager by lazy { (application as AnasApp).callingAgentManager }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        GlassNavHelper.prepareGlassActivity(this)
         super.onCreate(savedInstanceState)
         b = ActivityContactPermissionsBinding.inflate(layoutInflater)
         setContentView(b.root)
+        AnasTheme.applySystemBars(this)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                GlassNavHelper.finishWithTransition(this@ContactPermissionsActivity)
+            }
+        })
 
         val apps = SupportedCallingApp.entries
         b.spAddContactApp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, apps.map { it.displayName })

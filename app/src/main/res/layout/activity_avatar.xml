@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
+        android:id="@+id/bgGradient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="14dp">
+
+        <com.anas.ai.ui.design.GlassTopBarView
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:gtbLeftIcon="@drawable/ic_glass_back"
+            app:gtbRightIcon="@drawable/ic_glass_settings"
+            app:gtbTitle="অ্যাভাটার ও চরিত্র" />
+
+        <!-- স্টেটাস পিল -->
+        <com.anas.ai.ui.design.GlassButtonView
+            android:id="@+id/btnAvatarState"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="8dp"
+            app:gbIcon="@drawable/ic_glass_bolt"
+            app:gbText="প্রস্তুত • লাইভ অ্যাভাটার"
+            app:gbVariant="pill_glass" />
+
+        <!-- প্রধান অ্যাভাটার স্টেজ কার্ড -->
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/cardStage"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="12dp"
+            android:layout_weight="1"
+            app:gcCornerRadius="30dp">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:padding="8dp">
+
+                <com.anas.ai.ui.view.AvatarVideoView
+                    android:id="@+id/avatarVideoView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <com.anas.ai.ui.design.ProceduralEarthGlobeView
+                    android:id="@+id/avatarGlobeView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
+                <FrameLayout
+                    android:id="@+id/webViewContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/ivCharacterPreview"
+                    android:layout_width="220dp"
+                    android:layout_height="220dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
+
+                <com.anas.ai.ui.view.VoiceWaveformView
+                    android:id="@+id/waveAvatar"
+                    android:layout_width="180dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="14dp" />
+            </FrameLayout>
+        </com.anas.ai.ui.design.GlassCardView>
+
+        <!-- চরিত্র বাছাই পিল -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <com.anas.ai.ui.design.GlassButtonView
+                android:id="@+id/btnCharVideo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                app:gbText="ভিডিও অ্যাভাটার"
+                app:gbVariant="pill_glass" />
+
+            <com.anas.ai.ui.design.GlassButtonView
+                android:id="@+id/btnCharGlobe"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                app:gbText="পৃথিবী"
+                app:gbVariant="pill_glass" />
+
+            <com.anas.ai.ui.design.GlassButtonView
+                android:id="@+id/btnCharAnime"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                app:gbText="অ্যানিমে ২ডি"
+                app:gbVariant="pill_glass" />
+        </LinearLayout>
+
+        <!-- গ্লাসি কন্ট্রোল ডেক -->
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/cardControls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:gcCornerRadius="28dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="10dp">
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnMute"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:gbIcon="@drawable/ic_glass_mic"
+                    app:gbVariant="icon_circle" />
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnOpenVision"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    app:gbIcon="@drawable/ic_glass_camera"
+                    app:gbVariant="icon_circle" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnMainMic"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:gbIcon="@drawable/ic_glass_mic"
+                    app:gbText="কথা বলুন"
+                    app:gbVariant="primary_blue" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnOpenChat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:gbIcon="@drawable/ic_glass_chat"
+                    app:gbVariant="icon_circle" />
+            </LinearLayout>
+        </com.anas.ai.ui.design.GlassCardView>
+    </LinearLayout>
+</FrameLayout>

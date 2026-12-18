@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
+        android:id="@+id/bgGradient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp">
+
+        <com.anas.ai.ui.design.GlassTopBarView
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:gtbLeftIcon="@drawable/ic_glass_back"
+            app:gtbRightIcon="@drawable/ic_glass_settings"
+            app:gtbTitle="অ্যাপস ও কানেক্টর" />
+
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="10dp"
+                android:paddingBottom="16dp">
+
+                <!-- সমর্থিত মেসেজিং ও ইমেইল অ্যাপ -->
+                <com.anas.ai.ui.design.GlassCardView
+                    android:id="@+id/cardApps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:gcCornerRadius="26dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/tvAppsTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="সমর্থিত মেসেজ ও ইমেইল অ্যাপ"
+                            android:textColor="#13233F"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvNotifStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:includeFontPadding="true"
+                            android:textColor="#4B5E7C"
+                            android:textSize="12.5sp" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swWhatsApp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="WhatsApp অটোমেশন"
+                            android:textColor="#13233F" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swMessenger"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Messenger অটোমেশন"
+                            android:textColor="#13233F" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swFacebook"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Facebook নোটিফিকেশন"
+                            android:textColor="#13233F" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swGmail"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Gmail ট্রায়াজ"
+                            android:textColor="#13233F" />
+
+                        <com.anas.ai.ui.design.GlassButtonView
+                            android:id="@+id/btnNotifPerm"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            app:gbText="নোটিফিকেশন এক্সেস সেটিংস"
+                            app:gbVariant="pill_glass" />
+                    </LinearLayout>
+                </com.anas.ai.ui.design.GlassCardView>
+
+                <!-- কলিং এজেন্ট ও ব্রিজ -->
+                <com.anas.ai.ui.design.GlassCardView
+                    android:id="@+id/cardCalling"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:gcCornerRadius="26dp"
+                    app:gcTintedBlue="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/tvCallingHeader"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="কলিং এজেন্ট ও AURELIA ব্রিজ"
+                            android:textColor="#13233F"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBridgeSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:includeFontPadding="true"
+                            android:textColor="#4B5E7C"
+                            android:textSize="13sp" />
+
+                        <com.anas.ai.ui.design.GlassButtonView
+                            android:id="@+id/btnOpenCalling"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            app:gbIcon="@drawable/ic_glass_phone"
+                            app:gbText="AI কলিং এজেন্ট সেটিংস"
+                            app:gbVariant="primary_blue" />
+
+                        <com.anas.ai.ui.design.GlassButtonView
+                            android:id="@+id/btnOpenConnectors"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            app:gbIcon="@drawable/ic_glass_link"
+                            app:gbText="যুক্ত অ্যাকাউন্ট (GitHub, Notion, Telegram, AURELIA)"
+                            app:gbVariant="pill_glass" />
+                    </LinearLayout>
+                </com.anas.ai.ui.design.GlassCardView>
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+        <com.anas.ai.ui.design.GlassBottomNavView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</FrameLayout>

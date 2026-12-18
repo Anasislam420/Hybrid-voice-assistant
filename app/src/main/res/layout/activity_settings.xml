@@ -1,743 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_main"
     android:fitsSystemWindows="true">
+
+    <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
+        android:id="@+id/bgGradient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp">
 
-        <TextView
+        <!-- ফিক্সড গ্লাস টপ বার -->
+        <com.anas.ai.ui.design.GlassTopBarView
+            android:id="@+id/topBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/settings_title"
-            android:textColor="@color/text"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            app:gtbLeftIcon="@drawable/ic_glass_back"
+            app:gtbRightIcon="@drawable/ic_glass_bell"
+            app:gtbTitle="সেটিংস" />
 
-        <!-- Gemini -->
-        <LinearLayout style="@style/Card">
-            <TextView style="@style/SectionTitleFirst" android:text="@string/sec_gemini" />
-            <TextView
-                android:id="@+id/tvKeyState"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/muted" />
-            <EditText
-                android:id="@+id/etApiKey"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/hint_api_key"
-                android:importantForAutofill="no"
-                android:inputType="textPassword"
-                android:textColor="@color/text"
-                android:textColorHint="@color/muted" />
-            <EditText
-                android:id="@+id/etModel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="@string/hint_model"
-                android:importantForAutofill="no"
-                android:inputType="text"
-                android:textColor="@color/text"
-                android:textColorHint="@color/muted" />
-            <Button
-                android:id="@+id/btnSaveKey"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_validate_save" />
-            <TextView
-                android:id="@+id/tvKeyResult"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="6dp"
-                android:textColor="@color/muted" />
-        </LinearLayout>
+        <!-- ফিক্সড সার্চ বার -->
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/cardSearch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:gcCornerRadius="999dp">
 
-        <!-- Personality -->
-        <LinearLayout style="@style/Card">
-            <TextView style="@style/SectionTitleFirst" android:text="@string/sec_personality" />
-            <Spinner
-                android:id="@+id/spPersonality"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-
-        <!-- AI Avatar & Character -->
-        <LinearLayout style="@style/Card">
-            <TextView style="@style/SectionTitleFirst" android:text="AI Avatar &amp; Character System" />
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_height="48dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="14dp">
 
                 <ImageView
-                    android:id="@+id/ivSettingsAvatarPreview"
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    android:scaleType="centerInside"
-                    android:src="@drawable/char_anas_operator" />
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_search" />
 
-                <LinearLayout
+                <EditText
+                    android:id="@+id/etSearchSettings"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="10dp"
                     android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <Spinner
-                        android:id="@+id/spCharacter"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content" />
-
-                    <TextView
-                        android:id="@+id/tvCharacterDesc"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:textColor="@color/muted"
-                        android:textSize="12sp" />
-                </LinearLayout>
+                    android:background="@android:color/transparent"
+                    android:hint="সেটিংস খুঁজুন..."
+                    android:importantForAutofill="no"
+                    android:includeFontPadding="true"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:textColor="#13233F"
+                    android:textColorHint="#7A8CA8"
+                    android:textSize="14.5sp" />
             </LinearLayout>
-        </LinearLayout>
+        </com.anas.ai.ui.design.GlassCardView>
 
-        <!-- Accessibility -->
-        <LinearLayout style="@style/Card">
-            <TextView style="@style/SectionTitleFirst" android:text="@string/sec_a11y" />
-            <TextView
-                android:id="@+id/tvA11yState"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="4dp"
-                android:text="@string/a11y_help"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
-            <Button
-                android:id="@+id/btnA11y"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/btn_open_a11y" />
-        </LinearLayout>
-
-        <!-- Overlay -->
-        <LinearLayout style="@style/Card">
-            <TextView style="@style/SectionTitleFirst" android:text="@string/sec_overlay" />
-            <TextView
-                android:id="@+id/tvOverlayState"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="4dp"
-                android:text="@string/overlay_help"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchOverlay"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/overlay_switch"
-                android:textColor="@color/text" />
-            <Button
-                android:id="@+id/btnOverlay"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/btn_overlay_perm" />
-        </LinearLayout>
-
-        <!-- Root -->
-        <LinearLayout style="@style/Card">
-            <TextView style="@style/SectionTitleFirst" android:text="@string/sec_root" />
-            <TextView
-                android:id="@+id/tvRootState"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchRoot"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/root_switch"
-                android:textColor="@color/text" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchRootAuto"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/root_auto_switch"
-                android:textColor="@color/text" />
-            <Button
-                android:id="@+id/btnRootCheck"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/btn_root_check" />
-        </LinearLayout>
-
-        <!-- Messaging & Email Automation -->
-        <LinearLayout style="@style/Card">
-            <TextView style="@style/SectionTitleFirst" android:text="@string/sec_messaging_auto" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="6dp"
-                android:text="@string/msg_auto_help"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tvNotifState"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text" />
-            <Button
-                android:id="@+id/btnNotifPerm"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:text="@string/btn_open_notif_settings" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchMessagingMaster"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/msg_auto_master_switch"
-                android:textColor="@color/text" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchAutoReplyMode"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/msg_mode_autoreply"
-                android:textColor="@color/text" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchDelayedIntro"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/msg_delayed_intro_switch"
-                android:textColor="@color/text" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="6dp"
-                android:text="@string/msg_delayed_intro_help"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/msg_intro_edit_title"
-                android:textColor="@color/text"
-                android:textStyle="bold" />
-            <EditText
-                android:id="@+id/etIntroMessage"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:importantForAutofill="no"
-                android:inputType="textMultiLine"
-                android:lines="3"
-                android:textColor="@color/text"
-                android:textColorHint="@color/muted"
-                android:textSize="13sp" />
-            <Button
-                android:id="@+id/btnSaveIntroMessage"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/btn_validate_save" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/msg_app_targets_title"
-                android:textColor="@color/text"
-                android:textStyle="bold" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchWhatsApp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/app_whatsapp"
-                android:textColor="@color/text" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchMessenger"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/app_messenger"
-                android:textColor="@color/text" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchFacebook"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/app_facebook"
-                android:textColor="@color/text" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchGmail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/app_gmail"
-                android:textColor="@color/text" />
-
-            <TextView
-                android:id="@+id/tvEmailProviderState"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/text" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="6dp"
-                android:text="@string/email_provider_note"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/diag_logs_title"
-                android:textColor="@color/text"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/tvDiagnosticLogs"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_glass"
-                android:padding="8dp"
-                android:text="@string/no_recent_events"
-                android:textColor="@color/text"
-                android:textSize="11sp" />
-            <Button
-                android:id="@+id/btnRefreshLogs"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/btn_refresh_logs" />
-        </LinearLayout>
-
-        <!-- Proactive Personal AI Companion -->
-        <LinearLayout style="@style/Card">
-            <TextView style="@style/SectionTitleFirst" android:text="@string/sec_proactive_assistant" />
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="6dp"
-                android:text="@string/proactive_help"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchProactiveMaster"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/proactive_master_switch"
-                android:textColor="@color/text" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchProactivePause"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/proactive_paused_switch"
-                android:textColor="@color/text" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchProactiveAppMonitoring"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/proactive_app_monitoring_switch"
-                android:textColor="@color/text" />
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchProactiveHistory"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/proactive_history_followup_switch"
-                android:textColor="@color/text" />
-            <TextView
-                android:id="@+id/tvProactiveDailyLimit"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/text"
-                android:textSize="13sp" />
-            <TextView
-                android:id="@+id/tvProactiveQuietHours"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
-            <TextView
-                android:id="@+id/tvProactiveFbThreshold"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textColor="@color/muted"
-                android:textSize="13sp" />
-            <TextView
-                android:id="@+id/tvProactiveTriggerReason"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_glass"
-                android:padding="8dp"
-                android:textColor="@color/cyan"
-                android:textSize="12sp" />
-            <Button
-                android:id="@+id/btnClearProactiveHistory"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/btn_clear_proactive_history" />
-        </LinearLayout>
-
-        <!-- রোমান্টিক প্রেমিকা মোড (মারি) সেটিংস -->
-        <LinearLayout
+        <androidx.core.widget.NestedScrollView
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_glass"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/sec_girlfriend_mode"
-                android:textColor="@color/magenta"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="8dp"
-                android:text="@string/girlfriend_settings_help"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchGfProactive"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/girlfriend_proactive_switch"
-                android:textColor="@color/text" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchGfMemory"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/girlfriend_memory_switch"
-                android:textColor="@color/text" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/girlfriend_initiative_label"
-                android:textColor="@color/text"
-                android:textSize="13sp" />
-
-            <Spinner
-                android:id="@+id/spGfInitiative"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="4dp" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/girlfriend_quiet_label"
-                android:textColor="@color/text"
-                android:textSize="13sp" />
-
-            <Spinner
-                android:id="@+id/spGfQuiet"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="4dp" />
-
-            <TextView
-                android:id="@+id/tvGfMemoryCount"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/cyan"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/btnClearGfMemory"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/btn_clear_girlfriend_memory" />
-        </LinearLayout>
-
-        <!-- Connected Apps: Aurelia Finance -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_glass"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/sec_aurelia_bridge"
-                android:textColor="@color/cyan"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingBottom="8dp"
-                android:text="@string/aurelia_bridge_help"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/tvAureliaStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tvAureliaModeInfo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/tvAnasSha256"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:textColor="@color/muted"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/btnCopyAnasSha256"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/btn_copy_sha256" />
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:hint="@string/aurelia_pairing_code_hint">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etAureliaPairingCode"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="number"
-                    android:maxLength="6"
-                    android:textColor="@color/text" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <Button
-                android:id="@+id/btnAureliaPair"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/btn_aurelia_pair" />
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:scrollbars="none">
 
             <LinearLayout
+                android:id="@+id/llSettingsContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnAureliaTest"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:text="@string/btn_aurelia_test" />
-
-                <Button
-                    android:id="@+id/btnAureliaUnpair"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/btn_aurelia_unpair"
-                    android:textColor="@color/danger" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvAureliaResult"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:textColor="@color/cyan"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- ওয়েক-ওয়ার্ড ও ডিজিটাল অ্যাসিস্ট্যান্ট -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_glass"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="ওয়েক-ওয়ার্ড ও সিস্টেম অ্যাসিস্ট্যান্ট"
-                android:textColor="@color/cyan"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="4dp"
-                android:paddingBottom="6dp"
-                android:text="ডিফল্ট বন্ধ থাকে। চালু করলে স্ক্রিন বন্ধ থাকলেও &quot;Hey Anas&quot; শুনলে জিরো-ড্রপ হ্যান্ডঅফ শুরু হবে (কলের সময় স্বয়ংক্রিয়ভাবে বিরতিতে থাকবে)।"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/switchWakeWord"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="ব্যাকগ্রাউন্ড ওয়েক-ওয়ার্ড (Hey Anas)"
-                android:textColor="@color/text" />
-
-            <TextView
-                android:id="@+id/tvWakeWordStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_glass"
-                android:padding="8dp"
-                android:textColor="@color/text"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/tvWakeWordThreshLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="সেন্সিটিভিটি থ্রেশহোল্ড: 0.35 (কম মান = দূর থেকে সহজে ধরবে)"
-                android:textColor="@color/text"
-                android:textSize="12sp" />
-
-            <SeekBar
-                android:id="@+id/sbWakeWordThreshold"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:max="75"
-                android:progress="25" />
-
-            <Button
-                android:id="@+id/btnImportWakeWordModel"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="hey_anas.tflite মডেল ইমপোর্ট করুন" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnBatteryOpt"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:text="ব্যাটারি ছাড়"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btnDefaultAssistant"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
-                    android:text="ডিফল্ট অ্যাসিস্ট্যান্ট"
-                    android:textSize="12sp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- ANAS AI 3.0 — AI Calling Agent -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_glass"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="AI Calling Agent (ANAS AI 3.0)"
-                android:textColor="@color/cyan"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="4dp"
-                android:paddingBottom="8dp"
-                android:text="WhatsApp, Messenger ও IMO কলের অটোমেটিক শনাক্তকরণ, কন্টাক্ট অনুমোদন, স্পিকারফোন অডিও টেস্ট এবং ইমার্জেন্সি স্টপ কন্ট্রোল।"
-                android:textColor="@color/muted"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/btnOpenCallingAgentSettings"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Open AI Calling Agent Settings" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/btnClearHistory"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/btn_clear_history"
-            android:textColor="@color/danger" />
+                android:orientation="vertical"
+                android:paddingBottom="24dp" />
+        </androidx.core.widget.NestedScrollView>
     </LinearLayout>
-</ScrollView>
+</FrameLayout>

@@ -1,598 +1,370 @@
 package com.anas.ai.ui
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.OnBackPressedCallback
+import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
 import com.anas.ai.AnasApp
 import com.anas.ai.R
-import com.anas.ai.automation.AutomationCapabilityChecker
-import com.anas.ai.character.CharacterManager
-import com.anas.ai.character.CharacterProfile
-import com.anas.ai.character.CharacterType
-import com.anas.ai.core.Personality
-import com.anas.ai.core.RootStatus
-import com.anas.ai.core.SecureKeyStore
 import com.anas.ai.databinding.ActivitySettingsBinding
-import com.anas.ai.gemini.GeminiKeyValidator
-import com.anas.ai.gemini.KeyValidation
-import com.anas.ai.girlfriend.GirlfriendMemoryStore
-import com.anas.ai.girlfriend.GirlfriendPreferencesRepository
-import com.anas.ai.girlfriend.InitiativeLevel
-import com.anas.ai.girlfriend.QuietTimeBehavior
-import kotlinx.coroutines.launch
+import com.anas.ai.ui.design.AnasTheme
+import com.anas.ai.ui.design.GlassCardView
+import com.anas.ai.ui.design.GlassNavHelper
+import com.anas.ai.ui.design.GlassScreenRouter
 
+/**
+ * রেফারেন্স গ্লাস স্টাইলে গ্রুপভিত্তিক সেটিংস স্ক্রিন।
+ * সব বিদ্যমান সেটিংস কোনো কিছু না হারিয়ে কাজ অনুযায়ী গ্রুপ করা হয়েছে এবং সার্চসহ সাব-স্ক্রিনে খোলে।
+ */
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var b: ActivitySettingsBinding
-    private val engine by lazy { (application as AnasApp).engine }
-    private val messagingManager by lazy { (application as AnasApp).messagingManager }
-    private val proactiveManager by lazy { (application as AnasApp).proactiveManager }
-    private val charManager by lazy { CharacterManager.getInstance(this) }
+    private val app by lazy { application as AnasApp }
 
-    private val wakeWordPermLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { res ->
-        val micOk = res[Manifest.permission.RECORD_AUDIO] == true ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (micOk) {
-            val started = engine.enableWakeWordListening()
-            b.switchWakeWord.isChecked = started
-        } else {
-            b.switchWakeWord.isChecked = false
-            engine.store.wakeWordEnabled = false
-            Toast.makeText(this, "ওয়েক-ওয়ার্ডের জন্য RECORD_AUDIO অনুমতি প্রয়োজন", Toast.LENGTH_SHORT).show()
-        }
-        refreshWakeWordStatus()
-    }
+    private data class SettingsItem(
+        val title: String,
+        val subtitle: String,
+        @DrawableRes val iconRes: Int,
+        val keywords: String,
+        val onClick: () -> Unit
+    )
 
-    private val importModelLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@registerForActivityResult
-        importCustomWakeWordModel(uri)
-    }
+    private data class SettingsGroup(
+        val header: String,
+        val items: List<SettingsItem>
+    )
+
+    private var currentQuery: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        GlassNavHelper.prepareGlassActivity(this)
         super.onCreate(savedInstanceState)
         b = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(b.root)
 
-        b.etModel.setText(engine.store.model)
-        refreshKeyState()
-
-        b.btnSaveKey.setOnClickListener { validateAndSave() }
-
-        val items = Personality.entries
-        b.spPersonality.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items.map { it.labelBn })
-        b.spPersonality.setSelection(items.indexOf(engine.store.personality))
-        b.spPersonality.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                val selected = items[pos]
-                if (selected != engine.store.personality) {
-                    engine.switchMode(selected)
-                }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                GlassNavHelper.finishWithTransition(this@SettingsActivity)
             }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
+        })
+
+        b.topBar.setOnLeftClickListener { GlassNavHelper.finishWithTransition(this) }
+        b.topBar.setOnRightClickListener {
+            Toast.makeText(this, "সব সিস্টেম কনফিগারেশন সিঙ্কড আছে", Toast.LENGTH_SHORT).show()
         }
 
-        setupCharacterUI()
-
-        b.btnA11y.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-
-        b.switchRoot.isChecked = engine.store.rootEnabled
-        b.switchRoot.setOnCheckedChangeListener { _, checked -> engine.store.rootEnabled = checked }
-        b.switchRootAuto.isChecked = engine.store.autoApproveRoot
-        b.switchRootAuto.setOnCheckedChangeListener { _, checked -> engine.store.autoApproveRoot = checked }
-        b.btnRootCheck.setOnClickListener {
-            b.tvRootState.setText(R.string.root_checking)
-            lifecycleScope.launch {
-                engine.rootChecker.check()
-                refreshRoot()
+        b.etSearchSettings.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                currentQuery = s?.toString()?.trim().orEmpty()
+                renderGroups()
             }
-        }
-        b.btnClearHistory.setOnClickListener {
-            engine.repo.clear()
-            b.tvKeyResult.setText(R.string.history_cleared)
-        }
-
-        setupMessagingAutomationUI()
-        setupProactiveUI()
-        setupGirlfriendUI()
-        setupAureliaBridgeUI()
-        setupWakeWordUI()
-        b.btnOpenCallingAgentSettings.setOnClickListener {
-            startActivity(Intent(this, CallingAgentSettingsActivity::class.java))
-        }
-    }
-
-    private fun setupProactiveUI() {
-        val pm = proactiveManager ?: return
-        val prefs = pm.prefs
-
-        b.switchProactiveMaster.isChecked = prefs.isEnabled
-        b.switchProactiveMaster.setOnCheckedChangeListener { _, checked ->
-            prefs.isEnabled = checked
-        }
-
-        b.switchProactivePause.isChecked = prefs.isPaused
-        b.switchProactivePause.setOnCheckedChangeListener { _, checked ->
-            prefs.isPaused = checked
-        }
-
-        b.switchProactiveAppMonitoring.isChecked = prefs.allowAppUsageMonitoring
-        b.switchProactiveAppMonitoring.setOnCheckedChangeListener { _, checked ->
-            prefs.allowAppUsageMonitoring = checked
-        }
-
-        b.switchProactiveHistory.isChecked = prefs.allowChatHistoryFollowUp
-        b.switchProactiveHistory.setOnCheckedChangeListener { _, checked ->
-            prefs.allowChatHistoryFollowUp = checked
-        }
-
-        b.btnClearProactiveHistory.setOnClickListener {
-            pm.clearHistory()
-            refreshProactiveState()
-        }
-
-        refreshProactiveState()
-    }
-
-    private fun refreshProactiveState() {
-        val pm = proactiveManager ?: return
-        val prefs = pm.prefs
-
-        b.tvProactiveDailyLimit.text = getString(R.string.proactive_daily_limit_fmt, prefs.dailyLimit)
-        b.tvProactiveQuietHours.text = getString(R.string.proactive_quiet_hours_fmt, prefs.quietHoursStartHour, prefs.quietHoursEndHour)
-        b.tvProactiveFbThreshold.text = getString(R.string.proactive_fb_threshold_fmt, prefs.facebookBreakThresholdMinutes)
-
-        val lastReason = prefs.lastTriggerReason
-        b.tvProactiveTriggerReason.text = if (lastReason.isBlank()) {
-            getString(R.string.proactive_no_trigger_yet)
-        } else {
-            getString(R.string.proactive_trigger_reason_fmt, lastReason)
-        }
-    }
-
-    private fun setupGirlfriendUI() {
-        val gfPrefs = GirlfriendPreferencesRepository(this)
-        val gfStore = GirlfriendMemoryStore(this)
-
-        b.switchGfProactive.isChecked = gfPrefs.proactiveConversationEnabled
-        b.switchGfProactive.setOnCheckedChangeListener { _, checked ->
-            gfPrefs.proactiveConversationEnabled = checked
-            engine.store.girlfriendProactiveEnabled = checked
-            proactiveManager?.prefs?.allowGirlfriendConversation = checked
-        }
-
-        b.switchGfMemory.isChecked = gfPrefs.memoryEnabled
-        b.switchGfMemory.setOnCheckedChangeListener { _, checked ->
-            gfPrefs.memoryEnabled = checked
-            engine.store.girlfriendMemoryEnabled = checked
-        }
-
-        val initiatives = listOf("কম (LOW)", "মাঝারি (MEDIUM)", "বেশি (HIGH)")
-        val initiativeValues = listOf(InitiativeLevel.LOW, InitiativeLevel.MEDIUM, InitiativeLevel.HIGH)
-        b.spGfInitiative.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, initiatives)
-        val currentInitIndex = initiativeValues.indexOf(gfPrefs.initiativeLevel).coerceAtLeast(0)
-        b.spGfInitiative.setSelection(currentInitIndex)
-        b.spGfInitiative.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                val selected = initiativeValues[pos]
-                gfPrefs.initiativeLevel = selected
-                engine.store.girlfriendInitiativeLevel = selected.name
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-
-        val quietBehaviors = listOf("সম্পূর্ণ নীরব থাকা (STAY_SILENT)", "হালকা খোঁজখবর (GENTLE_FOLLOWUP)")
-        val quietValues = listOf(QuietTimeBehavior.STAY_SILENT, QuietTimeBehavior.GENTLE_FOLLOWUP)
-        b.spGfQuiet.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, quietBehaviors)
-        val currentQuietIndex = quietValues.indexOf(gfPrefs.quietTimeBehavior).coerceAtLeast(0)
-        b.spGfQuiet.setSelection(currentQuietIndex)
-        b.spGfQuiet.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                val selected = quietValues[pos]
-                gfPrefs.quietTimeBehavior = selected
-                engine.store.girlfriendQuietTimeBehavior = selected.name
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-
-        refreshGirlfriendMemoryCount()
-
-        b.btnClearGfMemory.setOnClickListener {
-            gfStore.clear()
-            refreshGirlfriendMemoryCount()
-            b.tvKeyResult.setText(R.string.girlfriend_memory_cleared)
-        }
-    }
-
-    private fun refreshGirlfriendMemoryCount() {
-        val gfStore = GirlfriendMemoryStore(this)
-        val count = gfStore.getAllRecent(200).size
-        b.tvGfMemoryCount.text = getString(R.string.girlfriend_memory_status_fmt, count)
-    }
-
-    private fun setupAureliaBridgeUI() {
-        val app = application as AnasApp
-        val client = app.aureliaBridgeClient ?: return
-        val permMgr = app.aureliaPermissionManager ?: return
-
-        val ownSha = com.anas.ai.bridge.aurelia.AureliaPermissionStateManager.getOwnSigningCertSha256(this) ?: "Unavailable"
-        b.tvAnasSha256.text = "ANAS AI SHA-256: $ownSha"
-        b.btnCopyAnasSha256.setOnClickListener {
-            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-            cm?.setPrimaryClip(android.content.ClipData.newPlainText("ANAS AI SHA-256", ownSha))
-            b.tvAureliaResult.text = "SHA-256 কপি করা হয়েছে।"
-        }
-
-        lifecycleScope.launch {
-            client.connectionState.collect {
-                refreshAureliaState()
-            }
-        }
-
-        b.btnAureliaPair.setOnClickListener {
-            val code = b.etAureliaPairingCode.text?.toString()?.trim().orEmpty()
-            b.btnAureliaPair.isEnabled = false
-            b.tvAureliaResult.text = "Aurelia-এর সাথে পেয়ারিং করা হচ্ছে..."
-            lifecycleScope.launch {
-                val res = client.pairWithCode(code)
-                b.tvAureliaResult.text = if (res.success) {
-                    b.etAureliaPairingCode.setText("")
-                    "সফলভাবে Aurelia-এর সাথে পেয়ার হয়েছে!"
-                } else {
-                    com.anas.ai.bridge.aurelia.AureliaVoiceResponseHandler.formatResponse("pair", res)
-                }
-                b.btnAureliaPair.isEnabled = true
-                refreshAureliaState()
-            }
-        }
-
-        b.btnAureliaTest.setOnClickListener {
-            b.btnAureliaTest.isEnabled = false
-            b.tvAureliaResult.text = "সংযোগ পরীক্ষা করা হচ্ছে..."
-            lifecycleScope.launch {
-                val statusJson = client.fetchConnectionStatus()
-                val res = client.execute("get_api_version")
-                b.tvAureliaResult.text = if (res.success || statusJson != null) {
-                    "সংযোগ সফল! Protocol v${res.protocolVersion} | Mode: ${permMgr.lastKnownMode}"
-                } else {
-                    com.anas.ai.bridge.aurelia.AureliaVoiceResponseHandler.formatResponse("get_api_version", res)
-                }
-                b.btnAureliaTest.isEnabled = true
-                refreshAureliaState()
-            }
-        }
-
-        b.btnAureliaUnpair.setOnClickListener {
-            client.unpairAndDisconnect()
-            b.tvAureliaResult.text = "Aurelia সংযোগ বিচ্ছিন্ন (Unpaired) করা হয়েছে।"
-            refreshAureliaState()
-        }
-
-        refreshAureliaState()
-    }
-
-    private fun refreshAureliaState() {
-        val app = application as AnasApp
-        val client = app.aureliaBridgeClient ?: return
-        val permMgr = app.aureliaPermissionManager ?: return
-        val installed = if (client.isAureliaInstalled()) "Installed" else "Not Installed"
-        val paired = if (permMgr.isPaired) "Paired" else "Not Paired"
-        val connState = client.connectionState.value.name
-        b.tvAureliaStatus.text = "Bridge: $connState • Aurelia: $installed • $paired"
-        b.tvAureliaModeInfo.text = "Mode: ${permMgr.lastKnownMode} • Max Auto: ${permMgr.lastKnownMaxAutoAmount}"
-    }
-
-    private fun setupMessagingAutomationUI() {
-        val mgr = messagingManager ?: return
-        val prefs = mgr.prefs
-
-        b.btnNotifPerm.setOnClickListener {
-            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-        }
-
-        b.switchMessagingMaster.isChecked = prefs.isAutomationEnabled
-        b.switchMessagingMaster.setOnCheckedChangeListener { _, checked ->
-            prefs.isAutomationEnabled = checked
-        }
-
-        b.switchAutoReplyMode.isChecked = (prefs.automationMode == com.anas.ai.messaging.AutomationMode.AUTO_REPLY)
-        b.switchAutoReplyMode.setOnCheckedChangeListener { _, checked ->
-            prefs.automationMode = if (checked) {
-                com.anas.ai.messaging.AutomationMode.AUTO_REPLY
-            } else {
-                com.anas.ai.messaging.AutomationMode.SUGGESTION_ONLY
-            }
-        }
-
-        b.switchDelayedIntro.isChecked = prefs.delayedIntroEnabled
-        b.switchDelayedIntro.setOnCheckedChangeListener { _, checked ->
-            prefs.delayedIntroEnabled = checked
-        }
-
-        b.etIntroMessage.setText(prefs.introductoryMessage)
-        b.btnSaveIntroMessage.setOnClickListener {
-            val txt = b.etIntroMessage.text.toString().trim()
-            if (txt.isNotEmpty()) {
-                prefs.introductoryMessage = txt
-                b.etIntroMessage.setText(prefs.introductoryMessage)
-            }
-        }
-
-        b.switchWhatsApp.isChecked = prefs.whatsappEnabled
-        b.switchWhatsApp.setOnCheckedChangeListener { _, checked -> prefs.whatsappEnabled = checked }
-
-        b.switchMessenger.isChecked = prefs.messengerEnabled
-        b.switchMessenger.setOnCheckedChangeListener { _, checked -> prefs.messengerEnabled = checked }
-
-        b.switchFacebook.isChecked = prefs.facebookEnabled
-        b.switchFacebook.setOnCheckedChangeListener { _, checked -> prefs.facebookEnabled = checked }
-
-        b.switchGmail.isChecked = prefs.gmailEnabled
-        b.switchGmail.setOnCheckedChangeListener { _, checked -> prefs.gmailEnabled = checked }
-
-        b.btnRefreshLogs.setOnClickListener { refreshDiagnostics() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
     }
 
     override fun onResume() {
         super.onResume()
-        val state = when {
-            AutomationCapabilityChecker.isAccessibilityConnected() -> R.string.a11y_connected
-            AutomationCapabilityChecker.isAccessibilityEnabled(this) -> R.string.a11y_enabled_idle
-            else -> R.string.a11y_disabled
-        }
-        b.tvA11yState.text = getString(R.string.a11y_state_fmt, getString(state))
-        refreshRoot()
-        refreshNotifState()
-        refreshDiagnostics()
-        refreshProactiveState()
-        refreshGirlfriendMemoryCount()
-        refreshAureliaState()
+        AnasTheme.applySystemBars(this)
+        val t = AnasTheme.tokens
+        b.bgGradient.applyTokens(t)
+        b.topBar.applyTokens(t)
+        b.cardSearch.applyTokens(t)
+        b.etSearchSettings.setTextColor(t.textPrimary)
+        b.etSearchSettings.setHintTextColor(t.textMuted)
+        renderGroups()
     }
 
-    private fun refreshNotifState() {
-        val notifStateRes = when {
-            AutomationCapabilityChecker.isNotificationListenerConnected() -> R.string.notif_perm_granted
-            AutomationCapabilityChecker.isNotificationListenerEnabled(this) -> R.string.notif_perm_enabled_idle
-            else -> R.string.notif_perm_missing
-        }
-        b.tvNotifState.text = getString(R.string.msg_notif_state_fmt, getString(notifStateRes))
+    private fun buildGroups(): List<SettingsGroup> {
+        val engine = app.engine
+        val keyMasked = engine.store.apiKey?.let { com.anas.ai.core.SecureKeyStore.mask(it) } ?: "কী সেট করা নেই"
+        val wakeState = if (engine.store.wakeWordEnabled) "চালু" else "বন্ধ"
 
-        val emailStatus = messagingManager?.emailManager?.providerStatus ?: "Unknown"
-        b.tvEmailProviderState.text = getString(R.string.email_provider_status_fmt, emailStatus)
-    }
-
-    private fun refreshDiagnostics() {
-        val mgr = messagingManager ?: return
-        val events = mgr.logger.getRecentEvents()
-        if (events.isEmpty()) {
-            b.tvDiagnosticLogs.setText(R.string.no_recent_events)
-        } else {
-            val sb = StringBuilder()
-            val sdf = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
-            for (ev in events.take(15)) {
-                sb.append("[${sdf.format(java.util.Date(ev.timestamp))}] ")
-                    .append("${ev.status} • ${ev.packageName.substringAfterLast('.')}: ${ev.summary}\n")
-                if (ev.details.isNotBlank()) {
-                    sb.append("   ↪ ${ev.details.take(80)}\n")
-                }
-            }
-            b.tvDiagnosticLogs.text = sb.toString().trimEnd()
-        }
-    }
-
-    private fun refreshRoot() {
-        val r = engine.rootChecker.lastReport
-        val label = getString(
-            when (r.status) {
-                RootStatus.UNKNOWN -> R.string.root_unknown
-                RootStatus.NOT_AVAILABLE -> R.string.root_na
-                RootStatus.DENIED -> R.string.root_denied
-                RootStatus.GRANTED -> R.string.root_granted
-            },
-        )
-        val extra = if (r.status == RootStatus.UNKNOWN) "" else " (Android API ${r.sdk}, SELinux: ${r.selinux})"
-        b.tvRootState.text = getString(R.string.root_state_fmt, label) + extra
-    }
-
-    private fun refreshKeyState() {
-        val key = engine.store.apiKey
-        b.tvKeyState.text = if (key == null) getString(R.string.key_none)
-        else getString(R.string.key_saved_fmt, SecureKeyStore.mask(key))
-    }
-
-    private fun validateAndSave() {
-        val key = b.etApiKey.text.toString().trim().ifEmpty { engine.store.apiKey.orEmpty() }
-        val model = b.etModel.text.toString().trim().ifEmpty { SecureKeyStore.DEFAULT_MODEL }
-        if (key.isEmpty()) { b.tvKeyResult.setText(R.string.key_empty); return }
-        if (!engine.store.isSecureAvailable) { b.tvKeyResult.setText(R.string.key_secure_unavailable); return }
-        b.tvKeyResult.setText(R.string.validating)
-        b.btnSaveKey.isEnabled = false
-        lifecycleScope.launch {
-            val result = GeminiKeyValidator.validate(engine.http, key, model)
-            when (result) {
-                KeyValidation.Valid -> { save(key, model); b.tvKeyResult.setText(R.string.key_ok) }
-                KeyValidation.ValidModelMissing -> { save(key, model); b.tvKeyResult.setText(R.string.key_ok_model_missing) }
-                is KeyValidation.Invalid -> b.tvKeyResult.text = getString(R.string.key_invalid, result.message)
-                is KeyValidation.NetworkError -> b.tvKeyResult.text = getString(R.string.err_network, result.message)
-            }
-            b.btnSaveKey.isEnabled = true
-        }
-    }
-
-    private fun setupCharacterUI() {
-        val profiles = charManager.getAllProfiles()
-        val names = profiles.map { it.name }
-        b.spCharacter.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
-
-        val activeIndex = profiles.indexOfFirst { it.id == charManager.activeProfile.value.id }.coerceAtLeast(0)
-        b.spCharacter.setSelection(activeIndex)
-        updateCharacterPreview(profiles[activeIndex])
-
-        b.spCharacter.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                val selected = profiles[pos]
-                charManager.setActiveProfile(selected.id)
-                updateCharacterPreview(selected)
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-    }
-
-    private fun updateCharacterPreview(profile: CharacterProfile) {
-        b.tvCharacterDesc.text = profile.description
-        when (profile.type) {
-            CharacterType.IMAGE_RESOURCE -> {
-                b.ivSettingsAvatarPreview.setImageResource(profile.drawableResId ?: R.drawable.char_anas_operator)
-            }
-            CharacterType.HOLOGRAPHIC_ORB -> {
-                b.ivSettingsAvatarPreview.setImageResource(R.drawable.ic_orb)
-            }
-            CharacterType.WEB_ANIME -> {
-                b.ivSettingsAvatarPreview.setImageResource(R.drawable.char_anas_operator)
-            }
-            CharacterType.CUSTOM_URI -> {
-                try {
-                    b.ivSettingsAvatarPreview.setImageURI(android.net.Uri.parse(profile.customUriString))
-                } catch (_: Exception) {
-                    b.ivSettingsAvatarPreview.setImageResource(R.drawable.char_anas_operator)
-                }
-            }
-        }
-    }
-
-    private fun setupWakeWordUI() {
-        b.switchWakeWord.isChecked = engine.store.wakeWordEnabled
-        b.switchWakeWord.setOnCheckedChangeListener { _, checked ->
-            if (checked) {
-                val need = mutableListOf<String>()
-                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    need += Manifest.permission.RECORD_AUDIO
-                }
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    need += Manifest.permission.POST_NOTIFICATIONS
-                }
-                if (need.isNotEmpty()) {
-                    wakeWordPermLauncher.launch(need.toTypedArray())
-                } else {
-                    val started = engine.enableWakeWordListening()
-                    if (!started) {
-                        b.switchWakeWord.isChecked = false
-                        Toast.makeText(this, engine.lastError.value ?: "Wake-word start failed", Toast.LENGTH_SHORT).show()
-                    }
-                    refreshWakeWordStatus()
-                }
-            } else {
-                engine.disableWakeWordListening()
-                refreshWakeWordStatus()
-            }
-        }
-
-        b.btnImportWakeWordModel.setOnClickListener {
-            importModelLauncher.launch(arrayOf("*/*"))
-        }
-
-        val initThresh = engine.store.wakeWordThreshold
-        b.sbWakeWordThreshold.progress = ((initThresh - 0.10f) * 100f).toInt().coerceIn(0, 75)
-        b.tvWakeWordThreshLabel.text = String.format(
-            java.util.Locale.US,
-            "সেন্সিটিভিটি থ্রেশহোল্ড: %.2f (কম = দূর থেকে সহজে ধরবে)",
-            initThresh
-        )
-        b.sbWakeWordThreshold.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                val thresh = 0.10f + progress / 100f
-                b.tvWakeWordThreshLabel.text = String.format(
-                    java.util.Locale.US,
-                    "সেন্সিটিভিটি থ্রেশহোল্ড: %.2f (কম = দূর থেকে সহজে ধরবে)",
-                    thresh
+        return listOf(
+            SettingsGroup(
+                header = "অ্যাকাউন্ট",
+                items = listOf(
+                    SettingsItem(
+                        title = "ব্যক্তিগত",
+                        subtitle = "নাম (${engine.globalMemory.userName}), Gemini API কী ($keyMasked) ও মডেল",
+                        iconRes = R.drawable.ic_glass_user,
+                        keywords = "account profile name api key gemini model ব্যক্তিগত নাম কী"
+                    ) { openSection(SettingsDetailActivity.SEC_ACCOUNT) }
                 )
-                if (fromUser) {
-                    engine.updateWakeWordThreshold(thresh)
+            ),
+            SettingsGroup(
+                header = "অ্যাসিস্ট্যান্ট",
+                items = listOf(
+                    SettingsItem(
+                        title = "পারসোনা, ভাষা ও অ্যাভাটার",
+                        subtitle = "বর্তমান: ${engine.store.personality.labelBn}",
+                        iconRes = R.drawable.ic_glass_heart,
+                        keywords = "persona language avatar voice character পারসোনা ভাষা অ্যাভাটার"
+                    ) { openSection(SettingsDetailActivity.SEC_PERSONA) },
+                    SettingsItem(
+                        title = "ভয়েস ইঞ্জিন ও ওয়েক-ওয়ার্ড",
+                        subtitle = "Hey Anas ($wakeState), থ্রেশহোল্ড, মডেল ইমপোর্ট ও ডিফল্ট অ্যাসিস্ট্যান্ট",
+                        iconRes = R.drawable.ic_glass_mic,
+                        keywords = "voice wake word wakeword hey anas mic battery ভয়েস ওয়েক ওয়ার্ড"
+                    ) { openSection(SettingsDetailActivity.SEC_VOICE) },
+                    SettingsItem(
+                        title = "মোড ও সিক্রেট সেটিংস",
+                        subtitle = "গার্লফ্রেন্ড মোড, ইনিশিয়েটিভ, মেমরি ও নীরব সময়",
+                        iconRes = R.drawable.ic_glass_lock,
+                        keywords = "girlfriend secret mode romantic comic মোড গার্লফ্রেন্ড সিক্রেট"
+                    ) { openSection(SettingsDetailActivity.SEC_MODES) },
+                    SettingsItem(
+                        title = "স্কিল ও সাব-এজেন্ট",
+                        subtitle = "অটো-স্কিল, বিনোদন ইঞ্জিন ও ব্যাকগ্রাউন্ড এজেন্ট",
+                        iconRes = R.drawable.ic_glass_bolt,
+                        keywords = "skill subagent comic agent স্কিল সাব এজেন্ট"
+                    ) { openSection(SettingsDetailActivity.SEC_SKILLS) }
+                )
+            ),
+            SettingsGroup(
+                header = "অটোমেশন ও এজেন্ট",
+                items = listOf(
+                    SettingsItem(
+                        title = "অ্যাক্সেসিবিলিটি ও ফ্লোটিং ওভারলে",
+                        subtitle = "স্ক্রিন পড়া, ট্যাপ অটোমেশন ও ভাসমান অ্যানিমেশন",
+                        iconRes = R.drawable.ic_glass_scan,
+                        keywords = "accessibility overlay screen automation অ্যাক্সেসিবিলিটি ওভারলে"
+                    ) { openSection(SettingsDetailActivity.SEC_A11Y_OVERLAY) },
+                    SettingsItem(
+                        title = "রুট ও সেফটি কন্ট্রোল",
+                        subtitle = "Root অবস্থা: ${engine.rootChecker.status.name}, অটো-অনুমোদন",
+                        iconRes = R.drawable.ic_glass_shield,
+                        keywords = "root safety permission approval রুট সেফটি"
+                    ) { openSection(SettingsDetailActivity.SEC_ROOT) },
+                    SettingsItem(
+                        title = "রুটিন ও প্রোঅ্যাক্টিভ সঙ্গী",
+                        subtitle = "দৈনিক লিমিট, নীরব সময় ও অ্যাপ মনিটরিং",
+                        iconRes = R.drawable.ic_glass_routine,
+                        keywords = "routine proactive quiet limit রুটিন প্রোঅ্যাক্টিভ"
+                    ) { openSection(SettingsDetailActivity.SEC_PROACTIVE) },
+                    SettingsItem(
+                        title = "AI কলিং এজেন্ট",
+                        subtitle = "WhatsApp, Messenger ও IMO কল অটো-অ্যাসিস্ট্যান্ট",
+                        iconRes = R.drawable.ic_glass_phone,
+                        keywords = "calling agent whatsapp messenger imo call কলিং এজেন্ট"
+                    ) { GlassNavHelper.openScreen(this, Intent(this, CallingAgentSettingsActivity::class.java)) }
+                )
+            ),
+            SettingsGroup(
+                header = "কাজ ও মেসেজ",
+                items = listOf(
+                    SettingsItem(
+                        title = "ইমেইল, মেসেজ ও সোশ্যাল অটোমেশন",
+                        subtitle = "WhatsApp, Messenger, Facebook, Gmail ও ডায়াগনস্টিক লগ",
+                        iconRes = R.drawable.ic_glass_mail,
+                        keywords = "email message whatsapp messenger facebook gmail logs ইমেইল মেসেজ"
+                    ) { openSection(SettingsDetailActivity.SEC_MESSAGING) }
+                )
+            ),
+            SettingsGroup(
+                header = "যুক্ত অ্যাকাউন্ট",
+                items = listOf(
+                    SettingsItem(
+                        title = "কানেক্টর (GitHub, Notion, Telegram, AURELIA)",
+                        subtitle = "বাহ্যিক ওয়ার্কস্পেস টোকেন ও AURELIA AIDL পেয়ারিং",
+                        iconRes = R.drawable.ic_glass_link,
+                        keywords = "connector github notion telegram aurelia pair bridge কানেক্টর যুক্ত"
+                    ) { openSection(SettingsDetailActivity.SEC_CONNECTORS) }
+                )
+            ),
+            SettingsGroup(
+                header = "প্রাইভেসি",
+                items = listOf(
+                    SettingsItem(
+                        title = "App Lock (PIN / ফিঙ্গারপ্রিন্ট)",
+                        subtitle = if (com.anas.ai.core.AppLockManager(this).isLockEnabled) "সুরক্ষা চালু আছে" else "PIN বা বায়োমেট্রিক লক সেট করুন",
+                        iconRes = R.drawable.ic_glass_lock,
+                        keywords = "privacy app lock pin fingerprint প্রাইভেসি লক পিন"
+                    ) { openSection(SettingsDetailActivity.SEC_PRIVACY) }
+                )
+            ),
+            SettingsGroup(
+                header = "স্মৃতি ও ডেটা",
+                items = listOf(
+                    SettingsItem(
+                        title = "ব্যাকআপ, স্মৃতি ও চ্যাট হিস্ট্রি",
+                        subtitle = "চ্যাট এক্সপোর্ট/ব্যাকআপ ও ইতিহাস ব্যবস্থাপনা",
+                        iconRes = R.drawable.ic_glass_memory,
+                        keywords = "memory backup data chat history clear স্মৃতি ব্যাকআপ হিস্ট্রি"
+                    ) { openSection(SettingsDetailActivity.SEC_DATA) }
+                )
+            ),
+            SettingsGroup(
+                header = "সম্পর্কে ও আপগ্রেড",
+                items = listOf(
+                    SettingsItem(
+                        title = "সম্পর্কে, থিম ও আপগ্রেড",
+                        subtitle = "ANAS AI v2.0.0 • লাইট/ডার্ক গ্লাস থিম",
+                        iconRes = R.drawable.ic_glass_star,
+                        keywords = "about upgrade version theme dark light সম্পর্কে আপগ্রেড থিম"
+                    ) { openSection(SettingsDetailActivity.SEC_ABOUT) }
+                )
+            )
+        )
+    }
+
+    private fun openSection(section: String) {
+        GlassScreenRouter.openSettings(this, section)
+    }
+
+    private fun renderGroups() {
+        val container = b.llSettingsContainer
+        container.removeAllViews()
+        val t = AnasTheme.tokens
+        val d = resources.displayMetrics.density
+        val q = currentQuery.lowercase()
+
+        var anyMatch = false
+        for (group in buildGroups()) {
+            val filtered = if (q.isEmpty()) {
+                group.items
+            } else {
+                group.items.filter {
+                    it.title.lowercase().contains(q) ||
+                        it.subtitle.lowercase().contains(q) ||
+                        it.keywords.lowercase().contains(q) ||
+                        group.header.lowercase().contains(q)
                 }
             }
-            override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
-            override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
-        })
+            if (filtered.isEmpty()) continue
+            anyMatch = true
 
-        b.btnBatteryOpt.setOnClickListener {
-            try {
-                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:$packageName")
+            val headerTv = TextView(this).apply {
+                text = group.header
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setTextColor(t.textSecondary)
+                AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+                setPadding((6 * d).toInt(), (14 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
+            }
+            container.addView(headerTv)
+
+            val groupCard = GlassCardView(this).apply {
+                cornerRadiusDp = 26f
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            val innerCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+
+            filtered.forEachIndexed { idx, item ->
+                innerCol.addView(buildRowView(item, t, d))
+                if (idx < filtered.lastIndex) {
+                    val divider = View(this).apply {
+                        setBackgroundColor(if (AnasTheme.currentMode == com.anas.ai.ui.design.AnasThemeMode.DARK) 0x26FFFFFF else 0x1A13233F)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            (1f * d).toInt().coerceAtLeast(1)
+                        ).apply {
+                            marginStart = (64 * d).toInt()
+                            marginEnd = (16 * d).toInt()
+                        }
+                    }
+                    innerCol.addView(divider)
                 }
-                startActivity(i)
-            } catch (_: Throwable) {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
+
+            groupCard.addView(innerCol)
+            groupCard.applyTokens(t)
+            container.addView(groupCard)
         }
 
-        b.btnDefaultAssistant.setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
-            } catch (_: Throwable) {
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        if (!anyMatch) {
+            val emptyTv = TextView(this).apply {
+                text = "কোনো সেটিং পাওয়া যায়নি।"
+                gravity = Gravity.CENTER
+                setTextColor(t.textSecondary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                AnasTheme.applyBengaliSafeTypography(this)
+                setPadding(0, (40 * d).toInt(), 0, (40 * d).toInt())
             }
-        }
-
-        refreshWakeWordStatus()
-    }
-
-    private fun importCustomWakeWordModel(uri: Uri) {
-        try {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            if (bytes == null || !com.anas.ai.wakeword.WakeWordModelResolver.isValidTfliteBytes(bytes)) {
-                Toast.makeText(this, "বৈধ .tflite মডেল ফাইল বেছে নিন", Toast.LENGTH_SHORT).show()
-                return
-            }
-            val dest = com.anas.ai.wakeword.WakeWordModelResolver.customModelFile(this)
-            dest.parentFile?.mkdirs()
-            dest.writeBytes(bytes)
-            val ok = engine.reloadWakeWordModel()
-            Toast.makeText(
-                this,
-                if (ok) "hey_anas.tflite সফলভাবে ইমপোর্ট হয়েছে" else "ফাইল সেভ হয়েছে, তবে মডেল লোড হয়নি",
-                Toast.LENGTH_SHORT
-            ).show()
-            refreshWakeWordStatus()
-        } catch (t: Throwable) {
-            Toast.makeText(this, "ইমপোর্ট ব্যর্থ: ${t.message}", Toast.LENGTH_SHORT).show()
+            container.addView(emptyTv)
         }
     }
 
-    private fun refreshWakeWordStatus() {
-        val resolved = com.anas.ai.wakeword.WakeWordModelResolver.resolveClassifier(this)
-        val modelLabel = when {
-            resolved == null -> "পাওয়া যায়নি (hey_anas.tflite ইমপোর্ট করুন)"
-            resolved.isCustomHeyAnas -> "hey_anas.tflite (কাস্টম প্রস্তুত)"
-            else -> "${resolved.modelName} (Debug টেস্ট মডেল)"
+    private fun buildRowView(item: SettingsItem, t: com.anas.ai.ui.design.AnasColorTokens, d: Float): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
+            AnasTheme.attachPressScale(this, 0.98f)
+            setOnClickListener { item.onClick() }
         }
-        val pm = getSystemService(PowerManager::class.java)
-        val batteryExempt = pm?.isIgnoringBatteryOptimizations(packageName) == true
-        val stateLabel = if (engine.wakeWordPausedForCall.value) "PAUSED_FOR_CALL" else engine.wakeWordState.value.name
-        b.tvWakeWordStatus.text = "অবস্থা: $stateLabel\nমডেল: $modelLabel\nব্যাটারি ছাড়: ${if (batteryExempt) "অনুমোদিত" else "চালু করুন (স্ক্রিন বন্ধে স্থিরতার জন্য)"}"
-    }
 
-    private fun save(key: String, model: String) {
-        engine.store.apiKey = key
-        engine.store.model = model
-        b.etApiKey.setText("")
-        refreshKeyState()
+        val badgeSize = (40 * d).toInt()
+        val badge = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(badgeSize, badgeSize).apply {
+                marginEnd = (12 * d).toInt()
+            }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(t.iconBadgeBg)
+            }
+        }
+        val icon = ImageView(this).apply {
+            val sz = (20 * d).toInt()
+            layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
+            setImageResource(item.iconRes)
+            imageTintList = ColorStateList.valueOf(t.iconTint)
+        }
+        badge.addView(icon)
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val tvTitle = TextView(this).apply {
+            text = item.title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            setTextColor(t.textPrimary)
+            AnasTheme.applyBengaliSafeTypography(this, 1.18f)
+        }
+        val tvSub = TextView(this).apply {
+            text = item.subtitle
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(t.textSecondary)
+            maxLines = 2
+            AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+        }
+        col.addView(tvTitle)
+        col.addView(tvSub)
+
+        val chev = ImageView(this).apply {
+            val sz = (18 * d).toInt()
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginStart = (8 * d).toInt() }
+            setImageResource(R.drawable.ic_glass_chevron)
+            imageTintList = ColorStateList.valueOf(t.textMuted)
+        }
+
+        row.addView(badge)
+        row.addView(col)
+        row.addView(chev)
+        return row
     }
 }

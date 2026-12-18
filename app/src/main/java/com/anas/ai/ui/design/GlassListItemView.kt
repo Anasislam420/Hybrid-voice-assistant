@@ -34,6 +34,7 @@ class GlassListItemView @JvmOverloads constructor(
     var selectedItem: Boolean = false
         private set
     private var showChevron: Boolean = true
+    private var useBluePinkHighlight: Boolean = false
     private var currentTokens: AnasColorTokens = AnasTheme.tokens
 
     init {
@@ -126,22 +127,27 @@ class GlassListItemView @JvmOverloads constructor(
         }
     }
 
-    fun setSelectedItem(selected: Boolean) {
+    fun setSelectedItem(selected: Boolean, bluePinkGradient: Boolean = false) {
         selectedItem = selected
+        useBluePinkHighlight = bluePinkGradient
         applyTokens(currentTokens)
     }
 
     override fun applyTokens(tokens: AnasColorTokens) {
         currentTokens = tokens
         if (selectedItem) {
-            background = AnasTheme.buildPrimaryBluePillDrawable(context, cornerRadiusDp, tokens)
+            background = if (useBluePinkHighlight) {
+                AnasTheme.buildSelectedBluePinkPillDrawable(context, cornerRadiusDp, tokens)
+            } else {
+                AnasTheme.buildPrimaryBluePillDrawable(context, cornerRadiusDp, tokens)
+            }
             badgeContainer.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#33FFFFFF"))
+                setColor(0x33FFFFFF)
             }
             ivIcon.imageTintList = ColorStateList.valueOf(tokens.textOnAccent)
             tvTitle.setTextColor(tokens.textOnAccent)
-            tvSubtitle.setTextColor(Color.parseColor("#E2E8F0"))
+            tvSubtitle.setTextColor(0xFFE2E8F0.toInt())
             ivChevron.imageTintList = ColorStateList.valueOf(tokens.textOnAccent)
         } else {
             super.applyTokens(tokens)

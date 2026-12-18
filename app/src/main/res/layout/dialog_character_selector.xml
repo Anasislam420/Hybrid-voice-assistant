@@ -1,158 +1,186 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.anas.ai.ui.design.GlassCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_cockpit_deck"
-    android:orientation="vertical"
-    android:padding="18dp">
+    app:gcCornerRadius="28dp">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:letterSpacing="0.06"
-        android:text="SELECT AI AVATAR OPERATOR"
-        android:textColor="@color/cyan"
-        android:textSize="15sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Choose your custom holographic operator personality and appearance."
-        android:textColor="@color/muted"
-        android:textSize="12sp" />
-
-    <!-- Character 1: ANAS Operator (Default Reference) -->
     <LinearLayout
-        android:id="@+id/btnCharOperator"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:background="@drawable/bg_glass_neon_card"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?android:attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="12dp">
+        android:orientation="vertical"
+        android:padding="18dp">
 
-        <ImageView
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:scaleType="centerCrop"
-            android:src="@drawable/char_anas_operator" />
-
-        <LinearLayout
-            android:layout_width="0dp"
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:includeFontPadding="true"
+            android:text="AI অ্যাভাটার ও চরিত্র বেছে নিন"
+            android:textColor="#13233F"
+            android:textSize="17sp"
+            android:textStyle="bold" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="ANAS Cyber Operator (Default)"
-                android:textColor="@color/text"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:includeFontPadding="true"
+            android:text="অ্যাসিস্ট্যান্টের ভিজ্যুয়াল রূপ ও উপস্থিতি পরিবর্তন করুন।"
+            android:textColor="#4B5E7C"
+            android:textSize="12.5sp" />
 
-            <TextView
-                android:layout_width="wrap_content"
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/btnCharOperator"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:clickable="true"
+            android:focusable="true"
+            app:gcCornerRadius="20dp"
+            app:gcTintedBlue="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="High-tech space commander HUD avatar."
-                android:textColor="@color/muted"
-                android:textSize="11sp" />
-        </LinearLayout>
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="12dp">
+
+                <ImageView
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/char_anas_operator" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="true"
+                        android:text="ANAS অপারেটর"
+                        android:textColor="#13233F"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="true"
+                        android:text="হলোগ্রাফিক কমান্ডার অ্যাভাটার।"
+                        android:textColor="#4B5E7C"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.anas.ai.ui.design.GlassCardView>
+
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/btnCharOrb"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:clickable="true"
+            android:focusable="true"
+            app:gcCornerRadius="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="12dp">
+
+                <ImageView
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:contentDescription="@null"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_glass_globe" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="true"
+                        android:text="ঘূর্ণায়মান প্রসিডিউরাল পৃথিবী"
+                        android:textColor="#13233F"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="true"
+                        android:text="ভয়েস-রিঅ্যাক্টিভ ৩ডি-স্টাইল পৃথিবী গ্লোব।"
+                        android:textColor="#4B5E7C"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.anas.ai.ui.design.GlassCardView>
+
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/btnCharAnime"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:clickable="true"
+            android:focusable="true"
+            app:gcCornerRadius="20dp"
+            app:gcTintedPink="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="12dp">
+
+                <ImageView
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:contentDescription="@null"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_glass_heart" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="true"
+                        android:text="অ্যানিমে সঙ্গী (2D + লিপ-সিঙ্ক)"
+                        android:textColor="#13233F"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="true"
+                        android:text="ভয়েসের সাথে অভিব্যক্তিপূর্ণ ২ডি সঙ্গী।"
+                        android:textColor="#4B5E7C"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.anas.ai.ui.design.GlassCardView>
+
     </LinearLayout>
 
-    <!-- Character 2: Quantum Core Orb -->
-    <LinearLayout
-        android:id="@+id/btnCharOrb"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_glass_neon_card"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?android:attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="12dp">
-
-        <ImageView
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_orb" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Quantum Neural Core"
-                android:textColor="@color/text"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Pure pulsating audio-reactive quantum hologram."
-                android:textColor="@color/muted"
-                android:textSize="11sp" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <!-- Character 3: Anime Companion -->
-    <LinearLayout
-        android:id="@+id/btnCharAnime"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_glass_neon_card"
-        android:clickable="true"
-        android:focusable="true"
-        android:foreground="?android:attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="12dp">
-
-        <ImageView
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_cockpit_outfit" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Cyber Anime Companion"
-                android:textColor="@color/text"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Interactive animated 2D companion with lip-sync."
-                android:textColor="@color/muted"
-                android:textSize="11sp" />
-        </LinearLayout>
-    </LinearLayout>
-
-</LinearLayout>
+</com.anas.ai.ui.design.GlassCardView>

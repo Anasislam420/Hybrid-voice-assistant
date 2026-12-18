@@ -1,6 +1,7 @@
 # CHANGELOG.md — ANAS AI (`com.anas.ai`)
 
 ## [Unreleased] - `feature/wake-word`
+- (UI Redesign - Complete) Implemented Procedural Earth Globe VFX (`ProceduralEarthGlobeView`), redesigned `MainActivity` + `DrawerLayout` Glass Sidebar, grouped & searchable `SettingsActivity` + `SettingsDetailActivity` preserving all settings, `AppLockManager`, unified Glass theme/transitions across `ChatActivity`, `AvatarActivity`, `VisionActivity`, `MemoryActivity`, `AppsActivity`, `RoutinesActivity`, `ProfileActivity`, and Calling Agent screens.
 - (UI Redesign - Step 1) Added Central Glass Design System (`Theme.kt`, Light default sky-blue/soft-pink + deep navy + Dark tokens), `SkyPinkGradientBackgroundView`, `GlassCardView`, `GlassButtonView`, `GlassListItemView`, `GlassTopBarView`, `GlassBottomNavView`, `DesignSystemTest`, and standalone `DesignPreviewActivity`.
 - Fixed `BootReceiver` to post a tappable ready notification (`VoiceService.notifyBootReady`) instead of starting a `microphone` foreground service directly on boot (Android 14+ compliance).
 - Added `AGENT_RULES.md`, `PROJECT_STATE.md`, `ARCHITECTURE.md`, and `CHANGELOG.md`.

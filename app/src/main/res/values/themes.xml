@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AnasAI" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.AnasAI" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/cyan</item>
-        <item name="colorOnPrimary">@color/bg</item>
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">@color/magenta</item>
+        <item name="android:windowBackground">@drawable/bg_main</item>
+        <item name="android:statusBarColor">#D6ECFD</item>
+        <item name="android:navigationBarColor">#FBE6F3</item>
         <item name="android:textColor">@color/text</item>
+        <item name="android:includeFontPadding">true</item>
     </style>
     <style name="SectionTitle">
         <item name="android:layout_width">match_parent</item>

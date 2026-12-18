@@ -6,41 +6,45 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.MediaStore
-import android.util.Log
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
-import android.webkit.WebView
 import android.widget.EditText
-import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.GravityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.anas.ai.R
-import com.anas.ai.character.CharacterManager
-import com.anas.ai.character.CharacterProfile
-import com.anas.ai.character.CharacterType
-import com.anas.ai.core.AppUiMode
+import com.anas.ai.core.AppLockManager
 import com.anas.ai.core.AssistantState
 import com.anas.ai.core.Confirmation
 import com.anas.ai.core.Personality
 import com.anas.ai.core.Role
-import com.anas.ai.core.RootStatus
 import com.anas.ai.databinding.ActivityMainBinding
-import com.anas.ai.databinding.DialogCharacterSelectorBinding
 import com.anas.ai.databinding.DialogChatModalBinding
-import com.anas.ai.ui.anime.AnimeAssistantBridge
+import com.anas.ai.girlfriend.EmotionDetector
+import com.anas.ai.ui.design.AnasTheme
+import com.anas.ai.ui.design.GlassListItemView
+import com.anas.ai.ui.design.GlassNavHelper
+import com.anas.ai.ui.design.GlassScreenRouter
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -52,15 +56,15 @@ class MainActivity : AppCompatActivity() {
     private val vm: MainViewModel by viewModels()
     private val adapter = MessageAdapter()
     private var confirmationDialog: AlertDialog? = null
-    private var animeBridge: AnimeAssistantBridge? = null
-    private var webViewAnime: WebView? = null
-    private var lastState: AssistantState = AssistantState.OFFLINE
-    private lateinit var charManager: CharacterManager
+
+    private var selectedSidebarId: String = "home"
+    private var sidebarQuery: String = ""
+    private var appUnlockedForSession = false
 
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
         override fun run() {
-            updateClockAndGreeting()
+            updateClockGreetingAndCards()
             clockHandler.postDelayed(this, 1000)
         }
     }
@@ -78,48 +82,153 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        Toast.makeText(this, "Vision image captured. Ready for neural analysis.", Toast.LENGTH_SHORT).show()
-    }
+    private data class SidebarEntry(
+        val id: String,
+        val title: String,
+        @DrawableRes val iconRes: Int,
+        val keywords: String,
+        val action: () -> Unit
+    )
+
+    private data class SidebarGroup(
+        val title: String,
+        val items: List<SidebarEntry>
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        GlassNavHelper.prepareGlassActivity(this)
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
 
-        charManager = CharacterManager.getInstance(this)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (b.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    b.drawerLayout.closeDrawer(GravityCompat.START)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
 
-        setupHeaderAndNavigation()
-        setupActionCards()
-        setupCockpitDeck()
-        setupAvatarUi()
-        setupAnimeBridge()
+        setupTopBarAndSidebar()
+        setupHomeActions()
+        setupBottomNav()
+        observeEngineFlows()
 
-        applyUiMode(vm.engine.store.uiMode)
+        handleIntent(intent)
+        maybePromptAppLock()
+    }
 
+    private fun setupTopBarAndSidebar() {
+        b.topBar.setOnLeftClickListener {
+            b.drawerLayout.openDrawer(GravityCompat.START)
+        }
+        b.topBar.setOnRightClickListener {
+            showNotificationSummaryDialog()
+        }
+
+        b.etSidebarSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                sidebarQuery = s?.toString()?.trim().orEmpty()
+                renderSidebarMenu()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        renderSidebarMenu()
+    }
+
+    private fun setupHomeActions() {
+        b.cardEnergyChip.setOnClickListener { showPersonalityChooser() }
+        b.cardMood.setOnClickListener { showPersonalityChooser() }
+
+        b.globeStage.setOnClickListener {
+            if (vm.state.value != AssistantState.OFFLINE) {
+                vm.toggleSession()
+            } else {
+                ensurePermissionThenStart()
+            }
+        }
+        b.globeStage.setOnLongClickListener {
+            GlassScreenRouter.openAvatar(this)
+            true
+        }
+
+        // রোস্ট / গান / মনের কথা পিল বাটন
+        b.btnQuickRoast.setOnClickListener {
+            vm.engine.switchMode(Personality.COMIC)
+            vm.engine.sendTextMessage("একটা মজার বাংলা রোস্ট বা হাস্যরসাত্মক জোকস শোনাও।")
+            GlassScreenRouter.handleBottomTab(this, 3)
+        }
+        b.btnQuickSong.setOnClickListener {
+            vm.engine.switchMode(Personality.SONG)
+            vm.engine.sendTextMessage("আমাকে সুন্দর একটা বাংলা গান গেয়ে শোনাও বা সাজেস্ট করো।")
+            GlassScreenRouter.handleBottomTab(this, 3)
+        }
+        b.btnQuickMind.setOnClickListener {
+            vm.engine.switchMode(Personality.GIRLFRIEND)
+            GlassScreenRouter.handleBottomTab(this, 3)
+        }
+
+        b.cardWeather.setOnClickListener {
+            vm.engine.sendTextMessage("আজকের আবহাওয়া ও পরিবেশ কেমন?")
+            GlassScreenRouter.handleBottomTab(this, 3)
+        }
+
+        b.btnCamera.setOnClickListener {
+            GlassScreenRouter.handleBottomTab(this, 1)
+        }
+
+        b.btnSendHomeChat.setOnClickListener {
+            val txt = b.etHomeChat.text?.toString()?.trim().orEmpty()
+            if (txt.isNotEmpty()) {
+                vm.engine.sendTextMessage(txt)
+                b.etHomeChat.setText("")
+                GlassScreenRouter.handleBottomTab(this, 3)
+            } else {
+                GlassScreenRouter.handleBottomTab(this, 3)
+            }
+        }
+    }
+
+    private fun setupBottomNav() {
+        b.bottomNav.setSelectedTab(0)
+        b.bottomNav.setOnTabSelectedListener { idx ->
+            GlassScreenRouter.handleBottomTab(this, idx)
+        }
+        b.bottomNav.setOnMicClickListener {
+            if (vm.state.value != AssistantState.OFFLINE) {
+                vm.toggleSession()
+            } else {
+                ensurePermissionThenStart()
+            }
+        }
+        b.bottomNav.setOnMicLongClickListener {
+            val muted = vm.toggleMicMute()
+            Toast.makeText(
+                this,
+                if (muted) "মাইক্রোফোন মিউট করা হয়েছে। মেসেজিং অটোমেশন চালু থাকবে।" else "মাইক্রোফোন চালু করা হয়েছে।",
+                Toast.LENGTH_SHORT
+            ).show()
+            true
+        }
+    }
+
+    private fun observeEngineFlows() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { vm.state.collect(::renderState) }
                 launch {
                     vm.level.collect { lvl ->
-                        b.holographicEarth.setAudioLevel(lvl)
-                        b.waveHeader.setAudioLevel(lvl)
-                        b.waveDeckLeft.setAudioLevel(lvl)
-                        b.waveDeckRight.setAudioLevel(lvl)
-                        b.orb.level = lvl
-                        b.waveAvatar.setAudioLevel(lvl)
-                        if (vm.state.value == AssistantState.SPEAKING) {
-                            animeBridge?.pushAudioRms(lvl)
-                        }
+                        b.proceduralGlobe.audioLevel = lvl
                     }
                 }
                 launch {
                     vm.messages.collect { list ->
                         adapter.submitList(list)
-                        val lastAi = list.lastOrNull { it.role == Role.AI }
-                        if (lastAi != null) {
-                            animeBridge?.sendAssistantMessage(lastAi.text)
-                        }
+                        updateMoodCard(list.lastOrNull { it.role == Role.USER }?.text)
                     }
                 }
                 launch {
@@ -130,298 +239,215 @@ class MainActivity : AppCompatActivity() {
                 }
                 launch { vm.confirmation.collect(::renderConfirmation) }
                 launch {
-                    vm.automationPaused.collect { paused ->
-                        renderAutomationStatus(paused)
-                    }
-                }
-                launch {
                     vm.isMicMuted.collect { muted ->
-                        renderMicMuteState(muted)
+                        b.bottomNav.setMicState(vm.state.value != AssistantState.OFFLINE, muted)
                     }
                 }
-                launch {
-                    charManager.activeProfile.collect(::renderCharacter)
+            }
+        }
+    }
+
+    private fun buildSidebarGroups(): List<SidebarGroup> = listOf(
+        SidebarGroup(
+            title = "হোম",
+            items = listOf(
+                SidebarEntry("home", "হোম", R.drawable.ic_glass_home, "home main") {
+                    b.drawerLayout.closeDrawer(GravityCompat.START)
+                },
+                SidebarEntry("avatar", "অ্যাভাটার ও চরিত্র", R.drawable.ic_glass_user, "avatar character video globe") {
+                    GlassScreenRouter.openAvatar(this)
+                },
+                SidebarEntry("chat", "চ্যাট ও হিস্ট্রি", R.drawable.ic_glass_chat, "chat history conversation") {
+                    GlassScreenRouter.handleBottomTab(this, 3)
+                }
+            )
+        ),
+        SidebarGroup(
+            title = "কাজকর্ম",
+            items = listOf(
+                SidebarEntry("vision", "স্ক্যান ও ভিশন", R.drawable.ic_glass_scan, "vision camera scan overlay") {
+                    GlassScreenRouter.handleBottomTab(this, 1)
+                },
+                SidebarEntry("memory", "স্মৃতি ও পছন্দ", R.drawable.ic_glass_memory, "memory likes routine") {
+                    GlassScreenRouter.handleBottomTab(this, 2)
+                },
+                SidebarEntry("routines", "রুটিন ও অটোমেশন", R.drawable.ic_glass_routine, "routine automation proactive tools") {
+                    GlassScreenRouter.openRoutines(this)
+                },
+                SidebarEntry("apps", "অ্যাপস ও কানেক্টর", R.drawable.ic_glass_apps, "apps whatsapp gmail connectors") {
+                    GlassScreenRouter.openApps(this)
+                },
+                SidebarEntry("messaging", "ইমেইল ও মেসেজিং", R.drawable.ic_glass_mail, "email message whatsapp messenger") {
+                    GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_MESSAGING)
+                },
+                SidebarEntry("calling", "AI কলিং এজেন্ট", R.drawable.ic_glass_phone, "calling agent whatsapp imo messenger") {
+                    GlassScreenRouter.openCallingAgent(this)
+                },
+                SidebarEntry("tools", "টুলস ও রুট", R.drawable.ic_glass_terminal, "tools root terminal control") {
+                    GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_ROOT)
+                }
+            )
+        ),
+        SidebarGroup(
+            title = "সিস্টেম",
+            items = listOf(
+                SidebarEntry("settings", "সেটিংস", R.drawable.ic_glass_settings, "settings preferences") {
+                    GlassScreenRouter.openSettings(this)
+                },
+                SidebarEntry("voice", "ভয়েস ও ওয়েক-ওয়ার্ড", R.drawable.ic_glass_mic, "voice wake word hey anas") {
+                    GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_VOICE)
+                },
+                SidebarEntry("a11y", "অ্যাক্সেসিবিলিটি ও ওভারলে", R.drawable.ic_glass_shield, "accessibility overlay safety") {
+                    GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_A11Y_OVERLAY)
+                },
+                SidebarEntry("privacy", "প্রাইভেসি ও App Lock", R.drawable.ic_glass_lock, "privacy app lock pin fingerprint") {
+                    GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_PRIVACY)
+                }
+            )
+        ),
+        SidebarGroup(
+            title = "অন্যান্য",
+            items = listOf(
+                SidebarEntry("profile", "প্রোফাইল ও অ্যাকাউন্ট", R.drawable.ic_glass_user, "profile account api") {
+                    GlassScreenRouter.openProfile(this)
+                },
+                SidebarEntry("connectors", "যুক্ত অ্যাকাউন্ট", R.drawable.ic_glass_link, "github notion telegram aurelia") {
+                    GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_CONNECTORS)
+                },
+                SidebarEntry("notif", "নোটিফিকেশন ও অবস্থা", R.drawable.ic_glass_bell, "notifications status") {
+                    showNotificationSummaryDialog()
+                },
+                SidebarEntry("about", "সম্পর্কে ও আপগ্রেড", R.drawable.ic_glass_star, "about upgrade version") {
+                    GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_ABOUT)
+                }
+            )
+        )
+    )
+
+    private fun renderSidebarMenu() {
+        val container = b.llSidebarItems
+        container.removeAllViews()
+        val t = AnasTheme.tokens
+        val d = resources.displayMetrics.density
+        val q = sidebarQuery.lowercase()
+
+        for (group in buildSidebarGroups()) {
+            val filtered = if (q.isEmpty()) group.items else {
+                group.items.filter {
+                    it.title.lowercase().contains(q) ||
+                        it.keywords.lowercase().contains(q) ||
+                        group.title.lowercase().contains(q)
                 }
             }
-        }
+            if (filtered.isEmpty()) continue
 
-        handleIntent(intent)
-    }
+            val header = TextView(this).apply {
+                text = group.title
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(t.textSecondary)
+                AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+                setPadding((6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
+            }
+            container.addView(header)
 
-    private fun setupHeaderAndNavigation() {
-        b.btnClassicSwitchMode.setOnClickListener {
-            switchUiMode(AppUiMode.AVATAR)
-        }
-
-        b.btnSettings.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-
-        b.btnCharacter.setOnClickListener {
-            showCharacterSelectorDialog()
-        }
-
-        b.btnSearch.setOnClickListener {
-            showTypeMessageDialog()
-        }
-
-        // Navigation dock tabs
-        b.navHome.setOnClickListener {
-            highlightNavTab(0)
-            b.scrollContainer.smoothScrollTo(0, 0)
-        }
-        b.navMemory.setOnClickListener {
-            highlightNavTab(1)
-            showChatModalDialog()
-        }
-        b.navApps.setOnClickListener {
-            highlightNavTab(2)
-            Toast.makeText(this, "Supported Apps: WhatsApp, Messenger, Facebook, Gmail", Toast.LENGTH_SHORT).show()
-        }
-        b.navRoutines.setOnClickListener {
-            highlightNavTab(3)
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-        b.navProfile.setOnClickListener {
-            highlightNavTab(4)
-            showPersonalityChooser()
-        }
-    }
-
-    private fun setupActionCards() {
-        b.cardChat.setOnClickListener {
-            showChatModalDialog()
-        }
-
-        b.cardVision.setOnClickListener {
-            launchCameraVision()
-        }
-
-        b.cardAutomation.setOnClickListener {
-            vm.toggleAutomation()
-            val isNowPaused = vm.automationPaused.value
-            val msg = if (isNowPaused) "Automation resumed" else "Automation paused"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-        }
-
-        b.cardTools.setOnClickListener {
-            lifecycleScope.launch {
-                try {
-                    vm.engine.rootChecker.check()
-                } catch (_: Throwable) {}
-                refreshSystemStatus()
-                Toast.makeText(
-                    this@MainActivity,
-                    "Root status: " + vm.engine.rootChecker.status.name,
-                    Toast.LENGTH_SHORT
-                ).show()
+            for (entry in filtered) {
+                val pill = GlassListItemView(this).apply {
+                    setTitle(entry.title)
+                    setIcon(entry.iconRes)
+                    setSelectedItem(entry.id == selectedSidebarId, bluePinkGradient = true)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (8 * d).toInt() }
+                    setOnClickListener {
+                        selectedSidebarId = entry.id
+                        renderSidebarMenu()
+                        b.drawerLayout.closeDrawer(GravityCompat.START)
+                        entry.action()
+                    }
+                }
+                pill.applyTokens(t)
+                container.addView(pill)
             }
         }
-
-        // Floating Badges shortcuts
-        b.badgeAi.setOnClickListener {
-            Toast.makeText(this, "AI Engine: " + vm.state.value.name, Toast.LENGTH_SHORT).show()
-        }
-        b.badgeAutomation.setOnClickListener {
-            vm.toggleAutomation()
-        }
-        b.badgeVision.setOnClickListener {
-            launchCameraVision()
-        }
-        b.badgeTools.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-        b.badgeInternet.setOnClickListener {
-            refreshSystemStatus()
-            Toast.makeText(this, "Internet Check: " + b.tvNetStatus.text, Toast.LENGTH_SHORT).show()
-        }
     }
 
-    private fun setupCockpitDeck() {
-        b.btnMic.setOnClickListener {
-            if (vm.state.value != AssistantState.OFFLINE) {
-                vm.toggleSession()
-            } else {
-                ensurePermissionThenStart()
-            }
-        }
-
-        b.btnMicMute.setOnClickListener {
-            val muted = vm.toggleMicMute()
-            val msg = if (muted) {
-                "মাইক্রোফোন মিউট করা হয়েছে। মেসেজিং অটোমেশন চালু থাকবে।"
-            } else {
-                "মাইক্রোফোন চালু করা হয়েছে।"
-            }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-        }
-
-        b.btnTypeChat.setOnClickListener {
-            showTypeMessageDialog()
-        }
-
-        b.btnCamera.setOnClickListener {
-            launchCameraVision()
-        }
-    }
-
-    private fun setupAvatarUi() {
-        b.btnAvatarSwitchMode.setOnClickListener {
-            switchUiMode(AppUiMode.CLASSIC)
-        }
-
-        b.btnAvatarSettings.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-
-        b.btnAvatarMic.setOnClickListener {
-            if (vm.state.value != AssistantState.OFFLINE) {
-                vm.toggleSession()
-            } else {
-                ensurePermissionThenStart()
-            }
-        }
-
-        b.btnAvatarMicMute.setOnClickListener {
-            val muted = vm.toggleMicMute()
-            val msg = if (muted) {
-                "মাইক্রোফোন মিউট করা হয়েছে। মেসেজিং অটোমেশন চালু থাকবে।"
-            } else {
-                "মাইক্রোফোন চালু করা হয়েছে।"
-            }
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-        }
-
-        b.btnAvatarTypeChat.setOnClickListener {
-            showTypeMessageDialog()
-        }
-
-        b.btnAvatarHistory.setOnClickListener {
-            showChatModalDialog()
-        }
-
-        b.btnAvatarCamera.setOnClickListener {
-            launchCameraVision()
-        }
-    }
-
-    private fun switchUiMode(mode: AppUiMode) {
-        vm.engine.store.uiMode = mode
-        applyUiMode(mode)
-    }
-
-    private fun applyUiMode(mode: AppUiMode) {
-        val isAvatar = mode == AppUiMode.AVATAR
-        b.layoutClassicUi.visibility = if (isAvatar) View.GONE else View.VISIBLE
-        b.layoutAvatarUi.visibility = if (isAvatar) View.VISIBLE else View.GONE
-        if (isAvatar) {
-            b.avatarVideoView.resumePlayback()
-            b.avatarVideoView.setAssistantState(vm.state.value)
-        } else {
-            b.avatarVideoView.pausePlayback()
-        }
-    }
-
-    private fun launchCameraVision() {
+    private fun updateClockGreetingAndCards() {
         try {
-            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-            cameraLauncher.launch(intent)
-        } catch (_: Exception) {
-            Toast.makeText(this, "Camera not accessible on this device", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun highlightNavTab(index: Int) {
-        val cyan = ContextCompat.getColor(this, R.color.cyan)
-        val muted = ContextCompat.getColor(this, R.color.muted)
-
-        b.ivNavHome.setColorFilter(if (index == 0) cyan else muted)
-        b.tvNavHome.setTextColor(if (index == 0) cyan else muted)
-
-        b.ivNavMemory.setColorFilter(if (index == 1) cyan else muted)
-        b.tvNavMemory.setTextColor(if (index == 1) cyan else muted)
-
-        b.ivNavApps.setColorFilter(if (index == 2) cyan else muted)
-        b.tvNavApps.setTextColor(if (index == 2) cyan else muted)
-
-        b.ivNavRoutines.setColorFilter(if (index == 3) cyan else muted)
-        b.tvNavRoutines.setTextColor(if (index == 3) cyan else muted)
-
-        b.ivNavProfile.setColorFilter(if (index == 4) cyan else muted)
-        b.tvNavProfile.setTextColor(if (index == 4) cyan else muted)
-    }
-
-    private fun showChatModalDialog() {
-        val dialogView = DialogChatModalBinding.inflate(layoutInflater)
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogView.root)
-            .create()
-
-        dialogView.rvModalMessages.layoutManager = LinearLayoutManager(this)
-        dialogView.rvModalMessages.adapter = adapter
-        if (adapter.itemCount > 0) {
-            dialogView.rvModalMessages.scrollToPosition(adapter.itemCount - 1)
-        }
-
-        dialogView.btnCloseChat.setOnClickListener { dialog.dismiss() }
-
-        dialogView.btnModalSend.setOnClickListener {
-            val query = dialogView.etModalInput.text.toString().trim()
-            if (query.isNotEmpty()) {
-                vm.engine.sendTextMessage(query)
-                dialogView.etModalInput.setText("")
+            val now = Calendar.getInstance()
+            val hour = now.get(Calendar.HOUR_OF_DAY)
+            b.tvGreeting.text = when (hour) {
+                in 5..11 -> "শুভ সকাল,"
+                in 12..15 -> "শুভ দুপুর,"
+                in 16..17 -> "শুভ বিকাল,"
+                in 18..20 -> "শুভ সন্ধ্যা,"
+                else -> "শুভ রাত্রি,"
             }
-        }
+            b.tvUserName.text = vm.engine.globalMemory.userName
 
-        vm.engine.onChatScreenOpened()
-        dialog.show()
+            val dayFmt = SimpleDateFormat("dd", Locale.US)
+            val subFmt = SimpleDateFormat("EEE, MMM", Locale.US)
+            b.tvDateDay.text = dayFmt.format(now.time)
+            b.tvDateSub.text = subFmt.format(now.time)
+
+            val online = isNetworkConnected()
+            b.tvWeatherMain.text = if (online) "অনলাইন" else "অফলাইন"
+            b.tvWeatherSub.text = when (hour) {
+                in 5..11 -> "সতেজ সকাল"
+                in 12..16 -> "উজ্জ্বল দিন"
+                in 17..20 -> "শীতল সন্ধ্যা"
+                else -> "নীরব রাত"
+            }
+        } catch (_: Throwable) {}
     }
 
-    private fun showTypeMessageDialog() {
-        val input = EditText(this).apply {
-            hint = "Type message or task command…"
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text))
-            setHintTextColor(ContextCompat.getColor(this@MainActivity, R.color.muted))
-            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_glass_neon_card)
-            setPadding(32, 24, 32, 24)
+    private fun updateMoodCard(lastUserText: String?) {
+        val personality = vm.engine.store.personality
+        b.tvMoodTitle.text = when (personality) {
+            Personality.GIRLFRIEND -> "স্নেহময়ী"
+            Personality.COMIC -> "ফুরফুরে"
+            Personality.SONG -> "সুরেলা"
+            Personality.ROOT_PRO -> "অপারেটর"
+            Personality.FRIENDLY -> "আড্ডাবাজ"
+            Personality.PROFESSIONAL -> "মনোযোগী"
+            Personality.ASSISTANT -> "প্রস্তুত"
         }
+        val emotion = EmotionDetector.detect(lastUserText.orEmpty())
+        b.tvMoodSub.text = when (emotion) {
+            EmotionDetector.DetectedEmotion.HAPPY -> "আনন্দিত"
+            EmotionDetector.DetectedEmotion.EXCITED -> "উৎসাহী"
+            EmotionDetector.DetectedEmotion.SAD -> "সহমর্মী"
+            EmotionDetector.DetectedEmotion.FRUSTRATED -> "শান্ত পাশে"
+            EmotionDetector.DetectedEmotion.ANXIOUS -> "যত্নশীল"
+            EmotionDetector.DetectedEmotion.ANGRY -> "ধৈর্যশীল"
+            EmotionDetector.DetectedEmotion.NEUTRAL -> "সব ঠিক"
+        }
+    }
 
-        AlertDialog.Builder(this)
-            .setTitle("Direct Command Input")
-            .setView(input)
-            .setPositiveButton("Send") { _, _ ->
-                val text = input.text.toString().trim()
-                if (text.isNotEmpty()) {
-                    vm.engine.sendTextMessage(text)
-                    showChatModalDialog()
+    private fun renderState(s: AssistantState) {
+        try {
+            b.proceduralGlobe.state = s
+            b.bottomNav.setMicState(s != AssistantState.OFFLINE, vm.isMicMuted.value)
+
+            b.tvVoiceStateChip.text = if (vm.isMicMuted.value) {
+                "মাইক মিউট করা"
+            } else {
+                when (s) {
+                    AssistantState.OFFLINE -> "ট্যাপ করে কথা বলুন"
+                    AssistantState.CONNECTING -> "সংযোগ হচ্ছে…"
+                    AssistantState.LISTENING -> "শুনছি…"
+                    AssistantState.THINKING -> "ভাবছি…"
+                    AssistantState.SPEAKING -> "বলছি…"
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
 
-    private fun showCharacterSelectorDialog() {
-        val dialogBinding = DialogCharacterSelectorBinding.inflate(layoutInflater)
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .create()
-
-        dialogBinding.btnCharOperator.setOnClickListener {
-            charManager.setActiveProfile(CharacterManager.ID_ANAS_OPERATOR)
-            dialog.dismiss()
-        }
-
-        dialogBinding.btnCharOrb.setOnClickListener {
-            charManager.setActiveProfile(CharacterManager.ID_QUANTUM_ORB)
-            dialog.dismiss()
-        }
-
-        dialogBinding.btnCharAnime.setOnClickListener {
-            charManager.setActiveProfile(CharacterManager.ID_ANIME_COMPANION)
-            dialog.dismiss()
-        }
-
-        dialog.show()
+            val wakeOn = vm.engine.wakeWordState.value.name
+            b.tvEnergyLabel.text = if (s == AssistantState.OFFLINE) {
+                if (vm.engine.store.wakeWordEnabled) "ওয়েক\n$wakeOn" else "প্রস্তুত\n${vm.engine.store.personality.voice}"
+            } else {
+                "সক্রিয়\nলাইভ"
+            }
+        } catch (_: Throwable) {}
     }
 
     private fun showPersonalityChooser() {
@@ -430,198 +456,88 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.mode_title)
             .setSingleChoiceItems(
                 items.map { it.labelBn }.toTypedArray(),
-                items.indexOf(vm.engine.store.personality),
+                items.indexOf(vm.engine.store.personality)
             ) { d, which ->
                 d.dismiss()
                 vm.engine.switchMode(items[which])
+                updateMoodCard(vm.messages.value.lastOrNull { it.role == Role.USER }?.text)
+                renderState(vm.state.value)
             }
             .show()
     }
 
-    private fun renderCharacter(profile: CharacterProfile) {
-        when (profile.type) {
-            CharacterType.IMAGE_RESOURCE -> {
-                b.ivCharacterAvatar.visibility = View.VISIBLE
-                b.orb.visibility = View.GONE
-                b.webViewContainer.visibility = View.GONE
-                val res = profile.drawableResId ?: R.drawable.char_anas_operator
-                b.ivCharacterAvatar.setImageResource(res)
+    private fun showNotificationSummaryDialog() {
+        val wake = if (vm.engine.store.wakeWordEnabled) vm.engine.wakeWordState.value.name else "বন্ধ"
+        val auto = if (vm.automationPaused.value) "বিরতিতে" else "সক্রিয়"
+        val root = vm.engine.rootChecker.status.name
+        AlertDialog.Builder(this)
+            .setTitle("সিস্টেম ও নোটিফিকেশন অবস্থা")
+            .setMessage(
+                "• AI ইঞ্জিন: ${vm.state.value.name}\n" +
+                    "• ওয়েক-ওয়ার্ড (Hey Anas): $wake\n" +
+                    "• অটোমেশন: $auto\n" +
+                    "• Root: $root\n" +
+                    "• ইন্টারনেট: ${if (isNetworkConnected()) "অনলাইন" else "অফলাইন"}"
+            )
+            .setPositiveButton("সেটিংস") { _, _ -> GlassScreenRouter.openSettings(this) }
+            .setNegativeButton("ঠিক আছে", null)
+            .show()
+    }
+
+    private fun showChatModalDialog() {
+        val dialogView = DialogChatModalBinding.inflate(layoutInflater)
+        val dialog = AlertDialog.Builder(this).setView(dialogView.root).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialogView.rvModalMessages.layoutManager = LinearLayoutManager(this)
+        dialogView.rvModalMessages.adapter = adapter
+        dialogView.btnCloseChat.setOnClickListener { dialog.dismiss() }
+        dialogView.btnModalSend.setOnClickListener {
+            val query = dialogView.etModalInput.text.toString().trim()
+            if (query.isNotEmpty()) {
+                vm.engine.sendTextMessage(query)
+                dialogView.etModalInput.setText("")
             }
-            CharacterType.HOLOGRAPHIC_ORB -> {
-                b.ivCharacterAvatar.visibility = View.GONE
-                b.orb.visibility = View.VISIBLE
-                b.webViewContainer.visibility = View.GONE
-            }
-            CharacterType.WEB_ANIME -> {
-                if (webViewAnime != null) {
-                    b.ivCharacterAvatar.visibility = View.GONE
-                    b.orb.visibility = View.GONE
-                    b.webViewContainer.visibility = View.VISIBLE
+        }
+        vm.engine.onChatScreenOpened()
+        dialog.show()
+    }
+
+    private fun maybePromptAppLock() {
+        if (appUnlockedForSession) return
+        val lock = AppLockManager(this)
+        if (!lock.isLockEnabled || !lock.hasPin()) {
+            appUnlockedForSession = true
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "PIN দিন"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setPadding(36, 28, 36, 28)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("ANAS AI আনলক করুন")
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton("আনলক") { d, _ ->
+                if (lock.verifyPin(input.text?.toString().orEmpty())) {
+                    appUnlockedForSession = true
+                    d.dismiss()
                 } else {
-                    b.ivCharacterAvatar.visibility = View.VISIBLE
-                    b.orb.visibility = View.GONE
-                    b.webViewContainer.visibility = View.GONE
-                    b.ivCharacterAvatar.setImageResource(R.drawable.char_anas_operator)
+                    Toast.makeText(this, "ভুল PIN", Toast.LENGTH_SHORT).show()
+                    maybePromptAppLock()
                 }
             }
-            CharacterType.CUSTOM_URI -> {
-                b.ivCharacterAvatar.visibility = View.VISIBLE
-                b.orb.visibility = View.GONE
-                b.webViewContainer.visibility = View.GONE
-                try {
-                    val uri = Uri.parse(profile.customUriString)
-                    b.ivCharacterAvatar.setImageURI(uri)
-                } catch (_: Exception) {
-                    b.ivCharacterAvatar.setImageResource(R.drawable.char_anas_operator)
-                }
-            }
-        }
+            .setNegativeButton("বন্ধ করুন") { _, _ -> finish() }
+            .show()
     }
 
-    private fun setupAnimeBridge() {
-        try {
-            val wv = WebView(this)
-            b.webViewContainer.addView(
-                wv,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            )
-            webViewAnime = wv
-            val bridge = AnimeAssistantBridge(this, wv, object : AnimeAssistantBridge.HostListener {
-                override fun onUserTextMessage(text: String) {
-                    vm.engine.sendTextMessage(text)
-                }
-
-                override fun onStartListeningRequested() {
-                    if (vm.state.value == AssistantState.OFFLINE) ensurePermissionThenStart()
-                }
-
-                override fun onStopListeningRequested() {
-                    if (vm.state.value != AssistantState.OFFLINE) vm.toggleSession()
-                }
-
-                override fun onQuickActionTriggered(category: String) {
-                    when (category) {
-                        "SETTINGS" -> startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
-                        "AUTOMATION" -> vm.toggleAutomation()
-                        else -> {}
-                    }
-                }
-
-                override fun onCharacterInteraction(interactionType: String) {
-                    animeBridge?.setEmotion("HAPPY")
-                }
-            })
-            bridge.setupWebView()
-            animeBridge = bridge
-        } catch (t: Throwable) {
-            Log.w("MainActivity", "WebView initialization unavailable or disabled on this device", t)
-            webViewAnime = null
-            animeBridge = null
-        }
-    }
-
-    private fun updateClockAndGreeting() {
-        try {
-            val now = Calendar.getInstance()
-            val timeFmt = SimpleDateFormat("hh:mm a", Locale.getDefault())
-            val dateFmt = SimpleDateFormat("EEE, dd MMM", Locale.US)
-
-            b.tvClock.text = timeFmt.format(now.time).uppercase(Locale.US)
-            b.tvDate.text = dateFmt.format(now.time).uppercase(Locale.US)
-
-            val hour = now.get(Calendar.HOUR_OF_DAY)
-            val greeting = when (hour) {
-                in 5..11 -> "Good Morning, Commander"
-                in 12..16 -> "Good Afternoon, Commander"
-                in 17..21 -> "Good Evening, Commander"
-                else -> "Night Watch, Commander"
-            }
-            b.tvGreeting.text = greeting
-        } catch (_: Throwable) {}
-    }
-
-    private fun renderAutomationStatus(paused: Boolean) {
-        try {
-            b.tvAutoStatus.text = if (paused) "Paused" else "Active"
-            b.tvAutoStatus.setTextColor(ContextCompat.getColor(this, if (paused) R.color.amber else R.color.cyan))
-            b.dotAutomation.setImageResource(if (paused) R.drawable.dot_amber else R.drawable.dot_cyan)
-            b.tvAutoCardStatus.text = if (paused) "Tasks Paused" else "Accessibility Active"
-        } catch (_: Throwable) {}
-    }
-
-    private fun refreshSystemStatus() {
-        try {
-            // AI Engine
-            val isAiConnected = vm.state.value != AssistantState.OFFLINE
-            b.tvAiStatus.text = if (isAiConnected) "Connected" else "Offline"
-            b.dotAi.setImageResource(if (isAiConnected) R.drawable.dot_green else R.drawable.dot_gray)
-
-            // Root
-            val rootStatus = vm.engine.rootChecker.status
-            b.tvRootStatus.text = when (rootStatus) {
-                RootStatus.GRANTED -> "Granted"
-                RootStatus.DENIED -> "Denied"
-                RootStatus.NOT_AVAILABLE -> "N/A"
-                RootStatus.UNKNOWN -> "Unknown"
-            }
-            b.dotRoot.setImageResource(
-                when (rootStatus) {
-                    RootStatus.GRANTED -> R.drawable.dot_green
-                    RootStatus.DENIED -> R.drawable.dot_red
-                    else -> R.drawable.dot_amber
-                }
-            )
-
-            // Internet
-            val isOnline = isNetworkConnected()
-            b.tvNetStatus.text = if (isOnline) "Online" else "Offline"
-            b.dotInternet.setImageResource(if (isOnline) R.drawable.dot_green else R.drawable.dot_red)
-            b.badgeInternet.text = if (isOnline) "[INTERNET: ONLINE]" else "[INTERNET: OFFLINE]"
-            b.badgeInternet.setTextColor(ContextCompat.getColor(this, if (isOnline) R.color.success else R.color.danger))
-        } catch (_: Throwable) {}
-    }
-
-    private fun isNetworkConnected(): Boolean {
-        return try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-            val network = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(network) ?: return false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        clockHandler.removeCallbacks(clockRunnable)
-        animeBridge?.onActivityPause()
-        b.avatarVideoView.pausePlayback()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        clockHandler.post(clockRunnable)
-        refreshSystemStatus()
-        animeBridge?.onActivityResume()
-        if (vm.engine.store.uiMode == AppUiMode.AVATAR) {
-            b.avatarVideoView.resumePlayback()
-        }
-        // অ্যাপ দৃশ্যমান থাকা অবস্থায় (Android 14+ FGS নীতিমালা মেনে) ওয়েক-ওয়ার্ড লিসেনিং চালু করা
-        if (vm.engine.store.wakeWordEnabled &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
-            vm.engine.wakeWordState.value == com.anas.ai.wakeword.WakeWordSessionState.OFF
-        ) {
-            vm.engine.enableWakeWordListening(persist = false)
-        }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        b.avatarVideoView.release()
+    private fun isNetworkConnected(): Boolean = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val net = cm?.activeNetwork
+        val caps = if (net != null) cm.getNetworkCapabilities(net) else null
+        caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    } catch (_: Throwable) {
+        false
     }
 
     private fun ensurePermissionThenStart() {
@@ -643,147 +559,6 @@ class MainActivity : AppCompatActivity() {
         if (need.isEmpty()) vm.toggleSession() else permLauncher.launch(need.toTypedArray())
     }
 
-    private fun renderState(s: AssistantState) {
-        try {
-            b.orb.state = s
-
-            // Update header subtitle
-            b.tvSubtitle.text = when (s) {
-                AssistantState.OFFLINE -> "QUANTUM COCKPIT • READY"
-                AssistantState.CONNECTING -> "ESTABLISHING QUANTUM LINK…"
-                AssistantState.LISTENING -> "VOICE HARMONICS DETECTED • LISTENING"
-                AssistantState.THINKING -> "NEURAL PROCESSING IN PROGRESS…"
-                AssistantState.SPEAKING -> "TRANSMITTING SYNTHESIZED VOICE"
-            }
-
-            // Voice Status in System Status Card
-            if (vm.isMicMuted.value) {
-                b.tvVoiceStatus.text = "Muted"
-                b.tvVoiceStatus.setTextColor(ContextCompat.getColor(this, R.color.danger))
-                b.dotVoice.setImageResource(R.drawable.dot_red)
-            } else {
-                b.tvVoiceStatus.setTextColor(ContextCompat.getColor(this, R.color.text))
-                b.tvVoiceStatus.text = when (s) {
-                    AssistantState.OFFLINE -> "Ready"
-                    AssistantState.CONNECTING -> "Connecting"
-                    AssistantState.LISTENING -> "Listening"
-                    AssistantState.THINKING -> "Thinking"
-                    AssistantState.SPEAKING -> "Speaking"
-                }
-                b.dotVoice.setImageResource(
-                    when (s) {
-                        AssistantState.OFFLINE -> R.drawable.dot_gray
-                        AssistantState.CONNECTING -> R.drawable.dot_cyan
-                        AssistantState.LISTENING -> R.drawable.dot_purple
-                        AssistantState.THINKING -> R.drawable.dot_amber
-                        AssistantState.SPEAKING -> R.drawable.dot_green
-                    }
-                )
-            }
-
-            // Mic Button State in Cockpit Deck
-            if (s == AssistantState.OFFLINE) {
-                b.btnMic.setBackgroundResource(R.drawable.bg_mic_glow)
-                b.btnAvatarMic.setBackgroundResource(R.drawable.bg_mic_glow)
-            } else {
-                b.btnMic.setBackgroundResource(R.drawable.bg_mic_glow_active)
-                b.btnAvatarMic.setBackgroundResource(R.drawable.bg_mic_glow_active)
-            }
-
-            // Video Avatar State synchronization
-            b.avatarVideoView.setAssistantState(s)
-            b.tvAvatarStatusText.text = when (s) {
-                AssistantState.OFFLINE -> "READY"
-                AssistantState.CONNECTING -> "CONNECTING"
-                AssistantState.LISTENING -> "LISTENING"
-                AssistantState.THINKING -> "THINKING"
-                AssistantState.SPEAKING -> "SPEAKING"
-            }
-            b.dotAvatarStatus.setImageResource(
-                when (s) {
-                    AssistantState.OFFLINE -> R.drawable.dot_gray
-                    AssistantState.CONNECTING -> R.drawable.dot_cyan
-                    AssistantState.LISTENING -> R.drawable.dot_purple
-                    AssistantState.THINKING -> R.drawable.dot_amber
-                    AssistantState.SPEAKING -> R.drawable.dot_green
-                }
-            )
-            b.tvAvatarSubtitle.text = when (s) {
-                AssistantState.OFFLINE -> "QUANTUM AVATAR • READY"
-                AssistantState.CONNECTING -> "ESTABLISHING QUANTUM LINK…"
-                AssistantState.LISTENING -> "VOICE HARMONICS • LISTENING"
-                AssistantState.THINKING -> "NEURAL PROCESSING IN PROGRESS…"
-                AssistantState.SPEAKING -> "TRANSMITTING SYNTHESIZED VOICE"
-            }
-
-            refreshSystemStatus()
-
-            animeBridge?.let { bridge ->
-                when (s) {
-                    AssistantState.OFFLINE -> {
-                        if (lastState == AssistantState.SPEAKING) bridge.notifySpeechEnd()
-                        bridge.setConnectionState("DISCONNECTED")
-                        bridge.setListeningState(false)
-                        bridge.setEmotion("IDLE")
-                    }
-                    AssistantState.CONNECTING -> {
-                        if (lastState == AssistantState.SPEAKING) bridge.notifySpeechEnd()
-                        bridge.setConnectionState("CONNECTED")
-                        bridge.setListeningState(false)
-                        bridge.setEmotion("THINKING")
-                    }
-                    AssistantState.LISTENING -> {
-                        if (lastState == AssistantState.SPEAKING) bridge.notifySpeechEnd()
-                        bridge.setConnectionState("CONNECTED")
-                        bridge.setListeningState(true)
-                        bridge.setEmotion("LISTENING")
-                    }
-                    AssistantState.THINKING -> {
-                        if (lastState == AssistantState.SPEAKING) bridge.notifySpeechEnd()
-                        bridge.setConnectionState("CONNECTED")
-                        bridge.setListeningState(false)
-                        bridge.setEmotion("THINKING")
-                    }
-                    AssistantState.SPEAKING -> {
-                        bridge.setConnectionState("CONNECTED")
-                        bridge.setListeningState(false)
-                        val emotion = when (vm.engine.store.personality) {
-                            Personality.GIRLFRIEND -> "HAPPY"
-                            Personality.COMIC -> "LAUGHING"
-                            else -> "SPEAKING"
-                        }
-                        bridge.setEmotion(emotion)
-                        if (lastState != AssistantState.SPEAKING) {
-                            bridge.notifySpeechStart("AMPLITUDE_FALLBACK")
-                        }
-                    }
-                }
-            }
-            lastState = s
-        } catch (_: Throwable) {}
-    }
-
-    private fun renderMicMuteState(muted: Boolean) {
-        try {
-            if (muted) {
-                b.btnMicMute.setImageResource(R.drawable.ic_cockpit_mic_off)
-                b.btnMicMute.setBackgroundResource(R.drawable.bg_glass_pill_muted)
-                b.btnAvatarMicMute.setImageResource(R.drawable.ic_cockpit_mic_off)
-                b.btnAvatarMicMute.setBackgroundResource(R.drawable.bg_glass_pill_muted)
-                b.tvVoiceStatus.text = "Muted"
-                b.tvVoiceStatus.setTextColor(ContextCompat.getColor(this, R.color.danger))
-                b.dotVoice.setImageResource(R.drawable.dot_red)
-            } else {
-                b.btnMicMute.setImageResource(R.drawable.ic_cockpit_mic)
-                b.btnMicMute.setBackgroundResource(R.drawable.bg_glass_pill)
-                b.btnAvatarMicMute.setImageResource(R.drawable.ic_cockpit_mic)
-                b.btnAvatarMicMute.setBackgroundResource(R.drawable.bg_glass_pill)
-                b.tvVoiceStatus.setTextColor(ContextCompat.getColor(this, R.color.text))
-                renderState(vm.state.value)
-            }
-        } catch (_: Throwable) {}
-    }
-
     private fun renderConfirmation(c: Confirmation?) {
         try {
             confirmationDialog?.dismiss()
@@ -797,6 +572,67 @@ class MainActivity : AppCompatActivity() {
                 .setNegativeButton(R.string.conf_cancel) { _, _ -> c.result.complete(false) }
                 .show()
         } catch (_: Throwable) {}
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AnasTheme.applySystemBars(this)
+        val t = AnasTheme.tokens
+        b.bgGradient.applyTokens(t)
+        b.bgSidebar.applyTokens(t)
+        b.topBar.applyTokens(t)
+        b.cardEnergyChip.applyTokens(t)
+        b.btnQuickRoast.applyTokens(t)
+        b.btnQuickSong.applyTokens(t)
+        b.btnQuickMind.applyTokens(t)
+        b.cardWeather.applyTokens(t)
+        b.cardToday.applyTokens(t)
+        b.cardMood.applyTokens(t)
+        b.cardChatInput.applyTokens(t)
+        b.cardSidebarSearch.applyTokens(t)
+        b.bottomNav.applyTokens(t)
+        b.bottomNav.setSelectedTab(0)
+
+        b.tvGreeting.setTextColor(t.textSecondary)
+        b.tvUserName.setTextColor(t.textPrimary)
+        b.tvEnergyLabel.setTextColor(t.textPrimary)
+        b.tvVoiceStateChip.setTextColor(t.textSecondary)
+        b.tvWeatherLabel.setTextColor(t.textSecondary)
+        b.tvWeatherMain.setTextColor(t.textPrimary)
+        b.tvWeatherSub.setTextColor(t.textMuted)
+        b.tvTodayLabel.setTextColor(t.textSecondary)
+        b.tvDateDay.setTextColor(t.textPrimary)
+        b.tvDateSub.setTextColor(t.textMuted)
+        b.tvMoodLabel.setTextColor(t.textSecondary)
+        b.tvMoodTitle.setTextColor(t.textPrimary)
+        b.tvMoodSub.setTextColor(t.textMuted)
+        b.etHomeChat.setTextColor(t.textPrimary)
+        b.etHomeChat.setHintTextColor(t.textMuted)
+        b.tvSidebarAppName.setTextColor(t.textPrimary)
+        b.tvSidebarSubtitle.setTextColor(t.textSecondary)
+        b.etSidebarSearch.setTextColor(t.textPrimary)
+        b.etSidebarSearch.setHintTextColor(t.textMuted)
+        b.tvSidebarVersion.setTextColor(t.textMuted)
+
+        selectedSidebarId = "home"
+        renderSidebarMenu()
+        b.proceduralGlobe.resumeAnimation()
+        clockHandler.post(clockRunnable)
+        updateClockGreetingAndCards()
+        updateMoodCard(vm.messages.value.lastOrNull { it.role == Role.USER }?.text)
+
+        if (vm.engine.store.wakeWordEnabled &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            vm.engine.wakeWordState.value == com.anas.ai.wakeword.WakeWordSessionState.OFF
+        ) {
+            vm.engine.enableWakeWordListening(persist = false)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        clockHandler.removeCallbacks(clockRunnable)
+        b.proceduralGlobe.pauseAnimation()
     }
 
     override fun onNewIntent(intent: Intent) {

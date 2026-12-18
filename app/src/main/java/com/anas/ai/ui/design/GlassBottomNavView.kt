@@ -156,6 +156,38 @@ class GlassBottomNavView @JvmOverloads constructor(
         micHalo.setOnClickListener(listener)
     }
 
+    fun setOnMicLongClickListener(listener: OnLongClickListener) {
+        micHalo.setOnLongClickListener(listener)
+    }
+
+    /** ভয়েস সেশন ও মিউট অবস্থা অনুযায়ী সেন্টার মাইক বোতামের গ্লো ও আইকন রঙ আপডেট করে। */
+    fun setMicState(active: Boolean, muted: Boolean = false) {
+        val t = currentTokens
+        val c1 = when {
+            muted -> t.danger
+            active -> t.accentPink
+            else -> t.accentBlue
+        }
+        val c2 = when {
+            muted -> 0xFF9F1239.toInt()
+            active -> t.accentBlueDeep
+            else -> t.accentBlueDeep
+        }
+        val haloBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                Color.argb(215, Color.red(c1), Color.green(c1), Color.blue(c1)),
+                Color.argb(240, Color.red(c2), Color.green(c2), Color.blue(c2))
+            )
+        ).apply {
+            shape = GradientDrawable.OVAL
+            setStroke(AnasTheme.dpInt(context, 2f), 0xB3FFFFFF.toInt())
+        }
+        micHalo.background = haloBg
+        micIcon.setImageResource(if (muted) R.drawable.ic_cockpit_mic_off else R.drawable.ic_glass_mic)
+        micIcon.imageTintList = ColorStateList.valueOf(if (muted) t.danger else if (active) t.accentPink else t.accentBlueDeep)
+    }
+
     fun applyTokens(tokens: AnasColorTokens = AnasTheme.tokens) {
         currentTokens = tokens
         barCard.applyTokens(tokens)

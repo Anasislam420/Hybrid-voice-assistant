@@ -4,11 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.anas.ai.AnasApp
 import com.anas.ai.calling.testing.TestVerdict
 import com.anas.ai.databinding.ActivityCallingTestingDashboardBinding
+import com.anas.ai.ui.design.AnasTheme
+import com.anas.ai.ui.design.GlassNavHelper
 import kotlinx.coroutines.launch
 
 class CallingTestingDashboardActivity : AppCompatActivity() {
@@ -24,9 +27,16 @@ class CallingTestingDashboardActivity : AppCompatActivity() {
     private var catFSummary = "NOT TESTED"
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        GlassNavHelper.prepareGlassActivity(this)
         super.onCreate(savedInstanceState)
         b = ActivityCallingTestingDashboardBinding.inflate(layoutInflater)
         setContentView(b.root)
+        AnasTheme.applySystemBars(this)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                GlassNavHelper.finishWithTransition(this@CallingTestingDashboardActivity)
+            }
+        })
 
         val mgr = manager ?: return
         val testMgr = mgr.testManager

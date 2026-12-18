@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
+        android:id="@+id/bgGradient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp">
+
+        <com.anas.ai.ui.design.GlassTopBarView
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:gtbLeftIcon="@drawable/ic_glass_back"
+            app:gtbRightIcon="@drawable/ic_glass_settings"
+            app:gtbTitle="চ্যাট ও হিস্ট্রি" />
+
+        <!-- সক্রিয় মোড চিপ ও ক্লিয়ার বাটন -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.anas.ai.ui.design.GlassButtonView
+                android:id="@+id/btnModeChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:gbIcon="@drawable/ic_glass_bolt"
+                app:gbText="মোড: সহকারী"
+                app:gbVariant="pill_glass" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <com.anas.ai.ui.design.GlassButtonView
+                android:id="@+id/btnClearModeChat"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:gbText="ইতিহাস মুছুন"
+                app:gbVariant="pill_glass" />
+        </LinearLayout>
+
+        <!-- মেসেজ লিস্ট কার্ড -->
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/cardMessages"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1"
+            app:gcCornerRadius="26dp">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:padding="10dp">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvMessages"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:paddingBottom="8dp" />
+
+                <TextView
+                    android:id="@+id/tvEmptyChat"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:padding="20dp"
+                    android:text="এই মোডে এখনো কোনো কথা হয়নি।\nনিচে লিখুন বা মাইকে কথা বলুন।"
+                    android:textColor="#4B5E7C"
+                    android:textSize="14sp" />
+            </FrameLayout>
+        </com.anas.ai.ui.design.GlassCardView>
+
+        <!-- গ্লাস ইনপুট বার -->
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/cardInputBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:gcCornerRadius="999dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="6dp">
+
+                <ImageButton
+                    android:id="@+id/btnVisionShortcut"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="স্ক্যান"
+                    android:padding="8dp"
+                    android:src="@drawable/ic_glass_paperclip" />
+
+                <EditText
+                    android:id="@+id/etMessage"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="ANAS-কে যা খুশি লিখুন..."
+                    android:importantForAutofill="no"
+                    android:includeFontPadding="true"
+                    android:inputType="textMultiLine"
+                    android:maxLines="3"
+                    android:minHeight="40dp"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:textColor="#13233F"
+                    android:textColorHint="#7A8CA8"
+                    android:textSize="14sp" />
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnSend"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:gbIcon="@drawable/ic_glass_send"
+                    app:gbVariant="icon_circle" />
+            </LinearLayout>
+        </com.anas.ai.ui.design.GlassCardView>
+
+        <com.anas.ai.ui.design.GlassBottomNavView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" />
+    </LinearLayout>
+</FrameLayout>

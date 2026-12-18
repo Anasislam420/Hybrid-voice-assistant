@@ -12,8 +12,10 @@
   - Added Wake-Word Sensitivity (`Threshold`) SeekBar in `SettingsActivity` (`0.10..0.85`) + live `OpenWakeWordEngine.setThreshold(...)` + `WakeWordHubController.lastDetectionLatencyMs`.
   - Removed `app/src/debug/` (`WakeWordDebugTestActivity` second launcher icon + `hey_jarvis`/`alexa` debug assets ~2.1 MB) to keep APK clean and lightweight.
   - Added `HeyAnasModelStep5InstrumentedTest.kt` for CI emulator parity verification.
-- **Implemented (UI Design System — Step 1):**
-  - Central glass design system in `app/src/main/java/com/anas/ai/ui/design/Theme.kt` (Light default: sky blue + soft pink gradient, deep navy text; separate Dark tokens; API 31+ blur with solid fallback; Bengali safe typography helpers).
-  - Reusable components: `SkyPinkGradientBackgroundView`, `GlassCardView`, `GlassButtonView`, `GlassListItemView`, `GlassTopBarView`, `GlassBottomNavView`.
-  - Standalone preview screen `DesignPreviewActivity` (`activity_design_preview.xml`) without extra launcher icon or modifying existing screens.
-- **Pending:** User review of `DesignPreviewActivity` before migrating `MainActivity` & other screens; Step 6 phone benchmarks.
+- **Implemented (UI Redesign — Complete):**
+  - Central Glass Design System (`Theme.kt`, Light default sky-blue/soft-pink + deep navy text, separate Dark tokens, API 31+ blur + fallback, Bengali safe typography).
+  - Procedural VFX Earth Globe (`ProceduralEarthGlobeView`: AGSL `RuntimeShader` API 33+ & Canvas fallback, terminator shade, clouds, stars, orbit rings, reactive to `OFFLINE`/`CONNECTING`/`LISTENING`/`SPEAKING`/`THINKING`, lifecycle-paused).
+  - Home (`MainActivity`) + Glass Sidebar `DrawerLayout` (fixed header & live search, grouped pill items with blue-pink highlight, quick Roast/Song/Mind pills, Weather/Today/Mood cards, Glass chat bar & `GlassBottomNavView`).
+  - Settings Redesign (`SettingsActivity` with live search, grouped `GlassCardView`s, thin dividers) + `SettingsDetailActivity` preserving all settings across Account, Assistant, Automation/Agent, Messaging/Email, Connectors (GitHub/Notion/Telegram/AURELIA), Privacy (`AppLockManager`), Data/Backup, About/Upgrade.
+  - All screens unified with Glass theme & slide/fade transitions: `ChatActivity`, `AvatarActivity`, `VisionActivity`, `MemoryActivity`, `AppsActivity`, `RoutinesActivity`, `ProfileActivity`, plus `CallingAgentSettingsActivity`, `ContactPermissionsActivity`, `CallingTestingDashboardActivity`.
+- **Pending:** Step 6 phone benchmarks & optional release keystore setup.

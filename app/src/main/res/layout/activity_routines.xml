@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
+        android:id="@+id/bgGradient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp">
+
+        <com.anas.ai.ui.design.GlassTopBarView
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:gtbLeftIcon="@drawable/ic_glass_back"
+            app:gtbRightIcon="@drawable/ic_glass_settings"
+            app:gtbTitle="রুটিন ও অটোমেশন" />
+
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="10dp"
+                android:paddingBottom="16dp">
+
+                <!-- প্রোঅ্যাক্টিভ রুটিন কার্ড -->
+                <com.anas.ai.ui.design.GlassCardView
+                    android:id="@+id/cardProactive"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:gcCornerRadius="26dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/tvProactiveTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="দৈনিক প্রোঅ্যাক্টিভ রুটিন"
+                            android:textColor="#13233F"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swProactiveMaster"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="প্রোঅ্যাক্টিভ সহকারী চালু"
+                            android:textColor="#13233F" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swProactivePause"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="সাময়িক বিরতি (Pause)"
+                            android:textColor="#13233F" />
+
+                        <TextView
+                            android:id="@+id/tvProactiveInfo"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:includeFontPadding="true"
+                            android:textColor="#4B5E7C"
+                            android:textSize="12.5sp" />
+                    </LinearLayout>
+                </com.anas.ai.ui.design.GlassCardView>
+
+                <!-- অ্যাক্সেসিবিলিটি, রুট ও সেফটি কন্ট্রোল -->
+                <com.anas.ai.ui.design.GlassCardView
+                    android:id="@+id/cardSystemAuto"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:gcCornerRadius="26dp"
+                    app:gcTintedPink="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/tvAutoHeader"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="সিস্টেম অটোমেশন ও রুট"
+                            android:textColor="#13233F"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swAutoActive"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="স্ক্রিন অটোমেশন সক্রিয় রাখুন"
+                            android:textColor="#13233F" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/swRootEnabled"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Root অপারেশন অনুমোদন"
+                            android:textColor="#13233F" />
+
+                        <TextView
+                            android:id="@+id/tvSystemStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:includeFontPadding="true"
+                            android:textColor="#4B5E7C"
+                            android:textSize="12.5sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <com.anas.ai.ui.design.GlassButtonView
+                                android:id="@+id/btnOpenA11y"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                app:gbText="Accessibility"
+                                app:gbVariant="primary_blue" />
+
+                            <com.anas.ai.ui.design.GlassButtonView
+                                android:id="@+id/btnCheckRoot"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                app:gbText="Root যাচাই"
+                                app:gbVariant="pill_glass" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.anas.ai.ui.design.GlassCardView>
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+        <com.anas.ai.ui.design.GlassBottomNavView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+</FrameLayout>

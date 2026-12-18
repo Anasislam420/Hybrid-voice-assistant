@@ -1,89 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.anas.ai.ui.design.GlassCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_cockpit_deck"
-    android:orientation="vertical"
-    android:padding="16dp">
+    app:gcCornerRadius="28dp">
 
-    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:padding="16dp">
 
-        <ImageView
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:src="@drawable/ic_cockpit_chat" />
-
-        <TextView
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
-            android:text="Neural Conversation Hub"
-            android:textColor="@color/text"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <ImageButton
-            android:id="@+id/btnCloseChat"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@drawable/bg_glass_pill"
-            android:contentDescription="Close"
-            android:src="@android:drawable/ic_menu_close_clear_cancel"
-            app:tint="@color/muted" />
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_glass_chat" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:includeFontPadding="true"
+                android:text="দ্রুত চ্যাট ও কথোপকথন"
+                android:textColor="#13233F"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnCloseChat"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Close"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:tint="#4B5E7C" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvModalMessages"
+            android:layout_width="match_parent"
+            android:layout_height="320dp"
+            android:layout_marginTop="12dp"
+            android:clipToPadding="false"
+            android:padding="6dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etModalInput"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_glass"
+                android:hint="বার্তা বা নির্দেশ লিখুন..."
+                android:importantForAutofill="no"
+                android:includeFontPadding="true"
+                android:inputType="textMultiLine"
+                android:maxLines="3"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="#13233F"
+                android:textColorHint="#7A8CA8"
+                android:textSize="14sp" />
+
+            <com.anas.ai.ui.design.GlassButtonView
+                android:id="@+id/btnModalSend"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                app:gbText="পাঠান"
+                app:gbVariant="primary_blue" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Message List -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvModalMessages"
-        android:layout_width="match_parent"
-        android:layout_height="320dp"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_glass_neon_card"
-        android:clipToPadding="false"
-        android:padding="8dp" />
-
-    <!-- Input Row -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <EditText
-            android:id="@+id/etModalInput"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_glass_pill"
-            android:hint="Type command or message…"
-            android:importantForAutofill="no"
-            android:inputType="textMultiLine"
-            android:maxLines="3"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:textColor="@color/text"
-            android:textColorHint="@color/muted"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/btnModalSend"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_btn_primary"
-            android:text="Send"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            app:backgroundTint="@null" />
-    </LinearLayout>
-
-</LinearLayout>
+</com.anas.ai.ui.design.GlassCardView>

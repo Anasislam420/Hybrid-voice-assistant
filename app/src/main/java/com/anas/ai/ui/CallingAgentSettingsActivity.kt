@@ -3,11 +3,14 @@ package com.anas.ai.ui
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.anas.ai.AnasApp
 import com.anas.ai.calling.permission.ApprovalDecision
 import com.anas.ai.databinding.ActivityCallingAgentSettingsBinding
+import com.anas.ai.ui.design.AnasTheme
+import com.anas.ai.ui.design.GlassNavHelper
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -19,9 +22,16 @@ class CallingAgentSettingsActivity : AppCompatActivity() {
     private val manager by lazy { (application as AnasApp).callingAgentManager }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        GlassNavHelper.prepareGlassActivity(this)
         super.onCreate(savedInstanceState)
         b = ActivityCallingAgentSettingsBinding.inflate(layoutInflater)
         setContentView(b.root)
+        AnasTheme.applySystemBars(this)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                GlassNavHelper.finishWithTransition(this@CallingAgentSettingsActivity)
+            }
+        })
 
         val mgr = manager ?: return
         val cfg = mgr.config
