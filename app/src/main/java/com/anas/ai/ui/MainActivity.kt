@@ -4,8 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Outline
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -16,7 +18,9 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -33,11 +37,15 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.anas.ai.R
+import com.anas.ai.character.CharacterManager
+import com.anas.ai.character.CharacterProfile
+import com.anas.ai.character.CharacterType
 import com.anas.ai.core.AppLockManager
 import com.anas.ai.core.AssistantState
 import com.anas.ai.core.Confirmation
 import com.anas.ai.core.Personality
 import com.anas.ai.core.Role
+import com.anas.ai.core.SecureKeyStore
 import com.anas.ai.databinding.ActivityMainBinding
 import com.anas.ai.databinding.DialogChatModalBinding
 import com.anas.ai.girlfriend.EmotionDetector
@@ -56,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private val vm: MainViewModel by viewModels()
     private val adapter = MessageAdapter()
     private var confirmationDialog: AlertDialog? = null
+    private val charManager by lazy { CharacterManager.getInstance(this) }
 
     private var selectedSidebarId: String = "home"
     private var sidebarQuery: String = ""
@@ -222,7 +231,13 @@ class MainActivity : AppCompatActivity() {
                 launch { vm.state.collect(::renderState) }
                 launch {
                     vm.level.collect { lvl ->
+                        b.holographicEarth.setAudioLevel(lvl)
                         b.proceduralGlobe.audioLevel = lvl
+                    }
+                }
+                launch {
+                    charManager.activeProfile.collect { profile ->
+                        renderCharacterOrbImage(profile)
                     }
                 }
                 launch {
@@ -426,6 +441,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderState(s: AssistantState) {
         try {
+            b.holographicEarth.state = s
             b.proceduralGlobe.state = s
             b.bottomNav.setMicState(s != AssistantState.OFFLINE, vm.isMicMuted.value)
 
@@ -616,7 +632,7 @@ class MainActivity : AppCompatActivity() {
 
         selectedSidebarId = "home"
         renderSidebarMenu()
-        b.proceduralGlobe.resumeAnimation()
+        applyHomeOrbStyle()
         clockHandler.post(clockRunnable)
         updateClockGreetingAndCards()
         updateMoodCard(vm.messages.value.lastOrNull { it.role == Role.USER }?.text)
@@ -629,9 +645,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyHomeOrbStyle() {
+        val isEarth = vm.engine.store.orbStyle == SecureKeyStore.ORB_STYLE_EARTH
+        b.holographicEarth.applyTokens()
+        if (isEarth) {
+            b.holographicEarth.visibility = View.GONE
+            b.holographicEarth.pauseAnimation()
+            b.frameCharacter.visibility = View.GONE
+            b.proceduralGlobe.visibility = View.VISIBLE
+            b.proceduralGlobe.resumeAnimation()
+        } else {
+            b.proceduralGlobe.visibility = View.GONE
+            b.proceduralGlobe.pauseAnimation()
+            b.holographicEarth.visibility = View.VISIBLE
+            b.holographicEarth.resumeAnimation()
+            b.frameCharacter.visibility = View.VISIBLE
+            renderCharacterOrbImage(charManager.activeProfile.value)
+        }
+    }
+
+    private fun renderCharacterOrbImage(profile: CharacterProfile) {
+        if (profile.type == CharacterType.CUSTOM_URI && !profile.customUriString.isNullOrBlank()) {
+            b.ivCharacterAvatar.scaleType = ImageView.ScaleType.CENTER_CROP
+            b.ivCharacterAvatar.clipToOutline = true
+            b.ivCharacterAvatar.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    val sz = minOf(view.width, view.height)
+                    val left = (view.width - sz) / 2
+                    val top = (view.height - sz) / 2
+                    outline.setOval(left, top, left + sz, top + sz)
+                }
+            }
+            runCatching { b.ivCharacterAvatar.setImageURI(Uri.parse(profile.customUriString)) }
+                .onFailure { b.ivCharacterAvatar.setImageResource(R.drawable.char_anas_operator) }
+        } else {
+            b.ivCharacterAvatar.clipToOutline = false
+            b.ivCharacterAvatar.scaleType = ImageView.ScaleType.FIT_CENTER
+            val resId = if (profile.type == CharacterType.HOLOGRAPHIC_ORB) {
+                R.drawable.char_anas_operator
+            } else {
+                profile.drawableResId ?: R.drawable.char_anas_operator
+            }
+            b.ivCharacterAvatar.setImageResource(resId)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         clockHandler.removeCallbacks(clockRunnable)
+        b.holographicEarth.pauseAnimation()
         b.proceduralGlobe.pauseAnimation()
     }
 

@@ -15,10 +15,16 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import com.anas.ai.R
+import com.anas.ai.core.AssistantState
+import com.anas.ai.ui.design.AnasTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/**
+ * পুরনো হলোগ্রাফিক অর্ব ভিউ (holographic_earth_sphere ও ic_satellite_sprite সহ),
+ * আকাশি-গোলাপি গ্লাস থিমের রিং/গ্লো এবং AssistantState + অডিও লেভেল প্রতিক্রিয়াসহ।
+ */
 class HolographicEarthView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -28,9 +34,18 @@ class HolographicEarthView @JvmOverloads constructor(
     private var earthBitmap: Bitmap? = null
     private var satelliteBitmap: Bitmap? = null
 
+    var state: AssistantState = AssistantState.OFFLINE
+        set(value) {
+            if (field != value) {
+                field = value
+                if (shouldAnimate()) invalidate()
+            }
+        }
+
     // Audio level (0.0f to 1.0f)
     private var currentAudioLevel = 0f
     private var smoothedAudioLevel = 0f
+    private var manuallyPaused = false
 
     // Rotation angles in radians
     private var earthSpinAngle = 0f
@@ -39,27 +54,27 @@ class HolographicEarthView @JvmOverloads constructor(
     private var orbit3Angle = PI.toFloat() * 1.2f
     private var pulsePhase = 0f
 
-    private val cyanColor = Color.parseColor("#00F2FE")
-    private val purpleColor = Color.parseColor("#8B5CF6")
-    private val magentaColor = Color.parseColor("#EC4899")
+    private var skyBlueColor = AnasTheme.tokens.accentBlue
+    private var deepBlueColor = AnasTheme.tokens.accentBlueDeep
+    private var softPinkColor = AnasTheme.tokens.accentPink
 
     private val ringPaint1 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.5f
-        color = cyanColor
+        strokeWidth = 2.6f
+        color = skyBlueColor
         pathEffect = DashPathEffect(floatArrayOf(12f, 6f), 0f)
     }
 
     private val ringPaint2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2f
-        color = purpleColor
+        strokeWidth = 2.1f
+        color = deepBlueColor
     }
 
     private val ringPaint3 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.5f
-        color = magentaColor
+        strokeWidth = 1.8f
+        color = softPinkColor
         pathEffect = DashPathEffect(floatArrayOf(8f, 8f), 0f)
     }
 
@@ -69,7 +84,7 @@ class HolographicEarthView @JvmOverloads constructor(
     private val scanlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f
-        color = Color.argb(40, 0, 242, 254)
+        color = Color.argb(38, 75, 163, 255)
     }
 
     private val earthMatrix = Matrix()
@@ -79,6 +94,19 @@ class HolographicEarthView @JvmOverloads constructor(
 
     init {
         loadBitmaps()
+        applyTokens()
+    }
+
+    fun applyTokens() {
+        val t = AnasTheme.tokens
+        skyBlueColor = t.accentBlue
+        deepBlueColor = t.accentBlueDeep
+        softPinkColor = t.accentPink
+        ringPaint1.color = skyBlueColor
+        ringPaint2.color = deepBlueColor
+        ringPaint3.color = softPinkColor
+        scanlinePaint.color = Color.argb(38, Color.red(skyBlueColor), Color.green(skyBlueColor), Color.blue(skyBlueColor))
+        if (shouldAnimate()) invalidate()
     }
 
     private fun loadBitmaps() {
@@ -98,9 +126,31 @@ class HolographicEarthView @JvmOverloads constructor(
         currentAudioLevel = level.coerceIn(0f, 1f)
     }
 
+    fun pauseAnimation() {
+        manuallyPaused = true
+    }
+
+    fun resumeAnimation() {
+        manuallyPaused = false
+        if (shouldAnimate()) postInvalidateOnAnimation()
+    }
+
+    private fun shouldAnimate(): Boolean =
+        !manuallyPaused && isAttachedToWindow && visibility == VISIBLE && windowVisibility == VISIBLE
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        postInvalidateOnAnimation()
+        if (shouldAnimate()) postInvalidateOnAnimation()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (shouldAnimate()) postInvalidateOnAnimation()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (shouldAnimate()) postInvalidateOnAnimation()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -114,53 +164,70 @@ class HolographicEarthView @JvmOverloads constructor(
             val cx = w / 2f
             val cy = h / 2f
 
-            // Smooth audio level
-            smoothedAudioLevel += (currentAudioLevel - smoothedAudioLevel) * 0.15f
+            smoothedAudioLevel += (currentAudioLevel - smoothedAudioLevel) * 0.18f
 
-            // Animate phases
-            earthSpinAngle += 0.005f
-            orbit1Angle += 0.012f
-            orbit2Angle -= 0.008f
-            orbit3Angle += 0.015f
-            pulsePhase += 0.03f
+            val speedMul = when (state) {
+                AssistantState.OFFLINE -> 1.0f
+                AssistantState.CONNECTING -> 1.85f
+                AssistantState.LISTENING -> 1.55f
+                AssistantState.THINKING -> 2.75f
+                AssistantState.SPEAKING -> 1.75f + smoothedAudioLevel * 0.9f
+            }
 
-            val pulseFactor = 1f + (sin(pulsePhase.toDouble()).toFloat() * 0.04f) + (smoothedAudioLevel * 0.25f)
+            earthSpinAngle += 0.0045f * speedMul
+            orbit1Angle += 0.011f * speedMul
+            orbit2Angle -= 0.008f * speedMul
+            orbit3Angle += 0.014f * speedMul
+            pulsePhase += 0.03f * speedMul
+
+            val stateGlow = when (state) {
+                AssistantState.OFFLINE -> 0f
+                AssistantState.CONNECTING -> 0.14f
+                AssistantState.LISTENING -> 0.22f + smoothedAudioLevel * 0.25f
+                AssistantState.THINKING -> 0.18f
+                AssistantState.SPEAKING -> 0.16f + smoothedAudioLevel * 0.35f
+            }
+
+            val pulseFactor = 1f + (sin(pulsePhase.toDouble()).toFloat() * 0.035f) + (smoothedAudioLevel * 0.20f) + (stateGlow * 0.18f)
             val baseRadius = ((minOf(w, h) * 0.30f) * pulseFactor).coerceAtLeast(10f)
 
-            // 1. Draw outer glowing atmospheric aura
-            drawAtmosphericAura(canvas, cx, cy, baseRadius * 1.6f)
+            // ১. আকাশি-গোলাপি বায়ুমণ্ডলীয় গ্লো
+            drawAtmosphericAura(canvas, cx, cy, baseRadius * 1.62f, stateGlow)
 
-            // 2. Draw 3D orbital rings - Back half (behind Earth)
-            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.35f, 0.42f, 28f, ringPaint1, orbit1Angle, cyanColor, isFront = false)
-            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.65f, 0.36f, -32f, ringPaint2, orbit2Angle, purpleColor, isFront = false)
-            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.95f, 0.30f, 12f, ringPaint3, orbit3Angle, magentaColor, isFront = false)
+            // ২. পেছনের ৩ডি অরবিটাল রিং
+            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.35f, 0.42f, 28f, ringPaint1, orbit1Angle, skyBlueColor, isFront = false)
+            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.65f, 0.36f, -32f, ringPaint2, orbit2Angle, deepBlueColor, isFront = false)
+            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.95f, 0.30f, 12f, ringPaint3, orbit3Angle, softPinkColor, isFront = false)
 
-            // 3. Draw Holographic Earth Sphere
-            drawHolographicEarth(canvas, cx, cy, baseRadius)
+            // ৩. হলোগ্রাফিক স্পিয়ার বেস
+            drawHolographicEarth(canvas, cx, cy, baseRadius, stateGlow)
 
-            // 4. Draw 3D orbital rings - Front half (in front of Earth)
-            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.35f, 0.42f, 28f, ringPaint1, orbit1Angle, cyanColor, isFront = true)
-            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.65f, 0.36f, -32f, ringPaint2, orbit2Angle, purpleColor, isFront = true)
-            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.95f, 0.30f, 12f, ringPaint3, orbit3Angle, magentaColor, isFront = true)
+            // ৪. সামনের ৩ডি অরবিটাল রিং
+            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.35f, 0.42f, 28f, ringPaint1, orbit1Angle, skyBlueColor, isFront = true)
+            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.65f, 0.36f, -32f, ringPaint2, orbit2Angle, deepBlueColor, isFront = true)
+            drawOrbitalRing(canvas, cx, cy, baseRadius * 1.95f, 0.30f, 12f, ringPaint3, orbit3Angle, softPinkColor, isFront = true)
 
-            // 5. Draw Orbiting Satellite on middle/outer ring
+            // ৫. প্রদক্ষিণরত স্যাটেলাইট
             drawOrbitingSatellite(canvas, cx, cy, baseRadius * 1.65f, 0.36f, -32f, orbit2Angle)
 
-            // Continue 60 FPS animation loop
-            postInvalidateOnAnimation()
+            if (shouldAnimate()) {
+                postInvalidateOnAnimation()
+            }
         } catch (_: Throwable) {}
     }
 
-    private fun drawAtmosphericAura(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+    private fun drawAtmosphericAura(canvas: Canvas, cx: Float, cy: Float, radius: Float, stateGlow: Float) {
         val safeRadius = radius.coerceAtLeast(1f)
+        val aBlue = (75 + smoothedAudioLevel * 85 + stateGlow * 120).toInt().coerceIn(40, 235)
+        val aPink = (48 + smoothedAudioLevel * 65 + stateGlow * 95).toInt().coerceIn(30, 210)
         val auraShader = RadialGradient(
             cx, cy, safeRadius,
             intArrayOf(
-                Color.argb((70 + smoothedAudioLevel * 80).toInt().coerceIn(0, 255), 0, 242, 254),
-                Color.argb((35 + smoothedAudioLevel * 50).toInt().coerceIn(0, 255), 139, 92, 246),
+                Color.argb(aBlue, Color.red(skyBlueColor), Color.green(skyBlueColor), Color.blue(skyBlueColor)),
+                Color.argb(aPink, Color.red(softPinkColor), Color.green(softPinkColor), Color.blue(softPinkColor)),
                 Color.TRANSPARENT
             ),
-            floatArrayOf(0.3f, 0.7f, 1.0f),
+            floatArrayOf(0.32f, 0.72f, 1.0f),
             Shader.TileMode.CLAMP
         )
         glowPaint.shader = auraShader
@@ -168,7 +235,7 @@ class HolographicEarthView @JvmOverloads constructor(
         glowPaint.shader = null
     }
 
-    private fun drawHolographicEarth(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+    private fun drawHolographicEarth(canvas: Canvas, cx: Float, cy: Float, radius: Float, stateGlow: Float) {
         val safeRadius = radius.coerceAtLeast(1f)
         val bmp = earthBitmap
         if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0) {
@@ -186,7 +253,6 @@ class HolographicEarthView @JvmOverloads constructor(
             earthMatrix.postTranslate(cx - safeRadius, cy - safeRadius)
             canvas.drawBitmap(bmp, earthMatrix, bitmapPaint)
 
-            // Scanlines over sphere for digital sci-fi projection
             val lineSpacing = 16f
             var y = cy - safeRadius
             while (y <= cy + safeRadius) {
@@ -196,11 +262,10 @@ class HolographicEarthView @JvmOverloads constructor(
 
             canvas.restore()
         } else {
-            // Fallback holographic sphere if bitmap is missing
             val sphereShader = RadialGradient(
                 cx - safeRadius * 0.3f, cy - safeRadius * 0.3f, (safeRadius * 1.3f).coerceAtLeast(1f),
-                intArrayOf(cyanColor, purpleColor, Color.parseColor("#070B14")),
-                floatArrayOf(0f, 0.6f, 1f),
+                intArrayOf(skyBlueColor, deepBlueColor, softPinkColor),
+                floatArrayOf(0f, 0.65f, 1f),
                 Shader.TileMode.CLAMP
             )
             glowPaint.shader = sphereShader
@@ -208,10 +273,15 @@ class HolographicEarthView @JvmOverloads constructor(
             glowPaint.shader = null
         }
 
-        // Holographic rim light edge
+        // বৃত্তাকার হলোগ্রাফিক ফ্রেম রিম (আকাশি-গোলাপি)
         glowPaint.style = Paint.Style.STROKE
-        glowPaint.strokeWidth = 3f
-        glowPaint.color = Color.argb(160, 0, 242, 254)
+        glowPaint.strokeWidth = (2.6f + stateGlow * 2.4f) * resources.displayMetrics.density * 0.5f
+        glowPaint.color = Color.argb(
+            (175 + stateGlow * 70).toInt().coerceIn(140, 250),
+            Color.red(skyBlueColor),
+            Color.green(skyBlueColor),
+            Color.blue(softPinkColor)
+        )
         canvas.drawCircle(cx, cy, safeRadius, glowPaint)
         glowPaint.style = Paint.Style.FILL
     }
@@ -248,7 +318,6 @@ class HolographicEarthView @JvmOverloads constructor(
         }
         paint.alpha = origAlpha
 
-        // Calculate orbital node position
         val nx = safeRadiusX * cos(nodeAngle.toDouble()).toFloat()
         val ny = radiusY * sin(nodeAngle.toDouble()).toFloat()
         val nodeIsFront = ny >= 0f
@@ -284,7 +353,6 @@ class HolographicEarthView @JvmOverloads constructor(
         val safeRadiusX = radiusX.coerceAtLeast(1f)
         val localX = safeRadiusX * cos(angle.toDouble()).toFloat()
         val localY = radiusY * sin(angle.toDouble()).toFloat()
-
         val isFront = localY >= 0f
 
         canvas.save()

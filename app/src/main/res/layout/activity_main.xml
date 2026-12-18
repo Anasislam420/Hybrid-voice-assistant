@@ -137,19 +137,40 @@
                         </com.anas.ai.ui.design.GlassCardView>
                     </LinearLayout>
 
-                    <!-- ৩. মাঝখানে অ্যানিমেটেড ঘূর্ণায়মান প্রসিডিউরাল পৃথিবী (VFX) -->
+                    <!-- ৩. মাঝখানে অর্ব (ডিফল্ট: ক্যারেক্টার ছবি + হলোগ্রাফিক ফ্রেম, বা প্রসিডিউরাল পৃথিবী) -->
                     <FrameLayout
                         android:id="@+id/globeStage"
                         android:layout_width="match_parent"
-                        android:layout_height="236dp"
+                        android:layout_height="244dp"
                         android:layout_marginTop="4dp"
                         android:clickable="true"
                         android:focusable="true">
 
+                        <com.anas.ai.ui.view.HolographicEarthView
+                            android:id="@+id/holographicEarth"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <FrameLayout
+                            android:id="@+id/frameCharacter"
+                            android:layout_width="136dp"
+                            android:layout_height="186dp"
+                            android:layout_gravity="center">
+
+                            <ImageView
+                                android:id="@+id/ivCharacterAvatar"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="ANAS Operator Avatar"
+                                android:scaleType="fitCenter"
+                                android:src="@drawable/char_anas_operator" />
+                        </FrameLayout>
+
                         <com.anas.ai.ui.design.ProceduralEarthGlobeView
                             android:id="@+id/proceduralGlobe"
                             android:layout_width="match_parent"
-                            android:layout_height="match_parent" />
+                            android:layout_height="match_parent"
+                            android:visibility="gone" />
 
                         <TextView
                             android:id="@+id/tvVoiceStateChip"

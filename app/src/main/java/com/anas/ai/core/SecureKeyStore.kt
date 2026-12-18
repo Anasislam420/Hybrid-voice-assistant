@@ -114,7 +114,16 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         get() = prefs.getFloat(KEY_WAKE_WORD_GATE_THRESHOLD, 0.0025f)
         set(v) = prefs.edit().putFloat(KEY_WAKE_WORD_GATE_THRESHOLD, v.coerceIn(0.0005f, 0.1f)).apply()
 
+    // ---- হোম স্ক্রিন অর্ব স্টাইল (ফ্রেশ ইনস্টলে ডিফল্ট: ক্যারেক্টার ছবি) ----
+    var orbStyle: String
+        get() = prefs.getString(KEY_ORB_STYLE, ORB_STYLE_CHARACTER) ?: ORB_STYLE_CHARACTER
+        set(v) = prefs.edit().putString(KEY_ORB_STYLE, v).apply()
+
     companion object {
+        const val ORB_STYLE_CHARACTER = "character"
+        const val ORB_STYLE_EARTH = "earth"
+
+        private const val KEY_ORB_STYLE = "home_orb_style"
         private const val KEY_API = "gemini_api_key"
         private const val KEY_API_FALLBACK = "gemini_api_key_fb"
         private const val KEY_MODEL = "model"

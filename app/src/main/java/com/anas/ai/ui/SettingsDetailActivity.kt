@@ -171,6 +171,10 @@ class SettingsDetailActivity : AppCompatActivity() {
                 b.topBar.setTitle("পারসোনা, ভাষা ও অ্যাভাটার")
                 buildPersonaSection()
             }
+            SEC_ORB_STYLE -> {
+                b.topBar.setTitle("অর্ব স্টাইল")
+                buildOrbStyleSection()
+            }
             SEC_VOICE -> {
                 b.topBar.setTitle("ভয়েস ও ওয়েক-ওয়ার্ড")
                 buildVoiceSection()
@@ -262,6 +266,57 @@ class SettingsDetailActivity : AppCompatActivity() {
                 btnSaveKey.isEnabled = true
             }
         }
+    }
+
+    private fun buildOrbStyleSection() {
+        val card = addCard("হোম স্ক্রিন অর্ব স্টাইল")
+        addInfoText("হোম স্ক্রিনের কেন্দ্রে কোন ভিজ্যুয়াল অর্ব দেখাবে তা বেছে নিন। পরিবর্তন সাথে সাথে হোমে কার্যকর হবে।", card)
+
+        val t = AnasTheme.tokens
+        lateinit var optCharacter: com.anas.ai.ui.design.GlassListItemView
+        lateinit var optEarth: com.anas.ai.ui.design.GlassListItemView
+
+        fun refreshSelection() {
+            val isEarth = engine.store.orbStyle == SecureKeyStore.ORB_STYLE_EARTH
+            optCharacter.setSelectedItem(!isEarth, bluePinkGradient = true)
+            optEarth.setSelectedItem(isEarth, bluePinkGradient = true)
+        }
+
+        optCharacter = com.anas.ai.ui.design.GlassListItemView(this).apply {
+            setTitle("ক্যারেক্টার ছবি (ডিফল্ট)")
+            setSubtitle("বৃত্তাকার হলোগ্রাফিক রিং ফ্রেমের ভেতর আপনার ক্যারেক্টারের ছবি")
+            setIcon(R.drawable.ic_glass_user)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+            setOnClickListener {
+                engine.store.orbStyle = SecureKeyStore.ORB_STYLE_CHARACTER
+                refreshSelection()
+                Toast.makeText(this@SettingsDetailActivity, "ক্যারেক্টার ছবি অর্ব নির্বাচিত", Toast.LENGTH_SHORT).show()
+            }
+        }
+        optCharacter.applyTokens(t)
+
+        optEarth = com.anas.ai.ui.design.GlassListItemView(this).apply {
+            setTitle("প্রসিডিউরাল পৃথিবী")
+            setSubtitle("ঘূর্ণায়মান ৩ডি প্রসিডিউরাল গ্লোব ও অরবিট রিং")
+            setIcon(R.drawable.ic_glass_globe)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener {
+                engine.store.orbStyle = SecureKeyStore.ORB_STYLE_EARTH
+                refreshSelection()
+                Toast.makeText(this@SettingsDetailActivity, "প্রসিডিউরাল পৃথিবী নির্বাচিত", Toast.LENGTH_SHORT).show()
+            }
+        }
+        optEarth.applyTokens(t)
+
+        card.addView(optCharacter)
+        card.addView(optEarth)
+        refreshSelection()
     }
 
     private fun buildPersonaSection() {
@@ -804,6 +859,7 @@ class SettingsDetailActivity : AppCompatActivity() {
         const val EXTRA_SECTION = "extra_section"
         const val SEC_ACCOUNT = "account"
         const val SEC_PERSONA = "persona"
+        const val SEC_ORB_STYLE = "orb_style"
         const val SEC_VOICE = "voice"
         const val SEC_MODES = "modes"
         const val SEC_SKILLS = "skills"

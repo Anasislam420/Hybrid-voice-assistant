@@ -115,6 +115,12 @@ class SettingsActivity : AppCompatActivity() {
                         keywords = "persona language avatar voice character পারসোনা ভাষা অ্যাভাটার"
                     ) { openSection(SettingsDetailActivity.SEC_PERSONA) },
                     SettingsItem(
+                        title = "অর্ব স্টাইল",
+                        subtitle = if (engine.store.orbStyle == com.anas.ai.core.SecureKeyStore.ORB_STYLE_EARTH) "প্রসিডিউরাল পৃথিবী" else "ক্যারেক্টার ছবি (ডিফল্ট)",
+                        iconRes = R.drawable.ic_glass_globe,
+                        keywords = "orb style character earth globe অর্ব স্টাইল ক্যারেক্টার ছবি পৃথিবী"
+                    ) { openSection(SettingsDetailActivity.SEC_ORB_STYLE) },
+                    SettingsItem(
                         title = "ভয়েস ইঞ্জিন ও ওয়েক-ওয়ার্ড",
                         subtitle = "Hey Anas ($wakeState), থ্রেশহোল্ড, মডেল ইমপোর্ট ও ডিফল্ট অ্যাসিস্ট্যান্ট",
                         iconRes = R.drawable.ic_glass_mic,
