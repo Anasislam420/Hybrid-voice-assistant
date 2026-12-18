@@ -435,6 +435,11 @@ class AssistantEngine(private val app: Application) {
         }
     }
 
+    /** বিরু এন্ট্রি ভিডিও সাউন্ডসহ চলার সময় BGM সাপ্রেস করে এবং শেষে স্বাভাবিক করে। */
+    fun setBeruEntryVideoPlaying(playing: Boolean) {
+        beruBgm.setSuppressed(playing)
+    }
+
     /** মোড বদলালে নতুন প্রম্পট ও কণ্ঠ নিয়ে সেশন আবার শুরু করে। */
     fun restartSession() {
         if (!sessionActive) return

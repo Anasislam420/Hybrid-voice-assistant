@@ -488,6 +488,111 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" />
         </LinearLayout>
+
+        <!-- বিরু (BERU) ডেডিকেটেড ফুল-স্ক্রিন মিনিমালিস্ট ভিডিও UI -->
+        <FrameLayout
+            android:id="@+id/beruFullScreenOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <com.anas.ai.ui.view.BeruVideoStageView
+                android:id="@+id/beruVideoStage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- উপরে শুধু দুই কোণায় Back ও Settings বাটন -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:paddingStart="18dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="18dp">
+
+                <ImageButton
+                    android:id="@+id/beruBtnBack"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:background="@drawable/bg_beru_glass_circle"
+                    android:contentDescription="হোম স্ক্রিনে ফিরুন"
+                    android:elevation="8dp"
+                    android:padding="11dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_glass_back"
+                    app:tint="#EDE9FE" />
+
+                <ImageButton
+                    android:id="@+id/beruBtnSettings"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:background="@drawable/bg_beru_glass_circle"
+                    android:contentDescription="সেটিংস"
+                    android:elevation="8dp"
+                    android:padding="11dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_glass_settings"
+                    app:tint="#EDE9FE" />
+            </FrameLayout>
+
+            <!-- নিচে এক লাইনে শুধু ৩টি বাটন: Mic Mute, Chat, Switch/Power -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="22dp"
+                android:background="@drawable/bg_beru_bottom_dock"
+                android:elevation="12dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="18dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="10dp">
+
+                <ImageButton
+                    android:id="@+id/beruBtnMicMute"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_beru_glass_circle"
+                    android:contentDescription="মাইক্রোফোন মিউট বা আনমিউট"
+                    android:elevation="6dp"
+                    android:padding="13dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_cockpit_mic"
+                    app:tint="#EDE9FE" />
+
+                <ImageButton
+                    android:id="@+id/beruBtnChat"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="22dp"
+                    android:layout_marginEnd="22dp"
+                    android:background="@drawable/bg_beru_glass_circle"
+                    android:contentDescription="চ্যাট"
+                    android:elevation="6dp"
+                    android:padding="13dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_glass_chat"
+                    app:tint="#EDE9FE" />
+
+                <ImageButton
+                    android:id="@+id/beruBtnPower"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
+                    android:background="@drawable/bg_beru_glass_circle_active"
+                    android:contentDescription="সেশন পাওয়ার বা মোড সুইচ"
+                    android:elevation="8dp"
+                    android:padding="13dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_beru_power"
+                    app:tint="#EDE9FE" />
+            </LinearLayout>
+        </FrameLayout>
     </FrameLayout>
 
     <!-- গ্লাস সাইডবার ড্রয়ার -->

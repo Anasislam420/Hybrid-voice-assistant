@@ -33,6 +33,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -54,6 +55,7 @@ import com.anas.ai.ui.design.AnasTheme
 import com.anas.ai.ui.design.GlassListItemView
 import com.anas.ai.ui.design.GlassNavHelper
 import com.anas.ai.ui.design.GlassScreenRouter
+import com.anas.ai.ui.view.BeruVideoStageView
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -70,6 +72,8 @@ class MainActivity : AppCompatActivity() {
     private var selectedSidebarId: String = "home"
     private var sidebarQuery: String = ""
     private var appUnlockedForSession = false
+    private var beruOverlayDismissedByBack = false
+    private var lastObservedPersonality: Personality? = null
 
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
@@ -113,11 +117,17 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (b.drawerLayout.isDrawerOpen(GravityCompat.START)) {
-                    b.drawerLayout.closeDrawer(GravityCompat.START)
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                when {
+                    b.drawerLayout.isDrawerOpen(GravityCompat.START) -> {
+                        b.drawerLayout.closeDrawer(GravityCompat.START)
+                    }
+                    b.beruFullScreenOverlay.visibility == View.VISIBLE -> {
+                        dismissBeruOverlayToHome()
+                    }
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
             }
         })
@@ -125,6 +135,7 @@ class MainActivity : AppCompatActivity() {
         setupTopBarAndSidebar()
         setupHomeActions()
         setupBottomNav()
+        setupBeruFullScreenOverlay()
         observeEngineFlows()
 
         handleIntent(intent)
@@ -258,15 +269,27 @@ class MainActivity : AppCompatActivity() {
                 launch {
                     vm.isMicMuted.collect { muted ->
                         b.bottomNav.setMicState(vm.state.value != AssistantState.OFFLINE, muted)
+                        updateBeruOverlayControls(vm.state.value, muted)
                     }
                 }
                 launch {
                     vm.engine.activePersonality.collect { p ->
                         val isBeru = p == Personality.BERU
+                        if (isBeru && lastObservedPersonality != Personality.BERU) {
+                            beruOverlayDismissedByBack = false
+                        }
+                        lastObservedPersonality = p
+
                         b.holographicEarth.shadowAuraMode = isBeru
                         b.lottieEarthOrb.shadowAuraMode = isBeru
                         if (isBeru) {
                             b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            if (!beruOverlayDismissedByBack) {
+                                showBeruFullScreenOverlay()
+                            }
+                        } else {
+                            beruOverlayDismissedByBack = false
+                            hideBeruFullScreenOverlay()
                         }
                         updateMoodCard(vm.messages.value.lastOrNull { m -> m.role == Role.USER }?.text)
                         renderState(vm.state.value)
@@ -457,6 +480,7 @@ class MainActivity : AppCompatActivity() {
             b.proceduralGlobe.state = s
             b.lottieEarthOrb.state = s
             b.bottomNav.setMicState(s != AssistantState.OFFLINE, vm.isMicMuted.value)
+            updateBeruOverlayControls(s, vm.isMicMuted.value)
 
             b.tvVoiceStateChip.text = if (vm.isMicMuted.value) {
                 "মাইক মিউট করা"
@@ -650,6 +674,9 @@ class MainActivity : AppCompatActivity() {
         updateClockGreetingAndCards()
         updateMoodCard(vm.messages.value.lastOrNull { it.role == Role.USER }?.text)
 
+        if (b.beruFullScreenOverlay.visibility == View.VISIBLE) {
+            b.beruVideoStage.resumePlayback()
+        }
         if (vm.engine.store.wakeWordEnabled &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             vm.engine.wakeWordState.value == com.anas.ai.wakeword.WakeWordSessionState.OFF
@@ -725,6 +752,87 @@ class MainActivity : AppCompatActivity() {
         b.holographicEarth.pauseAnimation()
         b.proceduralGlobe.pauseAnimation()
         b.lottieEarthOrb.pauseOrb()
+        b.beruVideoStage.pausePlayback()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        b.beruVideoStage.release()
+    }
+
+    private fun setupBeruFullScreenOverlay() {
+        b.beruVideoStage.onEntryStateChanged = { isEntryPlaying ->
+            vm.engine.setBeruEntryVideoPlaying(isEntryPlaying)
+        }
+        b.beruBtnBack.setOnClickListener {
+            dismissBeruOverlayToHome()
+        }
+        b.beruBtnSettings.setOnClickListener {
+            GlassScreenRouter.openSettings(this)
+        }
+        b.beruBtnMicMute.setOnClickListener {
+            val muted = vm.toggleMicMute()
+            updateBeruOverlayControls(vm.state.value, muted)
+            Toast.makeText(
+                this,
+                if (muted) "মাইক্রোফোন মিউট করা হয়েছে।" else "মাইক্রোফোন চালু করা হয়েছে।",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        b.beruBtnChat.setOnClickListener {
+            GlassScreenRouter.handleBottomTab(this, 3)
+        }
+        b.beruBtnPower.setOnClickListener {
+            if (vm.state.value != AssistantState.OFFLINE) {
+                vm.toggleSession()
+            } else {
+                ensurePermissionThenStart()
+            }
+        }
+        b.beruBtnPower.setOnLongClickListener {
+            showPersonalityChooser()
+            true
+        }
+    }
+
+    private fun showBeruFullScreenOverlay() {
+        if (b.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            b.drawerLayout.closeDrawer(GravityCompat.START)
+        }
+        b.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+        if (b.beruFullScreenOverlay.visibility != View.VISIBLE) {
+            b.beruFullScreenOverlay.visibility = View.VISIBLE
+        }
+        if (b.beruVideoStage.phase == BeruVideoStageView.Phase.STOPPED) {
+            b.beruVideoStage.startSequence()
+        } else {
+            b.beruVideoStage.resumePlayback()
+        }
+        updateBeruOverlayControls(vm.state.value, vm.isMicMuted.value)
+    }
+
+    private fun hideBeruFullScreenOverlay() {
+        b.beruVideoStage.release()
+        b.beruFullScreenOverlay.visibility = View.GONE
+        b.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
+    }
+
+    private fun dismissBeruOverlayToHome() {
+        beruOverlayDismissedByBack = true
+        hideBeruFullScreenOverlay()
+    }
+
+    private fun updateBeruOverlayControls(state: AssistantState, muted: Boolean) {
+        b.beruBtnMicMute.setImageResource(
+            if (muted) R.drawable.ic_cockpit_mic_off else R.drawable.ic_cockpit_mic
+        )
+        b.beruBtnMicMute.setBackgroundResource(
+            if (muted) R.drawable.bg_beru_glass_circle_active else R.drawable.bg_beru_glass_circle
+        )
+        val live = state != AssistantState.OFFLINE
+        b.beruBtnPower.setBackgroundResource(
+            if (live) R.drawable.bg_beru_glass_circle_active else R.drawable.bg_beru_glass_circle
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -22,6 +22,7 @@ class BeruBgmController(
     private var fadeJob: Job? = null
     private var currentVolume = 0f
     @Volatile private var isDucked = false
+    @Volatile private var isSuppressed = false
 
     fun startIfAvailable(initiallyDucked: Boolean = false) {
         isDucked = initiallyDucked
@@ -43,11 +44,11 @@ class BeruBgmController(
                 return
             }
             mp.isLooping = true
-            currentVolume = 0.02f
+            currentVolume = if (isSuppressed) 0f else 0.02f
             mp.setVolume(currentVolume, currentVolume)
             mp.start()
             player = mp
-            fadeTo(if (isDucked) DUCKED_VOLUME else IDLE_VOLUME, steps = 8, stepDelayMs = 40L)
+            applyTargetVolume()
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to start beru_bgm: ${t.message}")
             releaseNow()
@@ -57,7 +58,14 @@ class BeruBgmController(
     fun updateDucking(ducked: Boolean) {
         isDucked = ducked
         if (player == null) return
-        fadeTo(if (ducked) DUCKED_VOLUME else IDLE_VOLUME, steps = 5, stepDelayMs = 30L)
+        applyTargetVolume()
+    }
+
+    /** এন্ট্রি ভিডিও সাউন্ডসহ চলার সময় BGM সাময়িকভাবে নিঃশব্দ/বন্ধ রাখে। */
+    fun setSuppressed(suppressed: Boolean) {
+        isSuppressed = suppressed
+        if (player == null) return
+        applyTargetVolume()
     }
 
     fun fadeOutAndStop() {
@@ -98,8 +106,12 @@ class BeruBgmController(
     }
 
     private fun applyTargetVolume() {
-        val target = if (isDucked) DUCKED_VOLUME else IDLE_VOLUME
-        fadeTo(target, steps = 5, stepDelayMs = 30L)
+        val target = when {
+            isSuppressed -> 0f
+            isDucked -> DUCKED_VOLUME
+            else -> IDLE_VOLUME
+        }
+        fadeTo(target, steps = 6, stepDelayMs = 35L)
     }
 
     fun releaseNow() {
