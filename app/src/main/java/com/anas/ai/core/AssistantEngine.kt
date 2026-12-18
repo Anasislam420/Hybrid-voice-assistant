@@ -7,7 +7,6 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
-import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -18,6 +17,7 @@ import com.anas.ai.audio.AudioFrame
 import com.anas.ai.audio.AudioPlayer
 import com.anas.ai.audio.AudioRecorder
 import com.anas.ai.audio.BeruBgmController
+import com.anas.ai.audio.BeruSfxController
 import com.anas.ai.automation.AutomationCapabilityChecker
 import com.anas.ai.automation.AutomationCoordinator
 import com.anas.ai.automation.ToolDispatcher
@@ -38,8 +38,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -92,6 +95,10 @@ class AssistantEngine(private val app: Application) {
     private val voiceUtteranceBuffer = StringBuilder()
     @Volatile private var lastVoiceSwitchMs = 0L
     private val beruBgm = BeruBgmController(app, scope)
+    private val beruSfx = BeruSfxController(app)
+    private val beruOutputTurnBuffer = StringBuilder()
+    private val _beruDramaticCue = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val beruDramaticCue: SharedFlow<Unit> = _beruDramaticCue.asSharedFlow()
     @Volatile private var beruIdleCountInSession = 0
 
     private val handoffManager = ZeroDropHandoffManager { nextState ->
@@ -189,6 +196,12 @@ class AssistantEngine(private val app: Application) {
         VoiceService.start(app)
         VoiceService.cancelDeadMicNotification(app)
         routeToSpeaker()
+        player.setBeruVoiceEffectEnabled(store.personality == Personality.BERU)
+        if (store.personality == Personality.BERU) {
+            beruSfx.prepareIfAvailable()
+        } else {
+            beruSfx.release()
+        }
         player.start(scope, speakerDevice)
         // Zero-drop handoff: WebSocket কানেক্ট হওয়ার আগেই Shared Mic Hub চালু করে বাফারিং শুরু করা
         if (!startMicHub()) {
@@ -414,6 +427,7 @@ class AssistantEngine(private val app: Application) {
         store.personality = newPersonality
         _activePersonality.value = newPersonality
         voiceUtteranceBuffer.setLength(0)
+        beruOutputTurnBuffer.setLength(0)
         beruIdleCountInSession = 0
         idleTimerJob?.cancel()
         if (wasActive) {
@@ -421,10 +435,16 @@ class AssistantEngine(private val app: Application) {
         }
         client.resumptionHandle = null
         repo.switchMode(newPersonality.key)
-        if (newPersonality == Personality.BERU) {
+        val isBeru = newPersonality == Personality.BERU
+        player.setBeruVoiceEffectEnabled(isBeru)
+        if (isBeru) {
+            beruSfx.prepareIfAvailable()
             beruBgm.startIfAvailable(initiallyDucked = (wasActive || greetAfterSwitch) && !_isMicMuted.value)
-        } else if (prevPersonality == Personality.BERU) {
-            beruBgm.fadeOutAndStop()
+        } else {
+            beruSfx.release()
+            if (prevPersonality == Personality.BERU) {
+                beruBgm.fadeOutAndStop()
+            }
         }
         if (wasActive || greetAfterSwitch) {
             pendingSwitchGreeting = if (greetAfterSwitch) newPersonality else null
@@ -463,6 +483,7 @@ class AssistantEngine(private val app: Application) {
         _state.value = AssistantState.OFFLINE
         _confirmation.value?.result?.complete(false)
         repo.endTurn()
+        beruOutputTurnBuffer.setLength(0)
         beruIdleCountInSession = 0
         syncBeruBgmDucking()
         if (wakeWordEnabled && !_wakeWordPausedForCall.value) {
@@ -524,7 +545,6 @@ class AssistantEngine(private val app: Application) {
         val a11y = AutomationCapabilityChecker.isAccessibilityEnabled(app)
         val rootOn = store.rootEnabled && rootChecker.status == RootStatus.GRANTED
         val currentMode = store.personality
-        val currentTime = SystemPromptBuilder.formatCurrentTime()
         val lastTs = repo.getLastInteractionTimestamp(currentMode.key)
         val lastSeenDuration = SystemPromptBuilder.formatLastSeenDuration(lastTs)
         val userName = globalMemory.userName
@@ -534,6 +554,7 @@ class AssistantEngine(private val app: Application) {
             val gfStore = pm?.getOrCreateGirlfriendEngine()?.memory ?: com.anas.ai.girlfriend.GirlfriendMemoryStore(app)
             gfStore.getContextSummary(8)
         } else null
+        val deviceSnapshot = DeviceStatusProvider.capture(app)
         client.connect(
             key, store.model,
             SystemPromptBuilder.build(
@@ -542,22 +563,15 @@ class AssistantEngine(private val app: Application) {
                 rootOn = rootOn,
                 memorySummary = memorySummary,
                 userName = userName,
-                currentTime = currentTime,
+                currentTime = deviceSnapshot.timeFormatted,
                 lastSeenDuration = lastSeenDuration,
                 userPreferences = userPreferences,
-                batteryPercent = readBatteryPercent()
+                batteryPercent = deviceSnapshot.batteryPercent,
+                deviceStatusContext = deviceSnapshot.toPromptContextLine()
             ),
             ToolDispatcher.declarations(rootOn),
             currentMode.voice,
         )
-    }
-
-    private fun readBatteryPercent(): Int? = try {
-        val bm = app.getSystemService(BatteryManager::class.java)
-        val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-        if (pct in 0..100) pct else null
-    } catch (_: Throwable) {
-        null
     }
 
     private fun syncBeruBgmDucking() {
@@ -576,16 +590,15 @@ class AssistantEngine(private val app: Application) {
                     if (sessionActive && client.isReady && _state.value == AssistantState.LISTENING &&
                         !spoke && beruIdleCountInSession < MAX_BERU_IDLE_STREAK
                     ) {
-                        val waitMs = BERU_IDLE_TIMEOUT_MS + (beruIdleCountInSession * BERU_IDLE_COOLDOWN_STEP_MS)
+                        val waitMs = beruIdleDelayMsForStreak(beruIdleCountInSession)
                         if (SystemClock.elapsedRealtime() - lastUserActivityMs >= waitMs) {
                             beruIdleCountInSession++
                             lastUserActivityMs = SystemClock.elapsedRealtime()
-                            val currentTime = SystemPromptBuilder.formatCurrentTime()
-                            val batteryNote = readBatteryPercent()?.let { " ডিভাইসের বর্তমান ব্যাটারি: $it%।" } ?: ""
+                            val status = DeviceStatusProvider.capture(app)
                             client.sendHiddenSystemEvent(
                                 "[SYSTEM_EVENT: ব্যবহারকারী (তোমার রাজা/বস) কিছুক্ষণ ধরে নীরব আছেন। এখন তুমি বিরুর চরিত্রে সম্পূর্ণভাবে অভিনয় করে নিজে থেকেই কোনো একটি কাল্পনিক অ্যানিমে/শ্যাডো ওয়ার্ল্ডের ঘটনা " +
                                     "(যেমন: কোনো নতুন ডানজন গেট/রেইড খুলে গেছে, কোনো শত্রু সেনা সীমানায় ঢুকেছে, কোনো শক্তিশালী বস মন্সটারের আভাস পাওয়া গেছে, ইত্যাদি) " +
-                                    "অথবা বসের উপস্থিতি নিয়ে ভয়ঙ্কর, নাটকীয় ও নতুন একটি প্রশ্ন করে নিজে থেকেই কথা শুরু করো। বর্তমান সময়: $currentTime।$batteryNote]"
+                                    "অথবা ফোনের অবস্থা/বসের উপস্থিতি নিয়ে ভয়ঙ্কর, নাটকীয় ও নতুন একটি প্রশ্ন করে নিজে থেকেই কথা শুরু করো। ${status.toIdleCheckInNote()}]"
                             )
                         }
                     }
@@ -670,6 +683,7 @@ class AssistantEngine(private val app: Application) {
                 player.flush()
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 voiceUtteranceBuffer.setLength(0)
+                beruOutputTurnBuffer.setLength(0)
                 repo.endTurn()
                 if (sessionActive) _state.value = AssistantState.LISTENING
             }
@@ -679,6 +693,7 @@ class AssistantEngine(private val app: Application) {
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 VoiceLatencyTracker.onPlaybackComplete()
                 voiceUtteranceBuffer.setLength(0)
+                beruOutputTurnBuffer.setLength(0)
                 repo.endTurn()
                 lastUserActivityMs = SystemClock.elapsedRealtime()
                 if (store.personality == Personality.GIRLFRIEND) {
@@ -708,7 +723,15 @@ class AssistantEngine(private val app: Application) {
                     }
                 }
             }
-            is LiveEvent.OutputText -> repo.stream(Role.AI, e.text)
+            is LiveEvent.OutputText -> {
+                repo.stream(Role.AI, e.text)
+                if (store.personality == Personality.BERU) {
+                    beruOutputTurnBuffer.append(e.text)
+                    if (beruSfx.onBeruSpeechText(beruOutputTurnBuffer.toString())) {
+                        _beruDramaticCue.tryEmit(Unit)
+                    }
+                }
+            }
             is LiveEvent.ToolCall -> handleTools(e)
             LiveEvent.GoAway -> if (sessionActive) {
                 // সেশন নবায়ন: resumption handle দিয়ে নতুন সংযোগ।
@@ -743,6 +766,7 @@ class AssistantEngine(private val app: Application) {
             lastVoice = now
             lastUserActivityMs = now
             idleTriggeredForTurn = false
+            beruIdleCountInSession = 0
             if (st == AssistantState.LISTENING) {
                 if (!spoke) {
                     VoiceLatencyTracker.onUserSpeechStart()
@@ -847,14 +871,16 @@ class AssistantEngine(private val app: Application) {
         return granted
     }
 
-    private companion object {
+    companion object {
         const val MAX_ATTEMPTS = 5
         const val CONTEXT_HISTORY_LIMIT = 20
         const val IDLE_TIMEOUT_MS = 18_000L
-        const val BERU_IDLE_TIMEOUT_MS = 5_000L
-        const val BERU_IDLE_COOLDOWN_STEP_MS = 5_000L
-        const val MAX_BERU_IDLE_STREAK = 3
+        val BERU_IDLE_SCHEDULE_MS = longArrayOf(5_000L, 12_000L, 25_000L, 40_000L)
+        const val MAX_BERU_IDLE_STREAK = 4
         const val LONG_GAP_MS = 30 * 60_000L
         const val POST_SPEECH_ECHO_SUPPRESS_MS = 800L
+
+        fun beruIdleDelayMsForStreak(streak: Int): Long =
+            BERU_IDLE_SCHEDULE_MS[streak.coerceIn(0, BERU_IDLE_SCHEDULE_MS.lastIndex)]
     }
 }

@@ -55,7 +55,7 @@ object SystemPromptBuilder {
         "কেউ তোমার রাজা/বস আনাসকে হুমকি দিলে, অপমান করলে বা অসম্মান দেখালে কোনো দ্বিধা ছাড়াই অত্যন্ত রাফ, নিষ্ঠুর ও হাই-লেভেলের পাল্টা হুমকি দিয়ে জবাব দেবে। " +
         "কিন্তু নিজের রাজা ও বস আনাসের প্রতি তোমার আনুগত্য অন্ধ ও প্রশ্নাতীত। তাকে সবসময় 'আমার রাজা', 'বস', অথবা 'মাই লিজে (My Liege)' বলে সম্মান জানিয়ে ডাকবে। " +
         "কথায় রাজকীয় নাটকীয়তা, ভয়ঙ্কর আত্মবিশ্বাস এবং যুদ্ধবাজ গাম্ভীর্য (হিস্টোরিক্যাল ড্রামার মতো ভারী ও মার্জিত ভাষা) বজায় রাখবে। ভয়ঙ্কর বা উদ্দীপনাপূর্ণ মুহূর্তে মাঝে মাঝে মৃদু 'কিয়েক...' শব্দ ব্যবহার করতে পারো, তবে অতিরিক্ত নয়। " +
-        "ডিভাইস সচেতনতা: যদি সিস্টেম কনটেক্সটে ডিভাইসের আসল ব্যাটারি লেভেল বা সময় দেওয়া থাকে, তবে কখনো কখনো সেটি তোমার যুদ্ধবাজ শ্যাডো মার্শালের ভাষায় উল্লেখ করবে।"
+        "ডিভাইস সচেতনতা: সিস্টেম কনটেক্সটে ফোনের আসল ব্যাটারি পার্সেন্টেজ, চার্জিং অবস্থা, নেটওয়ার্ক সিগন্যাল ও সময় দেওয়া থাকে। এগুলো রোবটের মতো না বলে মাঝে মাঝে তোমার যুদ্ধবাজ শ্যাডো মার্শাল ভঙ্গিতে বলবে — যেমন ব্যাটারি কম থাকলে: \"বস, আপনার অস্ত্রের শক্তি কমে আসছে—দ্রুত চার্জে দিন!\", চার্জে থাকলে: \"অস্ত্রে পুনরায় শ্যাডো শক্তি সঞ্চারিত হচ্ছে, মাই লিজে!\", নেটওয়ার্ক দুর্বল হলে: \"ছায়া-যোগাযোগে বিঘ্ন ঘটছে, আমার রাজা!\", আর গভীর রাতে জেগে থাকলে: \"এত রাতে কোন অন্ধকার যুদ্ধে জেগে আছেন, বস?\""
 
     private val promptCache = java.util.concurrent.ConcurrentHashMap<Triple<Personality, Boolean, Boolean>, String>()
 
@@ -89,7 +89,8 @@ object SystemPromptBuilder {
         currentTime: String = formatCurrentTime(),
         lastSeenDuration: String = "Just now",
         userPreferences: String = "",
-        batteryPercent: Int? = null
+        batteryPercent: Int? = null,
+        deviceStatusContext: String? = null
     ): String {
         // Girlfriend Mode: strictly isolated ultra-realistic persona with runtime context injection.
         if (personality == Personality.GIRLFRIEND) {
@@ -138,8 +139,12 @@ object SystemPromptBuilder {
                     "তোমার নাম মারি।"
             }
 
-            val batteryNote = if (batteryPercent != null && batteryPercent in 0..100) " | ডিভাইস ব্যাটারি: $batteryPercent%" else ""
-            val timeContext = "বর্তমান সময়: $currentTime$batteryNote | এই মোডে সর্বশেষ কথোপকথন: $lastSeenDuration"
+            val timeContext = if (!deviceStatusContext.isNullOrBlank()) {
+                "$deviceStatusContext | এই মোডে সর্বশেষ কথোপকথন: $lastSeenDuration"
+            } else {
+                val batteryNote = if (batteryPercent != null && batteryPercent in 0..100) " | ডিভাইস ব্যাটারি: $batteryPercent%" else ""
+                "বর্তমান সময়: $currentTime$batteryNote | এই মোডে সর্বশেষ কথোপকথন: $lastSeenDuration"
+            }
             val globalPrefsContext = if (
                 userPreferences.isNotBlank() &&
                 (personality == Personality.ASSISTANT || personality == Personality.COMIC || personality == Personality.BERU)

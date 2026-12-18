@@ -503,6 +503,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
+            <!-- সিনেমাটিক বেগুনি-ইন্ডিগো এজ গ্লো পালস VFX -->
+            <com.anas.ai.ui.view.BeruEdgeGlowView
+                android:id="@+id/beruEdgeGlow"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
             <!-- উপরে শুধু দুই কোণায় Back ও Settings বাটন -->
             <FrameLayout
                 android:layout_width="match_parent"

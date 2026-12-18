@@ -4,6 +4,9 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.audiofx.BassBoost
+import android.media.audiofx.PresetReverb
+import android.util.Log
 import com.anas.ai.core.VoiceLatencyTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +19,9 @@ import kotlin.math.max
 /** Gemini Live আউটপুট: 24 kHz, mono, PCM 16-bit। flush() দিয়ে barge-in-এ সঙ্গে সঙ্গে থামানো যায়। */
 class AudioPlayer(private val onLevel: (Float) -> Unit) {
     private var track: AudioTrack? = null
+    private var bassBoost: BassBoost? = null
+    private var presetReverb: PresetReverb? = null
+    @Volatile private var beruVoiceEffectEnabled = false
     private var queue = Channel<ByteArray>(Channel.UNLIMITED)
     private var job: Job? = null
     private val pendingBytes = AtomicLong(0)
@@ -62,6 +68,9 @@ class AudioPlayer(private val onLevel: (Float) -> Unit) {
             preferred?.let { t.setPreferredDevice(it) }
             t.play()
             track = t
+            if (beruVoiceEffectEnabled) {
+                applyBeruVoiceEffectsLocked(t)
+            }
             queue = Channel(Channel.UNLIMITED)
             val q = queue
             job = scope.launch(Dispatchers.IO) {
@@ -108,6 +117,7 @@ class AudioPlayer(private val onLevel: (Float) -> Unit) {
         synchronized(lock) {
             job?.cancel(); job = null
             queue.close()
+            releaseAudioEffectsLocked(track)
             track?.let {
                 try { it.stop() } catch (_: Exception) {}
                 it.release()
@@ -117,5 +127,73 @@ class AudioPlayer(private val onLevel: (Float) -> Unit) {
         }
     }
 
-    companion object { const val RATE = 24_000 }
+    /** বিরু মোডে গভীর বেস ও হালকা ছায়া-রিভার্ব (AudioEffect) চালু বা অন্য মোডে রিলিজ করে। */
+    fun setBeruVoiceEffectEnabled(enabled: Boolean) {
+        synchronized(lock) {
+            beruVoiceEffectEnabled = enabled
+            val t = track ?: return
+            if (enabled) {
+                applyBeruVoiceEffectsLocked(t)
+            } else {
+                releaseAudioEffectsLocked(t)
+            }
+        }
+    }
+
+    private fun applyBeruVoiceEffectsLocked(t: AudioTrack) {
+        val sessionId = try { t.audioSessionId } catch (_: Throwable) { return }
+        if (sessionId <= 0) return
+
+        if (bassBoost == null) {
+            try {
+                bassBoost = BassBoost(0, sessionId).apply {
+                    if (strengthSupported) {
+                        setStrength(BERU_BASS_STRENGTH)
+                    }
+                    enabled = true
+                }
+            } catch (err: Throwable) {
+                Log.w(TAG, "BassBoost unavailable for Beru: ${err.message}")
+                bassBoost = null
+            }
+        }
+
+        if (presetReverb == null) {
+            try {
+                val reverb = PresetReverb(0, sessionId).apply {
+                    preset = PresetReverb.PRESET_SMALLROOM
+                    enabled = true
+                }
+                t.attachAuxEffect(reverb.id)
+                t.setAuxEffectSendLevel(BERU_REVERB_SEND_LEVEL)
+                presetReverb = reverb
+            } catch (err: Throwable) {
+                Log.w(TAG, "PresetReverb unavailable for Beru: ${err.message}")
+                presetReverb = null
+            }
+        }
+    }
+
+    private fun releaseAudioEffectsLocked(t: AudioTrack? = track) {
+        try {
+            t?.setAuxEffectSendLevel(0f)
+        } catch (_: Throwable) {}
+        try {
+            bassBoost?.enabled = false
+            bassBoost?.release()
+        } catch (_: Throwable) {}
+        bassBoost = null
+        try {
+            presetReverb?.enabled = false
+            presetReverb?.release()
+        } catch (_: Throwable) {}
+        presetReverb = null
+    }
+
+    companion object {
+        const val RATE = 24_000
+        private const val TAG = "AudioPlayer"
+        private const val BERU_BASS_STRENGTH: Short = 220
+        private const val BERU_REVERB_SEND_LEVEL = 0.28f
+    }
 }

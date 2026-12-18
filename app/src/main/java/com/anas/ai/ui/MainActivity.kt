@@ -12,6 +12,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -246,6 +249,7 @@ class MainActivity : AppCompatActivity() {
                         b.holographicEarth.setAudioLevel(lvl)
                         b.proceduralGlobe.audioLevel = lvl
                         b.lottieEarthOrb.audioLevel = lvl
+                        b.beruEdgeGlow.audioLevel = lvl
                     }
                 }
                 launch {
@@ -283,7 +287,7 @@ class MainActivity : AppCompatActivity() {
                         b.holographicEarth.shadowAuraMode = isBeru
                         b.lottieEarthOrb.shadowAuraMode = isBeru
                         if (isBeru) {
-                            b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            triggerHeavyBeruHaptic(75L, 210)
                             if (!beruOverlayDismissedByBack) {
                                 showBeruFullScreenOverlay()
                             }
@@ -293,6 +297,13 @@ class MainActivity : AppCompatActivity() {
                         }
                         updateMoodCard(vm.messages.value.lastOrNull { m -> m.role == Role.USER }?.text)
                         renderState(vm.state.value)
+                    }
+                }
+                launch {
+                    vm.engine.beruDramaticCue.collect {
+                        if (vm.engine.activePersonality.value == Personality.BERU) {
+                            triggerHeavyBeruHaptic(55L, 235)
+                        }
                     }
                 }
             }
@@ -479,6 +490,7 @@ class MainActivity : AppCompatActivity() {
             b.holographicEarth.state = s
             b.proceduralGlobe.state = s
             b.lottieEarthOrb.state = s
+            b.beruEdgeGlow.state = s
             b.bottomNav.setMicState(s != AssistantState.OFFLINE, vm.isMicMuted.value)
             updateBeruOverlayControls(s, vm.isMicMuted.value)
 
@@ -676,6 +688,7 @@ class MainActivity : AppCompatActivity() {
 
         if (b.beruFullScreenOverlay.visibility == View.VISIBLE) {
             b.beruVideoStage.resumePlayback()
+            b.beruEdgeGlow.resumeAnimation()
         }
         if (vm.engine.store.wakeWordEnabled &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
@@ -753,6 +766,7 @@ class MainActivity : AppCompatActivity() {
         b.proceduralGlobe.pauseAnimation()
         b.lottieEarthOrb.pauseOrb()
         b.beruVideoStage.pausePlayback()
+        b.beruEdgeGlow.pauseAnimation()
     }
 
     override fun onDestroy() {
@@ -803,6 +817,7 @@ class MainActivity : AppCompatActivity() {
         if (b.beruFullScreenOverlay.visibility != View.VISIBLE) {
             b.beruFullScreenOverlay.visibility = View.VISIBLE
         }
+        b.beruEdgeGlow.resumeAnimation()
         if (b.beruVideoStage.phase == BeruVideoStageView.Phase.STOPPED) {
             b.beruVideoStage.startSequence()
         } else {
@@ -812,9 +827,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideBeruFullScreenOverlay() {
+        b.beruEdgeGlow.pauseAnimation()
         b.beruVideoStage.release()
         b.beruFullScreenOverlay.visibility = View.GONE
         b.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun triggerHeavyBeruHaptic(durationMs: Long, amplitude: Int) {
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                getSystemService(Vibrator::class.java)
+            }
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(
+                        VibrationEffect.createOneShot(
+                            durationMs.coerceAtLeast(20L),
+                            amplitude.coerceIn(1, 255)
+                        )
+                    )
+                } else {
+                    vibrator.vibrate(durationMs.coerceAtLeast(20L))
+                }
+                return
+            }
+        } catch (_: Throwable) {}
+        b.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
 
     private fun dismissBeruOverlayToHome() {
