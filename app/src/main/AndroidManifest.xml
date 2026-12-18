@@ -80,6 +80,12 @@
             android:exported="false"
             android:parentActivityName=".ui.CallingAgentSettingsActivity" />
 
+        <activity
+            android:name=".ui.design.DesignPreviewActivity"
+            android:exported="true"
+            android:label="ANAS Design Preview"
+            android:theme="@style/Theme.AnasGlass.Light" />
+
         <service
             android:name=".core.AnasVoiceInteractionService"
             android:exported="true"

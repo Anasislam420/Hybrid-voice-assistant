@@ -7,10 +7,13 @@
   - Mode-scoped SQLite chat history & `GlobalUserMemory` (`ConversationRepository`, `SystemPromptBuilder`)
   - Phase 1 Audio Pipeline (`AudioRecorder` 16kHz 40ms chunks, AEC/NS/AGC, 4s `CircularAudioRingBuffer`, `preRollQueue`, `VoiceService`, `BootReceiver` tappable boot notification)
   - Automation (`JarvisAccessibilityService`, `RootOperation`), WhatsApp Agent, Calling Agent, AURELIA AIDL Bridge, Proactive/Comic/Girlfriend/Email modules
-- **Implemented (Step 4):**
-  - `SecureKeyStore`: `wakeWordEnabled` (default `false`), `wakeWordThreshold`, `wakeWordGateThreshold`.
-  - `SettingsActivity` + `activity_settings.xml`: Wake-word on/off switch (default off), status readout, `hey_anas.tflite` file importer (`WakeWordModelResolver.isValidTfliteBytes`), Battery Optimization exemption button, and Default Digital Assistant shortcut.
-  - `VoiceService`: Notification Stop button disables wake-word & stops session; live status text for `LISTENING` / `PAUSED_FOR_CALL`.
-  - `AssistantEngine`: `AudioManager.AudioRecordingCallback` pauses wake-word when phone call / `CallAudioRecorder` / external app uses mic and resumes afterward; post-speech `800ms` self-trigger suppression while `AudioPlayer` speaks.
-  - `MainActivity`: starts background wake-word service only while app is visible in foreground (`onResume`).
-- **Pending:** Step 5 (Train & import/bundle `hey_anas.tflite` via Colab), Step 6 (Real-device benchmark: 1m/3m 50x detection, 1h TV false-trigger, latency, screen-off battery).
+- **Implemented (Step 5 Prep & Cleanup — Local Unpushed):**
+  - Bundled user-trained `hey_anas.tflite` (`205 KB`, `[1, 16, 96]`) in `app/src/main/assets/wakeword/hey_anas.tflite`.
+  - Added Wake-Word Sensitivity (`Threshold`) SeekBar in `SettingsActivity` (`0.10..0.85`) + live `OpenWakeWordEngine.setThreshold(...)` + `WakeWordHubController.lastDetectionLatencyMs`.
+  - Removed `app/src/debug/` (`WakeWordDebugTestActivity` second launcher icon + `hey_jarvis`/`alexa` debug assets ~2.1 MB) to keep APK clean and lightweight.
+  - Added `HeyAnasModelStep5InstrumentedTest.kt` for CI emulator parity verification.
+- **Implemented (UI Design System — Step 1):**
+  - Central glass design system in `app/src/main/java/com/anas/ai/ui/design/Theme.kt` (Light default: sky blue + soft pink gradient, deep navy text; separate Dark tokens; API 31+ blur with solid fallback; Bengali safe typography helpers).
+  - Reusable components: `SkyPinkGradientBackgroundView`, `GlassCardView`, `GlassButtonView`, `GlassListItemView`, `GlassTopBarView`, `GlassBottomNavView`.
+  - Standalone preview screen `DesignPreviewActivity` (`activity_design_preview.xml`) without extra launcher icon or modifying existing screens.
+- **Pending:** User review of `DesignPreviewActivity` before migrating `MainActivity` & other screens; Step 6 phone benchmarks.

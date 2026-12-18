@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="GlassCardView">
+        <attr name="glassCornerRadius" format="dimension" />
+        <attr name="glassBorderWidth" format="dimension" />
+        <attr name="glassTinted" format="boolean" />
+        <attr name="glassEnableBlur" format="boolean" />
+    </declare-styleable>
+
+    <declare-styleable name="GlassButtonView">
+        <attr name="gbText" format="string" />
+        <attr name="gbIcon" format="reference" />
+        <attr name="gbVariant" format="enum">
+            <enum name="glass" value="0" />
+            <enum name="primaryBlue" value="1" />
+            <enum name="iconCircle" value="2" />
+            <enum name="softPink" value="3" />
+        </attr>
+        <attr name="gbCornerRadius" format="dimension" />
+    </declare-styleable>
+
+    <declare-styleable name="GlassListItemView">
+        <attr name="gliTitle" format="string" />
+        <attr name="gliSubtitle" format="string" />
+        <attr name="gliIcon" format="reference" />
+        <attr name="gliShowChevron" format="boolean" />
+        <attr name="gliSelected" format="boolean" />
+    </declare-styleable>
+
+    <declare-styleable name="GlassTopBarView">
+        <attr name="gtbTitle" format="string" />
+        <attr name="gtbLeftIcon" format="reference" />
+        <attr name="gtbRightIcon" format="reference" />
+        <attr name="gtbShowNotificationDot" format="boolean" />
+    </declare-styleable>
+</resources>

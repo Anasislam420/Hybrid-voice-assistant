@@ -1,0 +1,211 @@
+package com.anas.ai.ui.design
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.os.Build
+import android.util.AttributeSet
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.annotation.DrawableRes
+import com.anas.ai.R
+
+/**
+ * ভাসমান গোল গ্লাস বটম নেভিগেশন বার, মাঝখানে বড় সার্কুলার মাইক বোতামসহ।
+ */
+class GlassBottomNavView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : FrameLayout(context, attrs, defStyleAttr) {
+
+    data class NavTab(val id: Int, val label: String, @DrawableRes val iconRes: Int)
+
+    private val barCard = GlassCardView(context)
+    private val row = LinearLayout(context)
+    private val micHalo = FrameLayout(context)
+    private val micInner = FrameLayout(context)
+    private val micIcon = ImageView(context)
+
+    private val tabViews = mutableListOf<TabHolder>()
+    private var selectedIndex = 0
+    private var currentTokens = AnasTheme.tokens
+    private var onTabSelected: ((Int) -> Unit)? = null
+
+    private data class TabHolder(
+        val index: Int,
+        val container: LinearLayout,
+        val icon: ImageView,
+        val label: TextView
+    )
+
+    private val defaultTabs = listOf(
+        NavTab(0, "হোম", R.drawable.ic_glass_home),
+        NavTab(1, "স্ক্যান", R.drawable.ic_glass_scan),
+        NavTab(2, "স্মৃতি", R.drawable.ic_glass_memory),
+        NavTab(3, "চ্যাট", R.drawable.ic_glass_chat),
+    )
+
+    init {
+        clipChildren = false
+        clipToPadding = false
+
+        // Floating glass bar
+        barCard.cornerRadiusDp = 30f
+        val barHeight = AnasTheme.dpInt(context, 68f)
+        val barLp = LayoutParams(LayoutParams.MATCH_PARENT, barHeight, Gravity.BOTTOM).apply {
+            topMargin = AnasTheme.dpInt(context, 14f)
+        }
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(
+            AnasTheme.dpInt(context, 10f),
+            AnasTheme.dpInt(context, 6f),
+            AnasTheme.dpInt(context, 10f),
+            AnasTheme.dpInt(context, 6f)
+        )
+        barCard.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(barCard, barLp)
+
+        // Build 4 tabs with a center spacer for the protruding mic button
+        defaultTabs.forEachIndexed { idx, tab ->
+            if (idx == 2) {
+                val spacer = View(context)
+                val spacerW = AnasTheme.dpInt(context, 78f)
+                row.addView(spacer, LinearLayout.LayoutParams(spacerW, LayoutParams.MATCH_PARENT))
+            }
+            val holder = createTabView(tab)
+            tabViews.add(holder)
+            row.addView(holder.container, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        }
+
+        // Large circular center mic button with soft glowing ring
+        val haloSize = AnasTheme.dpInt(context, 72f)
+        val innerSize = AnasTheme.dpInt(context, 54f)
+        val micIconSize = AnasTheme.dpInt(context, 26f)
+
+        micHalo.layoutParams = LayoutParams(haloSize, haloSize, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        micHalo.isClickable = true
+        micHalo.isFocusable = true
+        AnasTheme.attachPressScale(micHalo, 0.92f)
+
+        micInner.layoutParams = LayoutParams(innerSize, innerSize, Gravity.CENTER)
+        micIcon.setImageResource(R.drawable.ic_glass_mic)
+        micIcon.scaleType = ImageView.ScaleType.FIT_CENTER
+        micInner.addView(micIcon, LayoutParams(micIconSize, micIconSize, Gravity.CENTER))
+
+        micHalo.addView(micInner)
+        addView(micHalo)
+
+        applyTokens(AnasTheme.tokens)
+    }
+
+    private fun createTabView(tab: NavTab): TabHolder {
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding(
+                AnasTheme.dpInt(context, 4f),
+                AnasTheme.dpInt(context, 6f),
+                AnasTheme.dpInt(context, 4f),
+                AnasTheme.dpInt(context, 6f)
+            )
+        }
+        val iv = ImageView(context).apply {
+            val sz = AnasTheme.dpInt(context, 20f)
+            layoutParams = LinearLayout.LayoutParams(sz, sz)
+            setImageResource(tab.iconRes)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        val tv = TextView(context).apply {
+            text = tab.label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            AnasTheme.applyBengaliSafeTypography(this, 1.12f)
+        }
+        box.addView(iv)
+        box.addView(tv)
+        AnasTheme.attachPressScale(box, 0.94f)
+        box.setOnClickListener {
+            setSelectedTab(tab.id)
+            onTabSelected?.invoke(tab.id)
+        }
+        return TabHolder(tab.id, box, iv, tv)
+    }
+
+    fun setSelectedTab(index: Int) {
+        selectedIndex = index.coerceIn(0, tabViews.lastIndex)
+        renderSelection()
+    }
+
+    fun setOnTabSelectedListener(listener: (Int) -> Unit) {
+        onTabSelected = listener
+    }
+
+    fun setOnMicClickListener(listener: OnClickListener) {
+        micHalo.setOnClickListener(listener)
+    }
+
+    fun applyTokens(tokens: AnasColorTokens = AnasTheme.tokens) {
+        currentTokens = tokens
+        barCard.applyTokens(tokens)
+        barCard.elevation = AnasTheme.dp(context, AnasDimensionTokens.NAV_ELEVATION_DP)
+
+        // Glowing blue outer halo + crisp inner white/blue button matching reference
+        val haloBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                Color.argb(190, Color.red(tokens.accentBlue), Color.green(tokens.accentBlue), Color.blue(tokens.accentBlue)),
+                Color.argb(230, Color.red(tokens.accentBlueDeep), Color.green(tokens.accentBlueDeep), Color.blue(tokens.accentBlueDeep))
+            )
+        ).apply {
+            shape = GradientDrawable.OVAL
+            setStroke(AnasTheme.dpInt(context, 2f), Color.parseColor("#B3FFFFFF"))
+        }
+        micHalo.background = haloBg
+        micHalo.elevation = AnasTheme.dp(context, 16f)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val glowShadow = Color.argb(110, Color.red(tokens.accentBlue), Color.green(tokens.accentBlue), Color.blue(tokens.accentBlue))
+            micHalo.outlineAmbientShadowColor = glowShadow
+            micHalo.outlineSpotShadowColor = glowShadow
+        }
+
+        val innerCircle = LayerDrawable(
+            arrayOf(
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#F5FFFFFF"))
+                }
+            )
+        )
+        micInner.background = innerCircle
+        micIcon.imageTintList = ColorStateList.valueOf(tokens.accentBlueDeep)
+
+        renderSelection()
+    }
+
+    private fun renderSelection() {
+        val t = currentTokens
+        tabViews.forEach { holder ->
+            if (holder.index == selectedIndex) {
+                holder.container.background = AnasTheme.buildPrimaryBluePillDrawable(context, 20f, t)
+                holder.icon.imageTintList = ColorStateList.valueOf(t.textOnAccent)
+                holder.label.setTextColor(t.textOnAccent)
+            } else {
+                holder.container.background = null
+                holder.icon.imageTintList = ColorStateList.valueOf(t.textPrimary)
+                holder.label.setTextColor(t.textSecondary)
+            }
+        }
+    }
+}

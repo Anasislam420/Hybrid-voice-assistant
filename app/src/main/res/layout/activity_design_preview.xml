@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- Sky Blue + Soft Pink Gradient Shader Background -->
+    <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
+        android:id="@+id/bgGradient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true">
+
+        <!-- GlassTopBar -->
+        <com.anas.ai.ui.design.GlassTopBarView
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="14dp"
+            app:gtbShowNotificationDot="true"
+            app:gtbTitle="ANAS AI" />
+
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_above="@+id/bottomNav"
+            android:layout_below="@id/topBar"
+            android:clipToPadding="false"
+            android:paddingStart="16dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="18dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Tinted Banner GlassCard -->
+                <com.anas.ai.ui.design.GlassCardView
+                    android:id="@+id/cardBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:glassCornerRadius="26dp"
+                    app:glassTinted="true">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvBannerTitle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:includeFontPadding="true"
+                                android:text="ডিজাইন সিস্টেম প্রিভিউ • হালকা গ্লাস থিম"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvBannerSub"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:includeFontPadding="true"
+                                android:text="হালকা আকাশি ও গোলাপি আবহে সব গ্লাস কম্পোনেন্টের নমুনা"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <com.anas.ai.ui.design.GlassButtonView
+                            android:id="@+id/btnToggleTheme"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            app:gbText="ডার্ক মোড"
+                            app:gbVariant="primaryBlue" />
+                    </LinearLayout>
+                </com.anas.ai.ui.design.GlassCardView>
+
+                <!-- Greeting + Energy Pill Row (like Reference Screenshot 1) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvGreeting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="শুভ সন্ধ্যা,"
+                            android:textSize="18sp" />
+
+                        <TextView
+                            android:id="@+id/tvUserName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="anas"
+                            android:textSize="30sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <com.anas.ai.ui.design.GlassButtonView
+                        android:id="@+id/btnEnergyPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:gbIcon="@drawable/ic_glass_bolt"
+                        app:gbText="সক্রিয়"
+                        app:gbVariant="glass" />
+                </LinearLayout>
+
+                <!-- GlassButton Pills Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:orientation="horizontal">
+
+                    <com.anas.ai.ui.design.GlassButtonView
+                        android:id="@+id/btnChipRoast"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        app:gbIcon="@drawable/ic_glass_flame"
+                        app:gbText="রোস্ট"
+                        app:gbVariant="glass" />
+
+                    <com.anas.ai.ui.design.GlassButtonView
+                        android:id="@+id/btnChipMusic"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="4dp"
+                        android:layout_weight="1"
+                        app:gbIcon="@drawable/ic_glass_music"
+                        app:gbText="গান"
+                        app:gbVariant="glass" />
+
+                    <com.anas.ai.ui.design.GlassButtonView
+                        android:id="@+id/btnChipHeart"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        app:gbIcon="@drawable/ic_glass_heart"
+                        app:gbText="মনের কথা"
+                        app:gbVariant="softPink" />
+                </LinearLayout>
+
+                <!-- 3 Info GlassCards Row (like Reference Screenshot 1) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <com.anas.ai.ui.design.GlassCardView
+                        android:id="@+id/cardWeather"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        app:glassCornerRadius="26dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:id="@+id/tvCard1Label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:includeFontPadding="true"
+                                android:text="আবহাওয়া"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvCard1Val"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:includeFontPadding="true"
+                                android:text="২৪°"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvCard1Sub"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:includeFontPadding="true"
+                                android:text="নির্মল আকাশ"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.anas.ai.ui.design.GlassCardView>
+
+                    <com.anas.ai.ui.design.GlassCardView
+                        android:id="@+id/cardToday"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="4dp"
+                        android:layout_weight="1"
+                        app:glassCornerRadius="26dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:id="@+id/tvCard2Label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:includeFontPadding="true"
+                                android:text="আজ"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvCard2Val"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:includeFontPadding="true"
+                                android:text="১৮"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvCard2Sub"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:includeFontPadding="true"
+                                android:text="শুক্রবার, ডিসে"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.anas.ai.ui.design.GlassCardView>
+
+                    <com.anas.ai.ui.design.GlassCardView
+                        android:id="@+id/cardMood"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        app:glassCornerRadius="26dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <TextView
+                                android:id="@+id/tvCard3Label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:includeFontPadding="true"
+                                android:text="মুড"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tvCard3Val"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:includeFontPadding="true"
+                                android:text="স্নেহময়ী"
+                                android:textSize="18sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvCard3Sub"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:includeFontPadding="true"
+                                android:text="সব ঠিক আছে"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+                    </com.anas.ai.ui.design.GlassCardView>
+                </LinearLayout>
+
+                <!-- GlassListItem Showcase (like Reference Screenshots 2 & 3) -->
+                <TextView
+                    android:id="@+id/tvListSection"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:layout_marginBottom="8dp"
+                    android:includeFontPadding="true"
+                    android:text="গ্লাস লিস্ট আইটেম (নমুনা)"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <com.anas.ai.ui.design.GlassListItemView
+                    android:id="@+id/listItemSelected"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:gliIcon="@drawable/ic_glass_home"
+                    app:gliSelected="true"
+                    app:gliShowChevron="true"
+                    app:gliSubtitle="রিয়েল-টাইম বাংলা ভয়েস ককপিট"
+                    app:gliTitle="হোম (সক্রিয়)" />
+
+                <com.anas.ai.ui.design.GlassListItemView
+                    android:id="@+id/listItemMemory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:gliIcon="@drawable/ic_glass_memory"
+                    app:gliSelected="false"
+                    app:gliShowChevron="true"
+                    app:gliSubtitle="নাম, পছন্দ ও দৈনন্দিন রুটিন"
+                    app:gliTitle="স্মৃতি ও পছন্দ" />
+
+                <com.anas.ai.ui.design.GlassListItemView
+                    android:id="@+id/listItemChat"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:gliIcon="@drawable/ic_glass_chat"
+                    app:gliSelected="false"
+                    app:gliShowChevron="true"
+                    app:gliSubtitle="মোড অনুযায়ী আলাদা চ্যাট ইতিহাস"
+                    app:gliTitle="কথোপকথন ও প্রাইভেসি পলিসি" />
+
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+        <!-- Floating GlassBottomNav with large center Mic button -->
+        <com.anas.ai.ui.design.GlassBottomNavView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentBottom="true"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="10dp" />
+
+    </RelativeLayout>
+</FrameLayout>
