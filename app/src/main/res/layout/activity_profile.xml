@@ -214,7 +214,7 @@
                                 android:layout_weight="1"
                                 app:gbIcon="@drawable/ic_glass_shield"
                                 app:gbText="আমার ডেটা মুছুন"
-                                app:gbVariant="tintedPink" />
+                                app:gbVariant="softPink" />
                         </LinearLayout>
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>
