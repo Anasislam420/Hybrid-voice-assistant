@@ -1,7 +1,37 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val keystoreProps = Properties()
+val propsFile = listOf(
+    rootProject.file("keystore.properties"),
+    file("keystore.properties")
+).firstOrNull { it.exists() }
+if (propsFile != null) {
+    propsFile.inputStream().use { keystoreProps.load(it) }
+}
+
+val envStorePath = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+val envStorePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+val envKeyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+val envKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+
+val resolvedStoreFile = envStorePath?.let { p ->
+    val f = file(p)
+    if (f.exists()) f else rootProject.file(p).takeIf { it.exists() }
+}
+val hasPersistentKeystore = resolvedStoreFile != null &&
+    envStorePassword != null && envKeyAlias != null && envKeyPassword != null
+
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val resolvedVersionCode = if (ciRunNumber != null && ciRunNumber > 0) 10 + ciRunNumber else 3
 
 android {
     namespace = "com.anas.ai"
@@ -12,7 +42,7 @@ android {
         applicationId = "com.anas.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
+        versionCode = resolvedVersionCode
         versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -22,11 +52,23 @@ android {
             enableV1Signing = true
             enableV2Signing = true
         }
+        if (hasPersistentKeystore) {
+            create("persistent") {
+                storeFile = resolvedStoreFile
+                storePassword = envStorePassword
+                keyAlias = envKeyAlias
+                keyPassword = envKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
     }
+
+    val activeSigningConfig = signingConfigs.findByName("persistent") ?: signingConfigs.getByName("debug")
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = activeSigningConfig
             ndk {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
             }
@@ -38,9 +80,7 @@ android {
             ndk {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
-            // ডিবাগ কী দিয়ে সই করা হয়েছে যাতে release APK সরাসরি ইনস্টল করা যায়।
-            // প্রকাশের আগে নিজের keystore দিয়ে বদলান।
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = activeSigningConfig
         }
     }
     compileOptions {
