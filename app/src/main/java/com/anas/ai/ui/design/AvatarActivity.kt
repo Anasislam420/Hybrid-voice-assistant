@@ -259,8 +259,8 @@ class AvatarActivity : AppCompatActivity() {
         val profile = charManager.activeProfile.value
         val mode = when (profile.type) {
             CharacterType.WEB_ANIME -> 2
-            CharacterType.HOLOGRAPHIC_ORB -> 1
             CharacterType.CUSTOM_URI -> 3
+            CharacterType.HOLOGRAPHIC_ORB,
             CharacterType.IMAGE_RESOURCE -> 0
         }
         setStageMode(mode, profile.customUriString)
@@ -288,7 +288,7 @@ class AvatarActivity : AppCompatActivity() {
         }
 
         if (mode == 0) b.avatarVideoView.resumePlayback() else b.avatarVideoView.pausePlayback()
-        if (mode == 1) b.avatarGlobeView.resumeOrb() else b.avatarGlobeView.pauseOrb()
+        if (mode == 1) b.avatarGlobeView.resumeAnimation() else b.avatarGlobeView.pauseAnimation()
     }
 
     private fun showQuickTypeDialog() {
@@ -398,14 +398,14 @@ class AvatarActivity : AppCompatActivity() {
         applyTransparentSystemBars()
         b.bgGradient.applyTokens()
         if (stageMode == 0) b.avatarVideoView.resumePlayback()
-        if (stageMode == 1) b.avatarGlobeView.resumeOrb()
+        if (stageMode == 1) b.avatarGlobeView.resumeAnimation()
         animeBridge?.onActivityResume()
     }
 
     override fun onPause() {
         super.onPause()
         b.avatarVideoView.pausePlayback()
-        b.avatarGlobeView.pauseOrb()
+        b.avatarGlobeView.pauseAnimation()
         animeBridge?.onActivityPause()
     }
 

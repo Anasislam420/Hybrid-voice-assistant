@@ -18,7 +18,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <com.anas.ai.ui.design.LottieEarthOrbView
+    <com.anas.ai.ui.design.ProceduralEarthGlobeView
         android:id="@+id/avatarGlobeView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

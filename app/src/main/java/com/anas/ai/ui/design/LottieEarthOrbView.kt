@@ -63,6 +63,7 @@ class LottieEarthOrbView @JvmOverloads constructor(
     private var glowLoopRunning = false
     private var manuallyPaused = false
     private var useFallback = false
+    private var compositionLoaded = false
 
     private val glowOverlay = RadialGlowLayer(context)
     private val lottieView = LottieAnimationView(context)
@@ -92,7 +93,13 @@ class LottieEarthOrbView @JvmOverloads constructor(
         lottieView.apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER)
             repeatCount = LottieDrawable.INFINITE
-            renderMode = RenderMode.HARDWARE
+            renderMode = RenderMode.AUTOMATIC
+            addLottieOnCompositionLoadedListener {
+                compositionLoaded = true
+                if (!useFallback && shouldBeActive() && !isAnimating) {
+                    playAnimation()
+                }
+            }
             setFailureListener {
                 post { switchToFallback() }
             }
@@ -163,7 +170,11 @@ class LottieEarthOrbView @JvmOverloads constructor(
         }
         applyOrbDynamics()
         if (!lottieView.isAnimating) {
-            lottieView.resumeAnimation()
+            if (compositionLoaded) {
+                lottieView.playAnimation()
+            } else {
+                lottieView.resumeAnimation()
+            }
         }
         startGlowLoop()
     }
