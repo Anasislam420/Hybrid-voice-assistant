@@ -352,10 +352,10 @@
     <section id="authGateCard" class="glass card">
       <h2>🔒 অ্যাডমিন যাচাই প্রয়োজন</h2>
       <p style="color: var(--muted); margin: 0 0 12px;">
-        এই ড্যাশবোর্ডে প্রবেশের জন্য অনুমোদিত <strong>ADMIN_EMAIL</strong> Google অ্যাকাউন্ট দিয়ে সাইন-ইন করতে হবে।
+        এই ড্যাশবোর্ডে প্রবেশের জন্য অনুমোদিত <strong>ian272630@gmail.com</strong> Google অ্যাকাউন্ট দিয়ে সাইন-ইন করতে হবে।
       </p>
       <div class="banner">
-        <strong>সেটআপ নোট:</strong> <code>admin/index.html</code> ফাইলের ওপরের <code>firebaseConfig</code> (Web App) এবং <code>ADMIN_EMAIL</code> আপডেট করে Firebase Console → Authentication → Authorized Domains-এ আপনার হোস্টিং ডোমেইন যোগ করুন।
+        <strong>গুরুত্বপূর্ণ:</strong> Firebase Console → Authentication → Settings → Authorized domains-এ আপনার হোস্টিং ডোমেইন যুক্ত থাকতে হবে এবং Firestore Rules পাবলিশ করা থাকতে হবে।
       </div>
     </section>
 
@@ -474,15 +474,14 @@
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import { getFirestore, collection, doc, onSnapshot, updateDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-    // TODO: Firebase Console -> Project Settings -> Web App থেকে apiKey ও appId বসান এবং ADMIN_EMAIL পরিবর্তন করুন
-    const ADMIN_EMAIL = "ADMIN_EMAIL";
+    const ADMIN_EMAIL = "ian272630@gmail.com";
     const firebaseConfig = {
-      apiKey: "PASTE_FIREBASE_WEB_API_KEY",
+      apiKey: "AIzaSyBR8f9c4V0hFyifEbS0mJZqDHCt3B0MLKc",
       authDomain: "anas-ai-7a9ae.firebaseapp.com",
       projectId: "anas-ai-7a9ae",
       storageBucket: "anas-ai-7a9ae.firebasestorage.app",
       messagingSenderId: "330784041481",
-      appId: "PASTE_FIREBASE_WEB_APP_ID"
+      appId: "1:330784041481:web:fec7d5d4a5c99893b4e6d8"
     };
 
     const $ = (id) => document.getElementById(id);

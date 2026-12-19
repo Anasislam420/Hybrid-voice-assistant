@@ -45,7 +45,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && 'email' in request.auth.token
-        && request.auth.token.email == "ADMIN_EMAIL"
+        && request.auth.token.email == "ian272630@gmail.com"
         && 'email_verified' in request.auth.token
         && request.auth.token.email_verified == true;
     }
