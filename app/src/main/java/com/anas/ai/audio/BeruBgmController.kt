@@ -47,11 +47,8 @@ class BeruBgmController(
             }
         }
 
-        val resId = resolveBgmResId()
-        if (resId == 0) {
-            Log.e(TAG, "beru_bgm.mp3 not found in res/raw (resId=0); verify file permissions (644) and APK bundling.")
-            return
-        }
+        val resId = R.raw.beru_bgm
+        Log.i(TAG, "Preparing beru_bgm resId=$resId")
 
         try {
             val mp = MediaPlayer().apply {
@@ -197,15 +194,6 @@ class BeruBgmController(
             player = null
             currentVolume = 0f
         }
-    }
-
-    private fun resolveBgmResId(): Int {
-        try {
-            val field = R.raw::class.java.getField("beru_bgm")
-            val id = field.getInt(null)
-            if (id != 0) return id
-        } catch (_: Throwable) {}
-        return context.resources.getIdentifier("beru_bgm", "raw", context.packageName)
     }
 
     companion object {

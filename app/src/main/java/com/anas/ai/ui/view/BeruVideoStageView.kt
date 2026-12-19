@@ -133,8 +133,8 @@ class BeruVideoStageView @JvmOverloads constructor(
         release()
         pendingStart = true
 
-        val entryResId = resolveRawRes("beru_entry")
-        val idleResId = resolveRawRes("beru_idle")
+        val entryResId = R.raw.beru_entry
+        val idleResId = R.raw.beru_idle
         Log.i(TAG, "startSequence: entryResId=$entryResId, idleResId=$idleResId, entrySurfaceReady=$entrySurfaceReady, idleSurfaceReady=$idleSurfaceReady")
 
         if (idleResId == 0) {
@@ -230,7 +230,7 @@ class BeruVideoStageView @JvmOverloads constructor(
     }
 
     private fun prepareAndPlayEntryPlayer() {
-        val entryResId = resolveRawRes("beru_entry")
+        val entryResId = R.raw.beru_entry
         val surf = entrySurface
         if (entryResId == 0 || surf == null || !entrySurfaceReady) {
             Log.e(TAG, "Cannot prepare beru_entry: resId=$entryResId, surface=$surf, ready=$entrySurfaceReady -> transitioning to idle.")
@@ -286,7 +286,7 @@ class BeruVideoStageView @JvmOverloads constructor(
     }
 
     private fun prepareIdlePlayerIfNeeded(startImmediately: Boolean) {
-        val idleResId = resolveRawRes("beru_idle")
+        val idleResId = R.raw.beru_idle
         val surf = idleSurface
         if (idleResId == 0 || surf == null || !idleSurfaceReady) {
             if (idleResId == 0) {
@@ -426,20 +426,6 @@ class BeruVideoStageView @JvmOverloads constructor(
         val matrix = Matrix()
         matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
         view.setTransform(matrix)
-    }
-
-    private fun resolveRawRes(name: String): Int {
-        try {
-            val field = R.raw::class.java.getField(name)
-            val id = field.getInt(null)
-            if (id != 0) return id
-        } catch (_: Throwable) {
-        }
-        val dynamicId = context.resources.getIdentifier(name, "raw", context.packageName)
-        if (dynamicId == 0) {
-            Log.e(TAG, "Raw resource '$name' not found in R.raw or Resources.")
-        }
-        return dynamicId
     }
 
     companion object {
