@@ -38,6 +38,18 @@ jobs:
       - name: Build debug & release APKs
         run: gradle :app:assembleDebug :app:assembleRelease
 
+      - name: Verify APK signing & manifest badging
+        run: |
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          echo "=== Verifying Debug APK Signature (v1/v2) ==="
+          "$BT/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          echo "=== Verifying Release APK Signature (v1/v2) ==="
+          "$BT/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          echo "=== Debug APK Badging (SDK / Permissions / Package) ==="
+          "$BT/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 45
+          echo "=== Debug APK Checksum ==="
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+
       - name: Report APK sizes
         run: |
           ls -lh app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk

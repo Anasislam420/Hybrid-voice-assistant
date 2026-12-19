@@ -17,8 +17,16 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
     buildTypes {
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             ndk {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
             }
@@ -45,7 +53,7 @@ android {
         aidl = true
     }
     androidResources {
-        noCompress += "tflite"
+        noCompress += listOf("mp4", "mp3", "json", "tflite")
     }
     packaging {
         jniLibs {
