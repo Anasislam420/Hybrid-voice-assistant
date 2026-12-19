@@ -124,8 +124,8 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("com.airbnb.android:lottie:6.7.1")
 
-    // Firebase (BoM 33.16.0 — Kotlin 1.9 & API 34 compatible)
-    implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
+    // Firebase (BoM 33.7.0 — Kotlin 1.9 & API 34 compatible)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-analytics")
