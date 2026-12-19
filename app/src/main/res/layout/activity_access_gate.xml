@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
+        android:id="@+id/bgGradient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <com.anas.ai.ui.design.GlassCardView
+                android:id="@+id/cardGate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:glassCornerRadius="30dp"
+                app:glassTinted="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:padding="22dp">
+
+                    <ImageView
+                        android:id="@+id/ivGateIcon"
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_shield" />
+
+                    <TextView
+                        android:id="@+id/tvGateTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center"
+                        android:includeFontPadding="true"
+                        android:text="ANAS AI-তে স্বাগতম"
+                        android:textColor="#13233F"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvGateSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:includeFontPadding="true"
+                        android:textColor="#4B5E7C"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvConsentDetails"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_glass"
+                        android:includeFontPadding="true"
+                        android:padding="14dp"
+                        android:textColor="#13233F"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tvGateError"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center"
+                        android:includeFontPadding="true"
+                        android:textColor="#E11D48"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+
+                    <ProgressBar
+                        android:id="@+id/progressGate"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:layout_marginTop="14dp"
+                        android:visibility="gone" />
+
+                    <com.anas.ai.ui.design.GlassButtonView
+                        android:id="@+id/btnGatePrimary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        app:gbIcon="@drawable/ic_glass_user"
+                        app:gbText="সম্মতি দিন ও এগিয়ে যান"
+                        app:gbVariant="primaryBlue" />
+
+                    <com.anas.ai.ui.design.GlassButtonView
+                        android:id="@+id/btnGateSecondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        app:gbIcon="@drawable/ic_glass_info"
+                        app:gbText="গোপনীয়তা নীতি (Privacy Policy)"
+                        app:gbVariant="glass" />
+                </LinearLayout>
+            </com.anas.ai.ui.design.GlassCardView>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</FrameLayout>

@@ -2,9 +2,14 @@ package com.anas.ai
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.util.Log
+import com.anas.ai.access.AccessController
 import com.anas.ai.core.AssistantEngine
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class AnasApp : Application(), Application.ActivityLifecycleCallbacks {
@@ -30,6 +35,9 @@ class AnasApp : Application(), Application.ActivityLifecycleCallbacks {
         private set
 
     var callingAgentManager: com.anas.ai.calling.CallingAgentManager? = null
+        private set
+
+    var accessController: AccessController? = null
         private set
 
     /** অ্যাপের কোনো স্ক্রিন সামনে থাকলে true; তখন ভাসমান ম্যাস্কট লুকানো থাকে। */
@@ -82,11 +90,42 @@ class AnasApp : Application(), Application.ActivityLifecycleCallbacks {
             Log.e("AnasApp", "Failed to initialize CallingAgentManager", t)
         }
         registerActivityLifecycleCallbacks(this)
+        initFirebaseAndAccess()
+    }
+
+    private fun initFirebaseAndAccess() {
+        try {
+            FirebaseApp.initializeApp(this)
+            val appCheck = FirebaseAppCheck.getInstance()
+            val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+            if (isDebuggable) {
+                try {
+                    val factoryCls = Class.forName("com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory")
+                    val instance = factoryCls.getMethod("getInstance").invoke(null) as com.google.firebase.appcheck.AppCheckProviderFactory
+                    appCheck.installAppCheckProviderFactory(instance)
+                } catch (_: Throwable) {
+                    appCheck.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+                }
+            } else {
+                appCheck.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+            }
+        } catch (t: Throwable) {
+            Log.w("AnasApp", "Firebase / App Check initialization warning: ${t.message}")
+        }
+        try {
+            accessController = AccessController(this).also { it.initialize() }
+        } catch (t: Throwable) {
+            Log.e("AnasApp", "Failed to initialize AccessController", t)
+        }
     }
 
     override fun onActivityStarted(activity: Activity) {
+        val wasBg = started == 0
         started++
         appVisible.value = true
+        if (wasBg) {
+            accessController?.onAppOpened()
+        }
     }
 
     override fun onActivityStopped(activity: Activity) {

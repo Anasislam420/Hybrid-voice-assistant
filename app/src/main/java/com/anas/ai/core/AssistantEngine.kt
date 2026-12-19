@@ -181,6 +181,12 @@ class AssistantEngine(private val app: Application) {
 
     fun startSession() {
         if (sessionActive) return
+        val ac = (app as? com.anas.ai.AnasApp)?.accessController
+        if (ac != null && ac.decision.value !is com.anas.ai.access.AccessDecision.Allow) {
+            _error.value = "অ্যাক্সেস বা সাইন-ইন যাচাই সম্পন্ন না হওয়া পর্যন্ত ভয়েস সেশন বন্ধ রয়েছে।"
+            return
+        }
+        ac?.analytics?.logVoiceSession("manual_start", store.personality.key)
         if (store.apiKey == null) { _error.value = app.getString(R.string.err_no_key); return }
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             _error.value = app.getString(R.string.err_no_mic); return
@@ -219,6 +225,10 @@ class AssistantEngine(private val app: Application) {
     fun enableWakeWordListening(customEngine: WakeWordEngine? = null, persist: Boolean = true): Boolean {
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             _error.value = app.getString(R.string.err_no_mic)
+            return false
+        }
+        val ac = (app as? com.anas.ai.AnasApp)?.accessController
+        if (ac != null && ac.decision.value !is com.anas.ai.access.AccessDecision.Allow) {
             return false
         }
         val cfg = com.anas.ai.wakeword.WakeWordConfig(

@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANAS AI — অ্যাডমিন কন্ট্রোল প্যানেল</title>
+  <style>
+    :root {
+      --bg-sky: #dff2ff;
+      --bg-pink: #ffe6f2;
+      --glass-fill: rgba(255, 255, 255, 0.72);
+      --glass-strong: rgba(255, 255, 255, 0.88);
+      --glass-stroke: rgba(255, 255, 255, 0.92);
+      --navy: #13233f;
+      --muted: #4b5e7c;
+      --blue: #2563eb;
+      --pink: #ec4899;
+      --danger: #e11d48;
+      --ok: #059669;
+      --shadow: 0 18px 42px rgba(19, 35, 63, 0.10);
+      --radius: 24px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, "Noto Sans Bengali", "Segoe UI", Roboto, sans-serif;
+      color: var(--navy);
+      background:
+        radial-gradient(circle at 12% 10%, #bae6fd 0%, transparent 45%),
+        radial-gradient(circle at 88% 18%, #fbcfe8 0%, transparent 42%),
+        linear-gradient(155deg, var(--bg-sky) 0%, #f5f9ff 48%, var(--bg-pink) 100%);
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .glass {
+      background: var(--glass-fill);
+      border: 1px solid var(--glass-stroke);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    header.topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: clamp(1.2rem, 2.5vw, 1.55rem);
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--glass-stroke);
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--glass-strong);
+      color: var(--navy);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.45);
+      box-shadow: 0 10px 22px rgba(37, 99, 235, 0.25);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #fb7185, #e11d48);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .btn-ok {
+      background: linear-gradient(135deg, #34d399, #059669);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .card { padding: 20px; }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+
+    .banner {
+      padding: 12px 16px;
+      border-radius: 16px;
+      font-size: 0.9rem;
+      line-height: 1.45;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(37, 99, 235, 0.25);
+    }
+
+    .banner-error {
+      border-color: rgba(225, 29, 72, 0.35);
+      color: var(--danger);
+      background: rgba(255, 241, 242, 0.92);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+    }
+
+    .kpi {
+      padding: 16px;
+      border-radius: 20px;
+      background: var(--glass-strong);
+      border: 1px solid var(--glass-stroke);
+    }
+
+    .kpi-label { font-size: 0.84rem; color: var(--muted); }
+    .kpi-value { font-size: 1.75rem; font-weight: 800; margin-top: 4px; }
+
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: rgba(37, 99, 235, 0.10);
+      border: 1px solid rgba(37, 99, 235, 0.20);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="url"],
+    input[type="search"],
+    textarea {
+      width: 100%;
+      padding: 10px 13px;
+      border-radius: 14px;
+      border: 1px solid rgba(19, 35, 63, 0.14);
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--navy);
+      font: inherit;
+      font-size: 0.92rem;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(19, 35, 63, 0.10);
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .switch-row input { width: 18px; height: 18px; accent-color: var(--blue); }
+
+    .search-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .search-bar input { max-width: 340px; }
+
+    /* Responsive table wrapper per modern-web-guidance */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(560px, 72vh);
+      container-type: inline-size;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.65);
+      border: 1px solid var(--glass-stroke);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      text-align: left;
+      font-size: 0.88rem;
+    }
+
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: rgba(235, 244, 255, 0.96);
+    }
+
+    th, td {
+      padding: 11px 12px;
+      border-bottom: 1px solid rgba(19, 35, 63, 0.08);
+      vertical-align: middle;
+    }
+
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      background: rgba(255, 255, 255, 0.94);
+      font-weight: 700;
+      z-index: 1;
+    }
+
+    .badge-ok {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: rgba(5, 150, 105, 0.14);
+      color: var(--ok);
+    }
+
+    .badge-blocked {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: rgba(225, 29, 72, 0.14);
+      color: var(--danger);
+    }
+
+    @container (width < 680px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr {
+        margin: 10px;
+        border-radius: 16px;
+        border: 1px solid rgba(19, 35, 63, 0.12);
+        background: rgba(255, 255, 255, 0.86);
+        padding: 8px;
+      }
+      tbody th {
+        position: static;
+        background: transparent;
+        border-bottom: 1px solid rgba(19, 35, 63, 0.08);
+      }
+      td { border-bottom: none; padding: 6px 10px; }
+      td[data-label]::before {
+        content: attr(data-label) ": ";
+        font-weight: 700;
+        color: var(--muted);
+      }
+    }
+
+    dialog {
+      border: 1px solid var(--glass-stroke);
+      border-radius: 26px;
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--navy);
+      max-width: min(440px, 92vw);
+      width: 100%;
+      padding: 22px;
+      box-shadow: 0 24px 64px rgba(19, 35, 63, 0.25);
+    }
+
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop {
+      background: rgba(15, 23, 42, 0.42);
+      backdrop-filter: blur(6px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="glass topbar">
+      <div class="brand">
+        <h1>🌌 ANAS AI — অ্যাডমিন ওয়েব প্যানেল</h1>
+        <p>ইউজার পরিসংখ্যান, ব্লক/আনব্লক, গ্লোবাল কিল-সুইচ ও বাধ্যতামূলক আপডেট নিয়ন্ত্রণ</p>
+      </div>
+      <div class="actions-row">
+        <span id="adminBadge" class="pill hidden"></span>
+        <button id="btnSignIn" type="button" class="btn btn-primary">Google দিয়ে অ্যাডমিন লগইন</button>
+        <button id="btnSignOut" type="button" class="btn hidden">সাইন-আউট</button>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="banner hidden"></div>
+
+    <!-- লগইন না করা অবস্থা -->
+    <section id="authGateCard" class="glass card">
+      <h2>🔒 অ্যাডমিন যাচাই প্রয়োজন</h2>
+      <p style="color: var(--muted); margin: 0 0 12px;">
+        এই ড্যাশবোর্ডে প্রবেশের জন্য অনুমোদিত <strong>ADMIN_EMAIL</strong> Google অ্যাকাউন্ট দিয়ে সাইন-ইন করতে হবে।
+      </p>
+      <div class="banner">
+        <strong>সেটআপ নোট:</strong> <code>admin/index.html</code> ফাইলের ওপরের <code>firebaseConfig</code> (Web App) এবং <code>ADMIN_EMAIL</code> আপডেট করে Firebase Console → Authentication → Authorized Domains-এ আপনার হোস্টিং ডোমেইন যোগ করুন।
+      </div>
+    </section>
+
+    <!-- মূল ড্যাশবোর্ড -->
+    <main id="dashboard" class="container hidden" style="padding: 0;">
+      <!-- পরিসংখ্যান -->
+      <section class="glass card">
+        <h2>📊 রিয়েলটাইম ইউজার পরিসংখ্যান</h2>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">মোট নিবন্ধিত ইউজার</div>
+            <div class="kpi-value" id="kpiTotal">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">গত ২৪ ঘণ্টায় সক্রিয়</div>
+            <div class="kpi-value" id="kpi24h">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">গত ৭ দিনে সক্রিয়</div>
+            <div class="kpi-value" id="kpi7d">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">গত ৩০ দিনে সক্রিয়</div>
+            <div class="kpi-value" id="kpi30d">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">ব্লকড ইউজার</div>
+            <div class="kpi-value" id="kpiBlocked" style="color: var(--danger);">0</div>
+          </div>
+        </div>
+        <div id="versionBreakdown" class="pill-list" aria-label="ভার্সন অনুযায়ী ইউজার"></div>
+      </section>
+
+      <!-- config/app এডিটর -->
+      <section class="glass card">
+        <h2>🎛️ গ্লোবাল কিল-সুইচ ও অ্যাপ কনফিগারেশন (<code>config/app</code>)</h2>
+        <form id="configForm" class="container" style="padding: 0;">
+          <div class="form-grid">
+            <label class="switch-row">
+              <input type="checkbox" id="cfgAppEnabled" checked />
+              <span>অ্যাপ চালু রাখুন (appEnabled)</span>
+            </label>
+            <label class="switch-row">
+              <input type="checkbox" id="cfgSignInRequired" checked />
+              <span>বাধ্যতামূলক Google সাইন-ইন (signInRequired)</span>
+            </label>
+            <div class="field">
+              <label for="cfgMinVersion">ন্যূনতম ভার্সন কোড (minVersionCode)</label>
+              <input type="number" id="cfgMinVersion" min="0" value="0" />
+            </div>
+            <div class="field">
+              <label for="cfgUpdateUrl">আপডেট ডাউনলোড লিংক (updateUrl)</label>
+              <input type="url" id="cfgUpdateUrl" placeholder="https://github.com/..." />
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="cfgMaintenanceMsg">বন্ধ / রক্ষণাবেক্ষণ / আপডেট মেসেজ (maintenanceMessage)</label>
+              <input type="text" id="cfgMaintenanceMsg" placeholder="যেমন: আপডেট চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।" />
+            </div>
+            <div class="field">
+              <label for="cfgAnnouncement">ঐচ্ছিক ঘোষণা (announcement)</label>
+              <input type="text" id="cfgAnnouncement" placeholder="সব সক্রিয় ইউজারকে দেখানোর বার্তা" />
+            </div>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary">কনফিগারেশন সংরক্ষণ করুন</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ইউজার তালিকা -->
+      <section class="glass card">
+        <div class="search-bar">
+          <h2 style="margin: 0;">👥 ইউজার ব্যবস্থাপনা</h2>
+          <input type="search" id="searchInput" placeholder="ইমেইল, নাম বা ডিভাইস দিয়ে খুঁজুন..." aria-label="ইমেইল সার্চ" />
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="users-caption" class="table-wrapper">
+          <table>
+            <caption id="users-caption" class="hidden">ANAS AI নিবন্ধিত ইউজার তালিকা</caption>
+            <thead>
+              <tr>
+                <th>ইউজার ও ইমেইল</th>
+                <th>ভার্সন</th>
+                <th>ডিভাইস ও Android</th>
+                <th>সর্বশেষ সক্রিয় (lastSeen)</th>
+                <th>অবস্থা</th>
+                <th>অ্যাকশন</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Block / Unblock Confirmation Dialog -->
+  <dialog id="blockDialog" aria-labelledby="blockDialogTitle">
+    <h1 id="blockDialogTitle" style="margin: 0 0 8px; font-size: 1.2rem;">ইউজার অবস্থা পরিবর্তন</h1>
+    <p id="blockDialogMeta" style="margin: 0 0 12px; color: var(--muted); font-size: 0.9rem;"></p>
+    <form method="dialog">
+      <div id="reasonWrap" class="field" style="margin-bottom: 14px;">
+        <label for="blockReasonInput">ব্লকের কারণ (ইউজারের স্ক্রিনে দেখাবে)</label>
+        <input type="text" id="blockReasonInput" placeholder="যেমন: নীতিমালা লঙ্ঘন / অননুমোদিত ব্যবহার" />
+      </div>
+      <div class="actions-row" style="justify-content: flex-end;">
+        <button type="submit" value="cancel" class="btn" autofocus>বাতিল</button>
+        <button type="submit" id="btnConfirmBlockAction" value="confirm" class="btn btn-danger">নিশ্চিত করুন</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { getFirestore, collection, doc, onSnapshot, updateDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // TODO: Firebase Console -> Project Settings -> Web App থেকে apiKey ও appId বসান এবং ADMIN_EMAIL পরিবর্তন করুন
+    const ADMIN_EMAIL = "ADMIN_EMAIL";
+    const firebaseConfig = {
+      apiKey: "PASTE_FIREBASE_WEB_API_KEY",
+      authDomain: "anas-ai-7a9ae.firebaseapp.com",
+      projectId: "anas-ai-7a9ae",
+      storageBucket: "anas-ai-7a9ae.firebasestorage.app",
+      messagingSenderId: "330784041481",
+      appId: "PASTE_FIREBASE_WEB_APP_ID"
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const statusBanner = $("statusBanner");
+    const authGateCard = $("authGateCard");
+    const dashboard = $("dashboard");
+    const btnSignIn = $("btnSignIn");
+    const btnSignOut = $("btnSignOut");
+    const adminBadge = $("adminBadge");
+    const usersBody = $("usersBody");
+    const searchInput = $("searchInput");
+    const blockDialog = $("blockDialog");
+
+    function showBanner(msg, isError = false) {
+      statusBanner.textContent = msg;
+      statusBanner.classList.remove("hidden", "banner-error");
+      if (isError) statusBanner.classList.add("banner-error");
+    }
+
+    function hideBanner() {
+      statusBanner.classList.add("hidden");
+    }
+
+    if (firebaseConfig.apiKey.startsWith("PASTE_") || ADMIN_EMAIL === "ADMIN_EMAIL") {
+      showBanner("⚠️ অ্যাডমিন প্যানেল চালু করার আগে admin/index.html-এ Web firebaseConfig ও আপনার আসল ADMIN_EMAIL বসিয়ে ডিপ্লয় করুন (বিস্তারিত ADMIN_GUIDE.md-এ)।", false);
+    }
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    let allUsers = [];
+    let unsubUsers = null;
+    let unsubConfig = null;
+    let pendingTargetUser = null;
+
+    getRedirectResult(auth).catch((e) => showBanner("লগইন ত্রুটি: " + e.message, true));
+
+    btnSignIn.addEventListener("click", async () => {
+      hideBanner();
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-browser") {
+          await signInWithRedirect(auth, provider);
+        } else {
+          showBanner("Google লগইন ব্যর্থ: " + err.message, true);
+        }
+      }
+    });
+
+    btnSignOut.addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+      detachListeners();
+      if (!user) {
+        authGateCard.classList.remove("hidden");
+        dashboard.classList.add("hidden");
+        btnSignIn.classList.remove("hidden");
+        btnSignOut.classList.add("hidden");
+        adminBadge.classList.add("hidden");
+        return;
+      }
+
+      if (user.email !== ADMIN_EMAIL || !user.emailVerified) {
+        await signOut(auth);
+        showBanner("অনুমোদিত অ্যাডমিন অ্যাকাউন্ট নয় (" + (user.email || "অজানা") + ")। শুধুমাত্র ভেরিফায়েড ADMIN_EMAIL ঢুকতে পারবে।", true);
+        return;
+      }
+
+      hideBanner();
+      authGateCard.classList.add("hidden");
+      dashboard.classList.remove("hidden");
+      btnSignIn.classList.add("hidden");
+      btnSignOut.classList.remove("hidden");
+      adminBadge.textContent = "অ্যাডমিন: " + user.email;
+      adminBadge.classList.remove("hidden");
+      attachRealtimeListeners();
+    });
+
+    function detachListeners() {
+      if (unsubUsers) { unsubUsers(); unsubUsers = null; }
+      if (unsubConfig) { unsubConfig(); unsubConfig = null; }
+    }
+
+    function attachRealtimeListeners() {
+      unsubConfig = onSnapshot(doc(db, "config", "app"), (snap) => {
+        const d = snap.exists() ? snap.data() : {};
+        $("cfgAppEnabled").checked = d.appEnabled !== false;
+        $("cfgSignInRequired").checked = d.signInRequired !== false;
+        $("cfgMinVersion").value = Number.isFinite(d.minVersionCode) ? d.minVersionCode : 0;
+        $("cfgUpdateUrl").value = d.updateUrl || "";
+        $("cfgMaintenanceMsg").value = d.maintenanceMessage || "";
+        $("cfgAnnouncement").value = d.announcement || "";
+      }, (err) => showBanner("config/app পড়তে সমস্যা: " + err.message, true));
+
+      unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
+        allUsers = snap.docs.map((docSnap) => ({ uid: docSnap.id, ...docSnap.data() }));
+        allUsers.sort((a, b) => toMs(b.lastSeen) - toMs(a.lastSeen));
+        renderStats();
+        renderUsers();
+      }, (err) => showBanner("ইউজার তালিকা পড়তে সমস্যা: " + err.message, true));
+    }
+
+    $("configForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await setDoc(doc(db, "config", "app"), {
+          appEnabled: $("cfgAppEnabled").checked,
+          signInRequired: $("cfgSignInRequired").checked,
+          minVersionCode: parseInt($("cfgMinVersion").value || "0", 10) || 0,
+          updateUrl: $("cfgUpdateUrl").value.trim(),
+          maintenanceMessage: $("cfgMaintenanceMsg").value.trim(),
+          announcement: $("cfgAnnouncement").value.trim()
+        }, { merge: true });
+        showBanner("✅ config/app সফলভাবে সংরক্ষিত হয়েছে এবং সব লাইভ অ্যাপে পাঠানো হয়েছে।", false);
+      } catch (err) {
+        showBanner("config/app সেভ করতে ব্যর্থ: " + err.message, true);
+      }
+    });
+
+    searchInput.addEventListener("input", renderUsers);
+
+    function toMs(ts) {
+      if (!ts) return 0;
+      if (typeof ts.toMillis === "function") return ts.toMillis();
+      if (typeof ts.seconds === "number") return ts.seconds * 1000;
+      return 0;
+    }
+
+    function formatTime(ts) {
+      const ms = toMs(ts);
+      if (!ms) return "অজানা";
+      return new Date(ms).toLocaleString("bn-BD", { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    function renderStats() {
+      const now = Date.now();
+      const h24 = 24 * 3600 * 1000;
+      const d7 = 7 * h24;
+      const d30 = 30 * h24;
+
+      let c24 = 0, c7 = 0, c30 = 0, cBlocked = 0;
+      const versions = new Map();
+
+      for (const u of allUsers) {
+        const age = now - toMs(u.lastSeen);
+        if (toMs(u.lastSeen) > 0) {
+          if (age <= h24) c24++;
+          if (age <= d7) c7++;
+          if (age <= d30) c30++;
+        }
+        if (u.blocked === true) cBlocked++;
+        const vKey = `${u.appVersion || "অজানা"} (vc:${u.versionCode ?? "?"})`;
+        versions.set(vKey, (versions.get(vKey) || 0) + 1);
+      }
+
+      $("kpiTotal").textContent = allUsers.length;
+      $("kpi24h").textContent = c24;
+      $("kpi7d").textContent = c7;
+      $("kpi30d").textContent = c30;
+      $("kpiBlocked").textContent = cBlocked;
+
+      const wrap = $("versionBreakdown");
+      wrap.replaceChildren();
+      for (const [ver, count] of versions.entries()) {
+        const span = document.createElement("span");
+        span.className = "pill";
+        span.textContent = `${ver}: ${count} জন`;
+        wrap.appendChild(span);
+      }
+    }
+
+    function renderUsers() {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = allUsers.filter((u) => {
+        if (!q) return true;
+        return (u.email || "").toLowerCase().includes(q)
+          || (u.displayName || "").toLowerCase().includes(q)
+          || (u.deviceModel || "").toLowerCase().includes(q)
+          || u.uid.toLowerCase().includes(q);
+      });
+
+      usersBody.replaceChildren();
+      for (const u of filtered) {
+        const tr = document.createElement("tr");
+
+        const th = document.createElement("th");
+        th.textContent = `${u.displayName || "নামহীন"}\n${u.email || u.uid}`;
+        th.style.whiteSpace = "pre-line";
+        tr.appendChild(th);
+
+        const tdVer = document.createElement("td");
+        tdVer.dataset.label = "ভার্সন";
+        tdVer.textContent = `${u.appVersion || "-"} (vc:${u.versionCode ?? "-"})`;
+        tr.appendChild(tdVer);
+
+        const tdDev = document.createElement("td");
+        tdDev.dataset.label = "ডিভাইস";
+        tdDev.textContent = `${u.deviceModel || "-"} • Android ${u.androidVersion || "-"}`;
+        tr.appendChild(tdDev);
+
+        const tdSeen = document.createElement("td");
+        tdSeen.dataset.label = "সর্বশেষ সক্রিয়";
+        tdSeen.textContent = formatTime(u.lastSeen);
+        tr.appendChild(tdSeen);
+
+        const tdState = document.createElement("td");
+        tdState.dataset.label = "অবস্থা";
+        const badge = document.createElement("span");
+        if (u.blocked) {
+          badge.className = "badge-blocked";
+          badge.textContent = u.blockedReason ? `ব্লকড (${u.blockedReason})` : "ব্লকড";
+        } else {
+          badge.className = "badge-ok";
+          badge.textContent = "সক্রিয়";
+        }
+        tdState.appendChild(badge);
+        tr.appendChild(tdState);
+
+        const tdAct = document.createElement("td");
+        tdAct.dataset.label = "অ্যাকশন";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = u.blocked ? "btn btn-ok" : "btn btn-danger";
+        btn.textContent = u.blocked ? "আনব্লক করুন" : "ব্লক করুন";
+        btn.addEventListener("click", () => openBlockModal(u));
+        tdAct.appendChild(btn);
+        tr.appendChild(tdAct);
+
+        usersBody.appendChild(tr);
+      }
+    }
+
+    function openBlockModal(user) {
+      pendingTargetUser = user;
+      const willBlock = !user.blocked;
+      $("blockDialogTitle").textContent = willBlock ? "ইউজার ব্লক করবেন?" : "ইউজার আনব্লক করবেন?";
+      $("blockDialogMeta").textContent = `${user.displayName || "ইউজার"} (${user.email || user.uid})`;
+      $("reasonWrap").classList.toggle("hidden", !willBlock);
+      $("blockReasonInput").value = willBlock ? (user.blockedReason || "") : "";
+      const confirmBtn = $("btnConfirmBlockAction");
+      confirmBtn.textContent = willBlock ? "ব্লক নিশ্চিত করুন" : "আনব্লক নিশ্চিত করুন";
+      confirmBtn.className = willBlock ? "btn btn-danger" : "btn btn-ok";
+      blockDialog.returnValue = "";
+      blockDialog.showModal();
+    }
+
+    blockDialog.addEventListener("close", async () => {
+      const choice = blockDialog.returnValue;
+      blockDialog.returnValue = "";
+      const target = pendingTargetUser;
+      pendingTargetUser = null;
+      if (choice !== "confirm" || !target) return;
+
+      const willBlock = !target.blocked;
+      const reason = $("blockReasonInput").value.trim();
+      try {
+        await updateDoc(doc(db, "users", target.uid), {
+          blocked: willBlock,
+          blockedReason: willBlock ? (reason || "অ্যাডমিনিস্ট্রেটর কর্তৃক ব্লক করা হয়েছে") : null,
+          blockedAt: willBlock ? serverTimestamp() : null
+        });
+        showBanner(willBlock ? `🚫 ${target.email || target.uid} ব্লক করা হয়েছে।` : `✅ ${target.email || target.uid} আনব্লক করা হয়েছে।`);
+      } catch (err) {
+        showBanner("অ্যাকশন ব্যর্থ হয়েছে: " + err.message, true);
+      }
+    });
+  </script>
+</body>
+</html>

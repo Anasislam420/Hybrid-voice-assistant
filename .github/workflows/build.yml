@@ -32,6 +32,20 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Decode google-services.json (if configured)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set +x
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\n\r ' | base64 --decode > app/google-services.json
+            chmod 600 app/google-services.json
+            echo "app/google-services.json decoded for build."
+          else
+            echo "GOOGLE_SERVICES_JSON secret not configured." >&2
+            exit 1
+          fi
+
       - name: Decode persistent signing keystore (if configured)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -93,6 +107,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
+
+      - name: Decode google-services.json for androidTest
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set +x
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\n\r ' | base64 --decode > app/google-services.json
+            chmod 600 app/google-services.json
+          fi
 
       - name: Enable KVM if available
         run: |

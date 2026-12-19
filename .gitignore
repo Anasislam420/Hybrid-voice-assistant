@@ -13,3 +13,4 @@ app/src/androidTest/assets/wakeword_test/
 *.jks
 *.keystore
 keystore.properties
+app/google-services.json

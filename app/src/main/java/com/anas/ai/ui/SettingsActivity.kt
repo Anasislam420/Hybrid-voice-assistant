@@ -199,10 +199,10 @@ class SettingsActivity : AppCompatActivity() {
                 header = "প্রাইভেসি",
                 items = listOf(
                     SettingsItem(
-                        title = "App Lock (PIN / ফিঙ্গারপ্রিন্ট)",
-                        subtitle = if (com.anas.ai.core.AppLockManager(this).isLockEnabled) "সুরক্ষা চালু আছে" else "PIN বা বায়োমেট্রিক লক সেট করুন",
+                        title = "App Lock, অ্যানালিটিক্স ও গোপনীয়তা নীতি",
+                        subtitle = if (com.anas.ai.core.AppLockManager(this).isLockEnabled) "সুরক্ষা চালু আছে • অ্যানালিটিক্স ও নীতি" else "PIN, ব্যবহার পরিসংখ্যান ও গোপনীয়তা নীতি",
                         iconRes = R.drawable.ic_glass_lock,
-                        keywords = "privacy app lock pin fingerprint প্রাইভেসি লক পিন"
+                        keywords = "privacy app lock pin fingerprint analytics crashlytics policy প্রাইভেসি লক পিন অ্যানালিটিক্স নীতি"
                     ) { openSection(SettingsDetailActivity.SEC_PRIVACY) }
                 )
             ),

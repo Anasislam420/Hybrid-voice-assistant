@@ -294,6 +294,7 @@ class SettingsDetailActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(10) }
             setOnClickListener {
                 engine.store.orbStyle = SecureKeyStore.ORB_STYLE_CHARACTER
+                app.accessController?.analytics?.logOrbStyleChanged(SecureKeyStore.ORB_STYLE_CHARACTER)
                 refreshSelection()
                 Toast.makeText(this@SettingsDetailActivity, "ক্যারেক্টার ছবি অর্ব নির্বাচিত", Toast.LENGTH_SHORT).show()
             }
@@ -310,6 +311,7 @@ class SettingsDetailActivity : AppCompatActivity() {
             ).apply { bottomMargin = dp(10) }
             setOnClickListener {
                 engine.store.orbStyle = SecureKeyStore.ORB_STYLE_EARTH
+                app.accessController?.analytics?.logOrbStyleChanged(SecureKeyStore.ORB_STYLE_EARTH)
                 refreshSelection()
                 Toast.makeText(this@SettingsDetailActivity, "প্রসিডিউরাল পৃথিবী নির্বাচিত", Toast.LENGTH_SHORT).show()
             }
@@ -326,6 +328,7 @@ class SettingsDetailActivity : AppCompatActivity() {
             )
             setOnClickListener {
                 engine.store.orbStyle = SecureKeyStore.ORB_STYLE_LOTTIE
+                app.accessController?.analytics?.logOrbStyleChanged(SecureKeyStore.ORB_STYLE_LOTTIE)
                 refreshSelection()
                 Toast.makeText(this@SettingsDetailActivity, "অ্যানিমেটেড পৃথিবী (Lottie) নির্বাচিত", Toast.LENGTH_SHORT).show()
             }
@@ -512,6 +515,7 @@ class SettingsDetailActivity : AppCompatActivity() {
         val tvA11y = addInfoText("", card1)
         addInfoText(getString(R.string.a11y_help), card1)
         addButton(getString(R.string.btn_open_a11y), true, card1) {
+            app.accessController?.analytics?.logAutomationEnabled("accessibility_opened")
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
@@ -539,7 +543,10 @@ class SettingsDetailActivity : AppCompatActivity() {
         val card = addCard(getString(R.string.sec_root))
         val tvRoot = addInfoText("", card)
         val swRoot = addSwitch(getString(R.string.root_switch), engine.store.rootEnabled, card)
-        swRoot.setOnCheckedChangeListener { _, checked -> engine.store.rootEnabled = checked }
+        swRoot.setOnCheckedChangeListener { _, checked ->
+            engine.store.rootEnabled = checked
+            if (checked) app.accessController?.analytics?.logAutomationEnabled("root")
+        }
 
         val swAuto = addSwitch(getString(R.string.root_auto_switch), engine.store.autoApproveRoot, card)
         swAuto.setOnCheckedChangeListener { _, checked -> engine.store.autoApproveRoot = checked }
@@ -740,6 +747,33 @@ class SettingsDetailActivity : AppCompatActivity() {
         swBio.setOnCheckedChangeListener { _, checked -> lock.isBiometricEnabled = checked }
 
         addInfoText("API কী Android Keystore (EncryptedSharedPreferences)-এ সংরক্ষিত থাকে। ওয়েক-ওয়ার্ড শোনার আগে কোনো অডিও নেটওয়ার্কে পাঠানো হয় না।", card)
+
+        val analyticsCard = addCard("ব্যবহার পরিসংখ্যান ও গোপনীয়তা নীতি")
+        val tracker = app.accessController?.analytics
+        val swAnalytics = addSwitch(
+            "ব্যবহার পরিসংখ্যান ও ক্র্যাশ রিপোর্ট শেয়ার করুন",
+            tracker?.isCollectionEnabled ?: true,
+            analyticsCard
+        )
+        swAnalytics.setOnCheckedChangeListener { _, checked ->
+            tracker?.setAnalyticsEnabled(checked)
+            Toast.makeText(
+                this,
+                if (checked) "ব্যবহার পরিসংখ্যান শেয়ার চালু হয়েছে" else "ব্যবহার পরিসংখ্যান ও ক্র্যাশ রিপোর্ট বন্ধ করা হয়েছে",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        addInfoText(
+            "এই সুইচ বন্ধ রাখলে Analytics ও Crashlytics ডেটা পাঠানো হবে না (শুধু অ্যাপের নিরাপত্তা/ব্লক/কিল-সুইচ যাচাই অব্যাহত থাকবে)। কোনো চ্যাট, ভয়েস বা স্ক্রিন কনটেন্ট কখনোই পাঠানো হয় না।",
+            analyticsCard
+        )
+        addButton("গোপনীয়তা নীতি পড়ুন (বাংলা / English)", false, analyticsCard) {
+            AlertDialog.Builder(this)
+                .setTitle("গোপনীয়তা নীতি / Privacy Policy")
+                .setMessage(com.anas.ai.access.AccessGateActivity.PRIVACY_POLICY_BILINGUAL)
+                .setPositiveButton("বন্ধ করুন", null)
+                .show()
+        }
     }
 
     private fun buildDataSection() {

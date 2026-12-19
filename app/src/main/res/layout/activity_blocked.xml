@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <com.anas.ai.ui.design.SkyPinkGradientBackgroundView
+        android:id="@+id/bgGradient"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="22dp">
+
+        <com.anas.ai.ui.design.GlassCardView
+            android:id="@+id/cardBlocked"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:glassCornerRadius="30dp"
+            app:glassTintedPink="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="24dp">
+
+                <ImageView
+                    android:id="@+id/ivBlockedIcon"
+                    android:layout_width="68dp"
+                    android:layout_height="68dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_lock" />
+
+                <TextView
+                    android:id="@+id/tvBlockedTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:text="অ্যাক্সেস বন্ধ"
+                    android:textColor="#13233F"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvBlockedMessage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_glass"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:padding="14dp"
+                    android:textColor="#4B5E7C"
+                    android:textSize="14sp" />
+
+                <ProgressBar
+                    android:id="@+id/progressBlocked"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="14dp"
+                    android:visibility="gone" />
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnBlockedPrimary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    app:gbIcon="@drawable/ic_glass_bolt"
+                    app:gbText="পুনরায় যাচাই করুন"
+                    app:gbVariant="primaryBlue" />
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnBlockedSignOut"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone"
+                    app:gbIcon="@drawable/ic_glass_user"
+                    app:gbText="অন্য অ্যাকাউন্টে সাইন-ইন করুন"
+                    app:gbVariant="glass" />
+            </LinearLayout>
+        </com.anas.ai.ui.design.GlassCardView>
+    </LinearLayout>
+</FrameLayout>

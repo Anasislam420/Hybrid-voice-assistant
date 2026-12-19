@@ -62,6 +62,7 @@ class ChatActivity : AppCompatActivity() {
         b.btnSend.setOnClickListener {
             val query = b.etMessage.text?.toString()?.trim().orEmpty()
             if (query.isNotEmpty()) {
+                (application as? com.anas.ai.AnasApp)?.accessController?.analytics?.logChatStarted(engine.store.personality.key)
                 engine.sendTextMessage(query)
                 b.etMessage.setText("")
             }

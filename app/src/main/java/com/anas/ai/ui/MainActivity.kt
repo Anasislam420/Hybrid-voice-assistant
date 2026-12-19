@@ -41,7 +41,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.anas.ai.AnasApp
 import com.anas.ai.R
+import com.anas.ai.access.AccessDecision
+import com.anas.ai.access.AccessGateActivity
+import com.anas.ai.access.BlockedActivity
 import com.anas.ai.character.CharacterManager
 import com.anas.ai.character.CharacterProfile
 import com.anas.ai.character.CharacterType
@@ -77,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private var appUnlockedForSession = false
     private var beruOverlayDismissedByBack = false
     private var lastObservedPersonality: Personality? = null
+    private var lastShownAnnouncement: String? = null
 
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
@@ -141,8 +146,57 @@ class MainActivity : AppCompatActivity() {
         setupBeruFullScreenOverlay()
         observeEngineFlows()
 
+        val ac = (application as? AnasApp)?.accessController
+        if (ac != null) {
+            val cur = ac.decision.value
+            if (!ac.hasAcceptedConsent() || cur is AccessDecision.RequireSignIn) {
+                startActivity(Intent(this, AccessGateActivity::class.java))
+                finish()
+                return
+            } else if (cur !is AccessDecision.Allow) {
+                startActivity(Intent(this, BlockedActivity::class.java))
+                finish()
+                return
+            }
+        }
+
         handleIntent(intent)
         maybePromptAppLock()
+        observeAccessGate()
+    }
+
+    private fun observeAccessGate() {
+        val ac = (application as? AnasApp)?.accessController ?: return
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ac.decision.collect { decision ->
+                    when (decision) {
+                        is AccessDecision.Allow -> {
+                            val note = decision.announcement.trim()
+                            if (note.isNotEmpty() && note != lastShownAnnouncement) {
+                                lastShownAnnouncement = note
+                                Toast.makeText(this@MainActivity, note, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        is AccessDecision.RequireSignIn -> {
+                            startActivity(Intent(this@MainActivity, AccessGateActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                            })
+                            finish()
+                        }
+                        is AccessDecision.AppDisabled,
+                        is AccessDecision.UserBlocked,
+                        is AccessDecision.UpdateRequired,
+                        is AccessDecision.OfflineVerificationRequired -> {
+                            startActivity(Intent(this@MainActivity, BlockedActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                            })
+                            finish()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun setupTopBarAndSidebar() {
@@ -691,6 +745,7 @@ class MainActivity : AppCompatActivity() {
             b.beruEdgeGlow.resumeAnimation()
         }
         vm.engine.resumeBeruBgmIfActive()
+        (application as? AnasApp)?.accessController?.analytics?.logScreenView("home")
         if (vm.engine.store.wakeWordEnabled &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             vm.engine.wakeWordState.value == com.anas.ai.wakeword.WakeWordSessionState.OFF

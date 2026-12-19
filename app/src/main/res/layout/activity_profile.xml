@@ -156,6 +156,68 @@
                         </LinearLayout>
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>
+
+                <!-- Google অ্যাকাউন্ট, সাইন-আউট ও ডেটা মুছুন কার্ড -->
+                <com.anas.ai.ui.design.GlassCardView
+                    android:id="@+id/cardGoogleAccount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    app:glassCornerRadius="26dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            android:id="@+id/tvGoogleAccHeader"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="Google অ্যাকাউন্ট ও ডেটা"
+                            android:textColor="#13233F"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvGoogleAccEmail"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:includeFontPadding="true"
+                            android:text="সাইন-ইন করা নেই"
+                            android:textColor="#4B5E7C"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <com.anas.ai.ui.design.GlassButtonView
+                                android:id="@+id/btnSignOut"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                app:gbIcon="@drawable/ic_glass_back"
+                                app:gbText="সাইন-আউট"
+                                app:gbVariant="glass" />
+
+                            <com.anas.ai.ui.design.GlassButtonView
+                                android:id="@+id/btnDeleteMyData"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                app:gbIcon="@drawable/ic_glass_shield"
+                                app:gbText="আমার ডেটা মুছুন"
+                                app:gbVariant="tintedPink" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.anas.ai.ui.design.GlassCardView>
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
 

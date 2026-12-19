@@ -1,0 +1,171 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid} (matches Firebase Auth request.auth.uid)
+    // Fields:
+    //   - email: string | null (optional, <= 254 chars, valid email or empty string)
+    //   - displayName: string | null (optional, <= 120 chars)
+    //   - createdAt: timestamp (required, immutable after create)
+    //   - lastSeen: timestamp (required)
+    //   - appVersion: string | null (optional, <= 64 chars)
+    //   - versionCode: int | null (optional, 0..2147483647)
+    //   - deviceModel: string | null (optional, <= 128 chars)
+    //   - androidVersion: string | int | null (optional, string <= 64 chars or API level int 1..1000)
+    //   - blocked: bool (required == false on owner create; immutable by owner on update; admin-managed)
+    //   - blockedReason: string | null (optional, null or '' on owner create; <= 500 chars; admin-managed)
+    //   - blockedAt: timestamp | null (optional, null on owner create; admin-managed)
+    //
+    // Collection: config
+    // Document ID: app (single public-to-authenticated configuration document)
+    // Fields:
+    //   - Admin-managed application configuration (schema managed by trusted admin).
+    //     Signed-in users may only get config/app; all writes and collection listing are admin-only.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && 'email' in request.auth.token
+        && request.auth.token.email == "ADMIN_EMAIL"
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data)
+        || data[field] == null
+        || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUserProfileTypes(data) {
+      return data.keys().hasOnly([
+               'email',
+               'displayName',
+               'createdAt',
+               'lastSeen',
+               'appVersion',
+               'versionCode',
+               'deviceModel',
+               'androidVersion',
+               'blocked',
+               'blockedReason',
+               'blockedAt'
+             ])
+        && data.keys().hasAll(['createdAt', 'lastSeen'])
+        && data.createdAt is timestamp
+        && data.lastSeen is timestamp
+        && (!('email' in data)
+            || data.email == null
+            || (data.email is string
+                && data.email.size() <= 254
+                && (data.email.size() == 0 || isValidEmail(data.email))))
+        && isValidOptionalNullableString(data, 'displayName', 120)
+        && isValidOptionalNullableString(data, 'appVersion', 64)
+        && (!('versionCode' in data)
+            || data.versionCode == null
+            || (data.versionCode is int && data.versionCode >= 0 && data.versionCode <= 2147483647))
+        && isValidOptionalNullableString(data, 'deviceModel', 128)
+        && (!('androidVersion' in data)
+            || data.androidVersion == null
+            || (data.androidVersion is string && data.androidVersion.size() <= 64)
+            || (data.androidVersion is int && data.androidVersion >= 1 && data.androidVersion <= 1000))
+        && (!('blocked' in data) || data.blocked is bool)
+        && isValidOptionalNullableString(data, 'blockedReason', 500)
+        && (!('blockedAt' in data) || data.blockedAt == null || data.blockedAt is timestamp);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile documents: owner-scoped CRUD with strict anti-tamper & admin management
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        || (isOwner(uid)
+            && request.resource.data.keys().hasOnly([
+                 'email',
+                 'displayName',
+                 'createdAt',
+                 'lastSeen',
+                 'appVersion',
+                 'versionCode',
+                 'deviceModel',
+                 'androidVersion',
+                 'blocked',
+                 'blockedReason',
+                 'blockedAt'
+               ])
+            && request.resource.data.keys().hasAll(['createdAt', 'lastSeen'])
+            && ('blocked' in request.resource.data && request.resource.data.blocked == false)
+            && (!('blockedReason' in request.resource.data)
+                || request.resource.data.blockedReason == null
+                || request.resource.data.blockedReason == '')
+            && (!('blockedAt' in request.resource.data)
+                || request.resource.data.blockedAt == null)
+            && isValidUserProfileTypes(request.resource.data));
+
+      allow update: if isAdmin()
+        || (isOwner(uid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                 'email',
+                 'displayName',
+                 'lastSeen',
+                 'appVersion',
+                 'versionCode',
+                 'deviceModel',
+                 'androidVersion'
+               ])
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                 'blocked',
+                 'blockedReason',
+                 'blockedAt',
+                 'createdAt'
+               ])
+            && isValidUserProfileTypes(request.resource.data));
+
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    // App configuration: signed-in users may read config/app; only verified admin may list or mutate
+    match /config/{docId} {
+      allow get: if (docId == 'app' && isSignedIn()) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

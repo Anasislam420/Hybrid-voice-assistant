@@ -12,6 +12,16 @@
   - Added Wake-Word Sensitivity (`Threshold`) SeekBar in `SettingsActivity` (`0.10..0.85`) + live `OpenWakeWordEngine.setThreshold(...)` + `WakeWordHubController.lastDetectionLatencyMs`.
   - Removed `app/src/debug/` (`WakeWordDebugTestActivity` second launcher icon + `hey_jarvis`/`alexa` debug assets ~2.1 MB) to keep APK clean and lightweight.
   - Added `HeyAnasModelStep5InstrumentedTest.kt` for CI emulator parity verification.
+- **Implemented (Beru Cinema Mode & Persistent CI Signing):**
+  - 5 character modes (`ASSISTANT` আলিয়া, `GIRLFRIEND` মারি, `ROOT_PRO` JARVIS, `COMIC` লিয়া, `BERU` শ্যাডো মার্শাল বিরু) + voice-triggered switching (`VoiceModeSwitcher`).
+  - Dedicated full-screen `BERU` video UI (`BeruVideoStageView`: unmuted `beru_entry.mp4` → seamless muted `beru_idle.mp4`), `BeruBgmController` with ducking, `AudioPlayer` `BassBoost`/`PresetReverb`, `BeruSfxController` (`SoundPool`), `BeruEdgeGlowView` violet VFX, `DeviceStatusProvider`, and progressive idle check-ins (`5s → 12s → 25s → 40s`).
+  - Restored `AvatarActivity` video avatar and fixed `LottieEarthOrbView` (`earth_orb.json`) on Home screen.
+  - Configured persistent `anas-release.jks` signing via GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) and dynamic `versionCode` (`10 + GITHUB_RUN_NUMBER`).
+- **Implemented (Firebase Access Gate, Telemetry & Admin Web Panel):**
+  - Package `com.anas.ai.access`: `AccessPolicyEvaluator`, `AccessStateCache` (`EncryptedSharedPreferences`, 7-day offline TTL + `elapsedRealtime` anti-rollback), `AuthManager` (Credential Manager Google Sign-In), `UserRepository` (`users/{uid}` & `config/app`), `AnalyticsTracker` (Analytics + Crashlytics UID-only with opt-out switch), `AccessController` (Firestore realtime listeners + hourly `lastSeen` + 6h WorkManager `AccessCheckWorker`), `AccessGateActivity` (Bengali consent + mandatory sign-in), `BlockedActivity` (global kill-switch / block / force-update / offline expiry lock).
+  - Firebase App Check (`PlayIntegrityAppCheckProviderFactory` in release, `DebugAppCheckProviderFactory` in debug).
+  - Updated `ProfileActivity` (Sign-Out & "Delete My Data") and `SettingsDetailActivity` (Analytics/Crashlytics switch + bilingual Privacy Policy).
+  - Security rules in `firestore.rules` + single-file glass `/admin/index.html` Web Admin Panel + `.github/workflows/deploy-admin.yml` + `firebase.json` + `ADMIN_GUIDE.md`.
 - **Implemented (UI Redesign — Complete):**
   - Central Glass Design System (`Theme.kt`, Light default sky-blue/soft-pink + deep navy text, separate Dark tokens, API 31+ blur + fallback, Bengali safe typography).
   - Procedural VFX Earth Globe (`ProceduralEarthGlobeView`: AGSL `RuntimeShader` API 33+ & Canvas fallback, terminator shade, clouds, stars, orbit rings, reactive to `OFFLINE`/`CONNECTING`/`LISTENING`/`SPEAKING`/`THINKING`, lifecycle-paused).
