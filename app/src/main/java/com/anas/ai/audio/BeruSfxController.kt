@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.SystemClock
 import android.util.Log
+import com.anas.ai.R
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -28,8 +29,8 @@ class BeruSfxController(private val context: Context) {
         if (initialized) return
         initialized = true
 
-        val thunderRes = context.resources.getIdentifier("beru_sfx_thunder", "raw", context.packageName)
-        val burstRes = context.resources.getIdentifier("beru_sfx_burst", "raw", context.packageName)
+        val thunderRes = resolveRaw("beru_sfx_thunder")
+        val burstRes = resolveRaw("beru_sfx_burst")
         if (thunderRes == 0 && burstRes == 0) {
             Log.i(TAG, "beru_sfx_thunder.mp3 / beru_sfx_burst.mp3 not found in res/raw; SFX pool disabled cleanly.")
             return
@@ -106,6 +107,15 @@ class BeruSfxController(private val context: Context) {
         burstSoundId = 0
         loadedIds.clear()
         initialized = false
+    }
+
+    private fun resolveRaw(name: String): Int {
+        try {
+            val field = R.raw::class.java.getField(name)
+            val id = field.getInt(null)
+            if (id != 0) return id
+        } catch (_: Throwable) {}
+        return context.resources.getIdentifier(name, "raw", context.packageName)
     }
 
     companion object {

@@ -455,9 +455,24 @@ class AssistantEngine(private val app: Application) {
         }
     }
 
-    /** বিরু এন্ট্রি ভিডিও সাউন্ডসহ চলার সময় BGM সাপ্রেস করে এবং শেষে স্বাভাবিক করে। */
+    /** বিরু এন্ট্রি ভিডিও সাউন্ডসহ চলার সময় BGM সাপ্রেস করে এবং শেষে/অনুপস্থিত থাকলে BGM চালু করে। */
     fun setBeruEntryVideoPlaying(playing: Boolean) {
         beruBgm.setSuppressed(playing)
+        if (!playing && store.personality == Personality.BERU) {
+            val duck = sessionActive && (!_isMicMuted.value || _state.value == AssistantState.SPEAKING)
+            beruBgm.startIfAvailable(initiallyDucked = duck)
+        }
+    }
+
+    fun pauseBeruBgmForLifecycle() {
+        beruBgm.pauseForLifecycle()
+    }
+
+    fun resumeBeruBgmIfActive() {
+        if (store.personality == Personality.BERU) {
+            val duck = sessionActive && (!_isMicMuted.value || _state.value == AssistantState.SPEAKING)
+            beruBgm.resumeForLifecycle(ducked = duck)
+        }
     }
 
     /** মোড বদলালে নতুন প্রম্পট ও কণ্ঠ নিয়ে সেশন আবার শুরু করে। */

@@ -690,6 +690,7 @@ class MainActivity : AppCompatActivity() {
             b.beruVideoStage.resumePlayback()
             b.beruEdgeGlow.resumeAnimation()
         }
+        vm.engine.resumeBeruBgmIfActive()
         if (vm.engine.store.wakeWordEnabled &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             vm.engine.wakeWordState.value == com.anas.ai.wakeword.WakeWordSessionState.OFF
@@ -767,6 +768,7 @@ class MainActivity : AppCompatActivity() {
         b.lottieEarthOrb.pauseOrb()
         b.beruVideoStage.pausePlayback()
         b.beruEdgeGlow.pauseAnimation()
+        vm.engine.pauseBeruBgmForLifecycle()
     }
 
     override fun onDestroy() {
