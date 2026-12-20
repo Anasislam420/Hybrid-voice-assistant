@@ -119,7 +119,7 @@ object OwnerVoiceEnrollDialog {
                     }
 
                     // Check minimum loudness so blank silence isn't enrolled
-                    val peakRms = computeChunkRms(pcm)
+                    val peakRms = AudioRecorder.rawRms(pcm)
                     if (peakRms < 0.008f) {
                         posBtn.isEnabled = true
                         refreshUi("⚠️ কণ্ঠ অনেক মৃদু ছিল (নীরব)। একটু জোরে স্পষ্ট করে বলুন।")
