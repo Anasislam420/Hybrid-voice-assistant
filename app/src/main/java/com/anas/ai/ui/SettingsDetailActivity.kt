@@ -55,6 +55,8 @@ import com.anas.ai.ui.design.GlassButtonView
 import com.anas.ai.ui.design.GlassCardView
 import com.anas.ai.ui.design.GlassNavHelper
 import com.anas.ai.ui.design.GlassScreenRouter
+import com.anas.ai.voiceid.OwnerVoiceEnrollDialog
+import com.anas.ai.voiceid.OwnerVoiceSensitivity
 import com.anas.ai.wakeword.WakeWordModelResolver
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
@@ -79,6 +81,19 @@ class SettingsDetailActivity : AppCompatActivity() {
     private var onResumeRefresh: (() -> Unit)? = null
     private var wakeSwitchRef: MaterialSwitch? = null
     private var wakeStatusRef: TextView? = null
+    private var pendingMicAction: (() -> Unit)? = null
+
+    private val micActionPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingMicAction
+        pendingMicAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            Toast.makeText(this, "ভয়েস রেকর্ড করার জন্য মাইক্রোফোন অনুমতি প্রয়োজন", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val wakeWordPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -449,7 +464,121 @@ class SettingsDetailActivity : AppCompatActivity() {
             runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
                 .onFailure { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
         }
+
+        val ownerCard = addCard("মালিকের কণ্ঠ সুরক্ষা (Owner Voice Lock)")
+        val ownerStore = engine.ownerVoiceStore
+        addInfoText(
+            "চালু থাকলে লাইভ কথা বলার সময় আশপাশের মানুষ বা ভিডিও/টিভির অচেনা কণ্ঠ ফিল্টার করে বাদ দেওয়া হবে।",
+            ownerCard
+        )
+        val swOwnerLock = addSwitch("শুধু মালিকের কণ্ঠ গ্রহণ করুন", ownerStore.ownerVoiceLockEnabled, ownerCard)
+        val tvOwnerStatus = addInfoText("", ownerCard)
+
+        fun runWithMicPermission(action: () -> Unit) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                action()
+            } else {
+                pendingMicAction = action
+                micActionPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+
+        fun refreshOwnerLock() {
+            val enrolled = ownerStore.hasEnrolledVoiceprint()
+            val enabled = ownerStore.ownerVoiceLockEnabled
+            val enrollInfo = if (enrolled) {
+                val sdf = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
+                val whenStr = if (ownerStore.enrolledAtMs > 0L) sdf.format(Date(ownerStore.enrolledAtMs)) else "সেভ করা আছে"
+                "সেভ করা আছে (${ownerStore.enrolledSampleCount} টি নমুনা • $whenStr)"
+            } else {
+                "এখনো যোগ করা হয়নি"
+            }
+            val activeInfo = when {
+                !enabled -> "নিষ্ক্রিয় (সব কণ্ঠ গ্রহণ করবে)"
+                !enrolled -> "সতর্কতা: সুরক্ষা চালু, কিন্তু আগে মালিকের কণ্ঠ যোগ করুন"
+                else -> "সক্রিয় (অচেনা কণ্ঠ ও ব্যাকগ্রাউন্ড ভিডিও ফিল্টার হবে)"
+            }
+            tvOwnerStatus.text = "অবস্থা: $activeInfo\nভয়েসপ্রিন্ট: $enrollInfo\nকঠোরতা: ${ownerStore.sensitivity.labelBn}"
+        }
+
+        onResumeRefresh = {
+            refreshWake()
+            refreshOwnerLock()
+        }
+
+        swOwnerLock.setOnCheckedChangeListener { _, checked ->
+            ownerStore.ownerVoiceLockEnabled = checked
+            if (checked) {
+                engine.liveSpeakerGate.warmUpIfEnabled()
+                if (!ownerStore.hasEnrolledVoiceprint()) {
+                    Toast.makeText(this, "এখন নিচে থেকে 'মালিকের কণ্ঠ যোগ করুন' চাপুন", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                engine.liveSpeakerGate.resetForNewSession()
+            }
+            refreshOwnerLock()
+        }
+
+        addInfoText("যাচাইয়ের কঠোরতা (Sensitivity):", ownerCard)
+        val sensList = OwnerVoiceSensitivity.entries
+        val spSens = addSpinner(sensList.map { it.labelBn }, sensList.indexOf(ownerStore.sensitivity), ownerCard)
+        spSens.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                val picked = sensList.getOrNull(pos) ?: return
+                if (ownerStore.sensitivity != picked) {
+                    ownerStore.sensitivity = picked
+                    refreshOwnerLock()
+                }
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+
+        addButton("মালিকের কণ্ঠ যোগ / আপডেট করুন (৩ বার)", true, ownerCard) {
+            runWithMicPermission {
+                OwnerVoiceEnrollDialog.showEnroll(
+                    context = this,
+                    scope = lifecycleScope,
+                    store = ownerStore,
+                    runner = engine.speakerModelRunner,
+                    onSaved = {
+                        swOwnerLock.isChecked = ownerStore.ownerVoiceLockEnabled
+                        engine.liveSpeakerGate.warmUpIfEnabled()
+                        refreshOwnerLock()
+                    }
+                )
+            }
+        }
+        addButton("লাইভ ভয়েস টেস্ট (মালিক বনাম অচেনা)", false, ownerCard) {
+            runWithMicPermission {
+                OwnerVoiceEnrollDialog.showLiveTest(
+                    context = this,
+                    scope = lifecycleScope,
+                    store = ownerStore,
+                    runner = engine.speakerModelRunner
+                )
+            }
+        }
+        addButton("ভয়েসপ্রিন্ট মুছুন", false, ownerCard) {
+            if (!ownerStore.hasEnrolledVoiceprint()) {
+                Toast.makeText(this, "কোনো সেভ করা ভয়েসপ্রিন্ট নেই", Toast.LENGTH_SHORT).show()
+                return@addButton
+            }
+            AlertDialog.Builder(this)
+                .setTitle("মালিকের ভয়েসপ্রিন্ট মুছবেন?")
+                .setMessage("মুছে ফেললে Owner Voice Lock স্বয়ংক্রিয়ভাবে বন্ধ হয়ে যাবে।")
+                .setPositiveButton("মুছুন") { _, _ ->
+                    ownerStore.clearOwnerVoiceprint()
+                    swOwnerLock.isChecked = false
+                    engine.liveSpeakerGate.resetForNewSession()
+                    refreshOwnerLock()
+                    Toast.makeText(this, "ভয়েসপ্রিন্ট মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("বাতিল", null)
+                .show()
+        }
+
         refreshWake()
+        refreshOwnerLock()
     }
 
     private fun buildModesSection() {

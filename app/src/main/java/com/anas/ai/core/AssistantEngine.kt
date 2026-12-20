@@ -32,6 +32,12 @@ import com.anas.ai.wakeword.WakeWordHubController
 import com.anas.ai.wakeword.WakeWordModelResolver
 import com.anas.ai.wakeword.WakeWordSessionState
 import com.anas.ai.wakeword.ZeroDropHandoffManager
+import com.anas.ai.voiceid.LiveSpeakerGate
+import com.anas.ai.voiceid.OwnerVoiceStore
+import com.anas.ai.voiceid.SpeakerGateStatus
+import com.anas.ai.voiceid.SpeakerGateUiState
+import com.anas.ai.voiceid.SpeakerModelRunner
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +106,12 @@ class AssistantEngine(private val app: Application) {
     private val _beruDramaticCue = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val beruDramaticCue: SharedFlow<Unit> = _beruDramaticCue.asSharedFlow()
     @Volatile private var beruIdleCountInSession = 0
+
+    val ownerVoiceStore = OwnerVoiceStore(app)
+    val speakerModelRunner = SpeakerModelRunner(app)
+    val liveSpeakerGate = LiveSpeakerGate(ownerVoiceStore, speakerModelRunner, scope)
+    val speakerGateStatus: StateFlow<SpeakerGateStatus> = liveSpeakerGate.status
+    private val wakeVerifyPending = AtomicBoolean(false)
 
     private val handoffManager = ZeroDropHandoffManager { nextState ->
         _wakeWordState.value = nextState
@@ -202,6 +214,8 @@ class AssistantEngine(private val app: Application) {
         VoiceService.start(app)
         VoiceService.cancelDeadMicNotification(app)
         routeToSpeaker()
+        liveSpeakerGate.resetForNewSession()
+        liveSpeakerGate.warmUpIfEnabled()
         player.setBeruVoiceEffectEnabled(store.personality == Personality.BERU)
         if (store.personality == Personality.BERU) {
             beruSfx.prepareIfAvailable()
@@ -349,8 +363,30 @@ class AssistantEngine(private val app: Application) {
             _error.value = app.getString(R.string.err_no_key)
             return
         }
-        // DETECTED: মাইক বন্ধ বা রিস্টার্ট না করেই রিং বাফারের ~1.5s অডিওসহ হ্যান্ডঅফ বাফারিং শুরু
         val preRoll = recorder.ringBuffer.readLastBytes(ZeroDropHandoffManager.WAKE_PREROLL_BYTES)
+        if (liveSpeakerGate.isLockActive()) {
+            if (!wakeVerifyPending.compareAndSet(false, true)) return
+            val verifyAudio = recorder.ringBuffer.readLastBytes(SpeakerModelRunner.INPUT_BYTES)
+            scope.launch(Dispatchers.Default) {
+                try {
+                    val isOwner = liveSpeakerGate.verifyPreRollForWakeWord(verifyAudio)
+                    if (isOwner && wakeWordEnabled && !sessionActive && !_wakeWordPausedForCall.value) {
+                        val latestPreRoll = recorder.ringBuffer.readLastBytes(ZeroDropHandoffManager.WAKE_PREROLL_BYTES)
+                        startWakeHandoffSession(modelName, score, latestPreRoll)
+                    } else if (!isOwner) {
+                        wakeWordEngine?.reset()
+                    }
+                } finally {
+                    wakeVerifyPending.set(false)
+                }
+            }
+            return
+        }
+        startWakeHandoffSession(modelName, score, preRoll)
+    }
+
+    private fun startWakeHandoffSession(modelName: String, score: Float, preRoll: ByteArray) {
+        // DETECTED: মাইক বন্ধ বা রিস্টার্ট না করেই রিং বাফারের ~1.5s অডিওসহ হ্যান্ডঅফ বাফারিং শুরু
         if (!handoffManager.onWakeWordDetected(preRoll)) return
 
         _error.value = null
@@ -363,7 +399,16 @@ class AssistantEngine(private val app: Application) {
         repo.addSystem("🎙 ওয়েক-ওয়ার্ড ($modelName: ${"%.2f".format(score)})")
 
         routeToSpeaker()
+        liveSpeakerGate.warmUpIfEnabled()
+        player.setBeruVoiceEffectEnabled(store.personality == Personality.BERU)
+        if (store.personality == Personality.BERU) {
+            beruSfx.prepareIfAvailable()
+        } else {
+            beruSfx.release()
+        }
         player.start(scope, speakerDevice)
+        handoffManager.onConnectingStarted()
+        VoiceService.refreshNotification(app)
         startConnectTimeoutWatchdog()
         scope.launch { connect() }
     }
@@ -510,6 +555,7 @@ class AssistantEngine(private val app: Application) {
         repo.endTurn()
         beruOutputTurnBuffer.setLength(0)
         beruIdleCountInSession = 0
+        liveSpeakerGate.resetForNewSession()
         syncBeruBgmDucking()
         if (wakeWordEnabled && !_wakeWordPausedForCall.value) {
             // সেশন শেষ হলেও ওয়েক-ওয়ার্ড লিসেনিংয়ের জন্য মাইক রিস্টার্ট না করে LISTENING-এ ফিরে যাওয়া
@@ -782,12 +828,54 @@ class AssistantEngine(private val app: Application) {
             _level.value = 0f
             return
         }
-        val data = frame.data
         val lvl = frame.visualLevel
         val st = _state.value
         if (st != AssistantState.SPEAKING) _level.value = lvl
         val now = SystemClock.elapsedRealtime()
-        if (frame.isAboveEnergyGate) {
+
+        // Wake-word LISTENING অবস্থায় স্থানীয়ভাবে ডিটেকশন চলে; নেটওয়ার্কে কিছুই যায় না।
+        // অ্যাসিস্ট্যান্ট কথা বলার সময় (বা বলার পর ৮০০ms পর্যন্ত) নিজের কণ্ঠে সেলফ-ট্রিগার রোধ করা হয়।
+        if (!sessionActive && wakeWordEnabled && !_wakeWordPausedForCall.value &&
+            handoffManager.state == WakeWordSessionState.LISTENING
+        ) {
+            if (st == AssistantState.SPEAKING || player.pendingMs() > 0 || now < suppressWakeUntilMs) {
+                return
+            }
+            wakeWordHub?.handleAudioFrame(frame, now)
+            return
+        }
+        if (st == AssistantState.SPEAKING) {
+            val strangerBlocked = liveSpeakerGate.isLockActive() &&
+                liveSpeakerGate.status.value.uiState == SpeakerGateUiState.STRANGER_BLOCKED
+            // হেডফোন থাকলে প্রতিধ্বনি নেই: সহজেই barge-in। তবে অচেনা কণ্ঠে barge-in ব্লক থাকবে।
+            val threshold = if (headset) 0.35f else 0.75f
+            if (!strangerBlocked && lvl > threshold) {
+                if (++bargeCount >= 5) {
+                    bargeCount = 0
+                    player.flush()
+                    _state.value = AssistantState.LISTENING
+                    spoke = true
+                    lastVoice = now
+                }
+            } else bargeCount = 0
+            // স্পিকারে AI-এর নিজের কণ্ঠের প্রতিধ্বনি সার্ভারে গেলে সার্ভার নিজেই AI-কে থামিয়ে দেয়;
+            // তাই হেডফোন ছাড়া AI বলার সময় মাইকের অডিও পাঠানো হয় না (half-duplex)।
+            if (!headset) return
+        }
+
+        val approved = liveSpeakerGate.processLiveFrame(
+            frame = frame,
+            ringBuffer = recorder.ringBuffer,
+            nowMs = now,
+            onStrangerBlocked = {
+                spoke = false
+            },
+            onApprovedChunk = { chunk ->
+                handoffManager.onAudioChunk(chunk) { sendChunk -> client.sendAudioDirect(sendChunk) }
+            }
+        )
+
+        if (frame.isAboveEnergyGate && (!liveSpeakerGate.isLockActive() || approved)) {
             lastVoice = now
             lastUserActivityMs = now
             idleTriggeredForTurn = false
@@ -801,34 +889,6 @@ class AssistantEngine(private val app: Application) {
                 spoke = true
             }
         }
-        // Wake-word LISTENING অবস্থায় স্থানীয়ভাবে ডিটেকশন চলে; নেটওয়ার্কে কিছুই যায় না।
-        // অ্যাসিস্ট্যান্ট কথা বলার সময় (বা বলার পর ৮০০ms পর্যন্ত) নিজের কণ্ঠে সেলফ-ট্রিগার রোধ করা হয়।
-        if (!sessionActive && wakeWordEnabled && !_wakeWordPausedForCall.value &&
-            handoffManager.state == WakeWordSessionState.LISTENING
-        ) {
-            if (st == AssistantState.SPEAKING || player.pendingMs() > 0 || now < suppressWakeUntilMs) {
-                return
-            }
-            wakeWordHub?.handleAudioFrame(frame, now)
-            return
-        }
-        if (st == AssistantState.SPEAKING) {
-            // হেডফোন থাকলে প্রতিধ্বনি নেই: সহজেই barge-in। স্পিকারে বললে শুধু বেশ জোরালো কণ্ঠে।
-            val threshold = if (headset) 0.35f else 0.75f
-            if (lvl > threshold) {
-                if (++bargeCount >= 5) {
-                    bargeCount = 0
-                    player.flush()
-                    _state.value = AssistantState.LISTENING
-                    spoke = true
-                    lastVoice = now
-                }
-            } else bargeCount = 0
-            // স্পিকারে AI-এর নিজের কণ্ঠের প্রতিধ্বনি সার্ভারে গেলে সার্ভার নিজেই AI-কে থামিয়ে দেয়;
-            // তাই হেডফোন ছাড়া AI বলার সময় মাইকের অডিও পাঠানো হয় না (half-duplex)।
-            if (!headset) return
-        }
-        handoffManager.onAudioChunk(data) { chunk -> client.sendAudioDirect(chunk) }
     }
 
     private var speakerDevice: AudioDeviceInfo? = null

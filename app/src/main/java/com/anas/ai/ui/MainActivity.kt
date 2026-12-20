@@ -63,6 +63,7 @@ import com.anas.ai.ui.design.GlassListItemView
 import com.anas.ai.ui.design.GlassNavHelper
 import com.anas.ai.ui.design.GlassScreenRouter
 import com.anas.ai.ui.view.BeruVideoStageView
+import com.anas.ai.voiceid.SpeakerGateUiState
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -360,6 +361,11 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+                launch {
+                    vm.engine.speakerGateStatus.collect {
+                        renderState(vm.state.value)
+                    }
+                }
             }
         }
     }
@@ -548,10 +554,16 @@ class MainActivity : AppCompatActivity() {
             b.bottomNav.setMicState(s != AssistantState.OFFLINE, vm.isMicMuted.value)
             updateBeruOverlayControls(s, vm.isMicMuted.value)
 
-            b.tvVoiceStateChip.text = if (vm.isMicMuted.value) {
-                "মাইক মিউট করা"
-            } else {
-                when (s) {
+            val gate = vm.engine.speakerGateStatus.value
+            b.tvVoiceStateChip.text = when {
+                vm.isMicMuted.value -> "মাইক মিউট করা"
+                s == AssistantState.LISTENING && gate.uiState == SpeakerGateUiState.STRANGER_BLOCKED ->
+                    "অচেনা কণ্ঠ ফিল্টার করা হচ্ছে…"
+                s == AssistantState.LISTENING && gate.uiState == SpeakerGateUiState.CHECKING ->
+                    "মালিকের কণ্ঠ যাচাই হচ্ছে…"
+                s == AssistantState.LISTENING && gate.uiState == SpeakerGateUiState.OWNER_ACTIVE ->
+                    "শুনছি… (মালিকের কণ্ঠ)"
+                else -> when (s) {
                     AssistantState.OFFLINE -> "ট্যাপ করে কথা বলুন"
                     AssistantState.CONNECTING -> "সংযোগ হচ্ছে…"
                     AssistantState.LISTENING -> "শুনছি…"

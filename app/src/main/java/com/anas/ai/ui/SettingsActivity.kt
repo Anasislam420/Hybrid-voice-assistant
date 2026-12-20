@@ -126,9 +126,16 @@ class SettingsActivity : AppCompatActivity() {
                     ) { openSection(SettingsDetailActivity.SEC_ORB_STYLE) },
                     SettingsItem(
                         title = "ভয়েস ইঞ্জিন ও ওয়েক-ওয়ার্ড",
-                        subtitle = "Hey Anas ($wakeState), থ্রেশহোল্ড, মডেল ইমপোর্ট ও ডিফল্ট অ্যাসিস্ট্যান্ট",
+                        subtitle = run {
+                            val lockState = when {
+                                engine.ownerVoiceStore.ownerVoiceLockEnabled && engine.ownerVoiceStore.hasEnrolledVoiceprint() -> "মালিকের কণ্ঠ লক চালু"
+                                engine.ownerVoiceStore.ownerVoiceLockEnabled -> "কণ্ঠ লক (ভয়েস যোগ করুন)"
+                                else -> "কণ্ঠ লক বন্ধ"
+                            }
+                            "Hey Anas ($wakeState), $lockState ও মডেল ইমপোর্ট"
+                        },
                         iconRes = R.drawable.ic_glass_mic,
-                        keywords = "voice wake word wakeword hey anas mic battery ভয়েস ওয়েক ওয়ার্ড"
+                        keywords = "voice wake word wakeword hey anas mic battery owner speaker lock ভয়েস ওয়েক ওয়ার্ড মালিক কণ্ঠ লক"
                     ) { openSection(SettingsDetailActivity.SEC_VOICE) },
                     SettingsItem(
                         title = "মোড ও সিক্রেট সেটিংস",
