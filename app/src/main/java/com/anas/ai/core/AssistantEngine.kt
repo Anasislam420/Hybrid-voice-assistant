@@ -407,8 +407,6 @@ class AssistantEngine(private val app: Application) {
             beruSfx.release()
         }
         player.start(scope, speakerDevice)
-        handoffManager.onConnectingStarted()
-        VoiceService.refreshNotification(app)
         startConnectTimeoutWatchdog()
         scope.launch { connect() }
     }

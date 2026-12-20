@@ -293,7 +293,7 @@ object OwnerVoiceEnrollDialog {
                 if (n > 0) {
                     out.write(chunk, 0, n)
                     val slice = if (n == chunk.size) chunk else chunk.copyOf(n)
-                    onRms(AudioRecorder.rms(slice))
+                    onRms(AudioRecorder.rawRms(slice))
                 } else {
                     break
                 }
@@ -305,18 +305,5 @@ object OwnerVoiceEnrollDialog {
         }
         val bytes = out.toByteArray()
         if (bytes.size >= SpeakerModelRunner.MIN_PCM_BYTES) bytes else null
-    }
-
-    private fun computeChunkRms(pcm: ByteArray): Float {
-        if (pcm.size < 2) return 0f
-        var sumSq = 0.0
-        val count = pcm.size / 2
-        for (i in 0 until count) {
-            val lo = pcm[i * 2].toInt() and 0xFF
-            val hi = pcm[i * 2 + 1].toInt()
-            val norm = ((hi shl 8) or lo) / 32768.0
-            sumSq += norm * norm
-        }
-        return kotlin.math.sqrt(sumSq / count).toFloat()
     }
 }
