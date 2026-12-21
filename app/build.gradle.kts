@@ -53,6 +53,7 @@ android {
         getByName("debug") {
             enableV1Signing = true
             enableV2Signing = true
+            enableV3Signing = true
         }
         if (hasPersistentKeystore) {
             create("persistent") {
@@ -62,6 +63,7 @@ android {
                 keyPassword = envKeyPassword
                 enableV1Signing = true
                 enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }

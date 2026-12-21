@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -71,17 +73,25 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle :app:assembleDebug :app:assembleRelease
 
-      - name: Verify APK signing & manifest badging
+      - name: Verify APK signing, zipalign & manifest badging
         run: |
           BT="$ANDROID_HOME/build-tools/35.0.0"
-          echo "=== Verifying Debug APK Signature (v1/v2) ==="
-          "$BT/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
-          echo "=== Verifying Release APK Signature (v1/v2) ==="
-          "$BT/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          echo "=== Verifying Debug APK Alignment ==="
+          "$BT/zipalign" -c 4 app/build/outputs/apk/debug/app-debug.apk
+          echo "Debug APK zipalign PASSED"
+          echo "=== Verifying Release APK Alignment ==="
+          "$BT/zipalign" -c 4 app/build/outputs/apk/release/app-release.apk
+          echo "Release APK zipalign PASSED"
+          echo "=== Verifying Debug APK Signature (v1/v2/v3) ==="
+          "$BT/apksigner" verify --min-sdk-version 21 --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+          echo "=== Verifying Release APK Signature (v1/v2/v3) ==="
+          "$BT/apksigner" verify --min-sdk-version 21 --verbose app/build/outputs/apk/release/app-release.apk
           echo "=== Debug APK Badging (SDK / Permissions / Package) ==="
           "$BT/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | head -n 45
-          echo "=== Debug APK Checksum ==="
-          sha256sum app/build/outputs/apk/debug/app-debug.apk
+          echo "=== Release APK Badging (SDK / Package) ==="
+          "$BT/aapt" dump badging app/build/outputs/apk/release/app-release.apk | head -n 15
+          echo "=== APK Checksums ==="
+          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk
 
       - name: Report APK sizes
         run: |
@@ -92,6 +102,29 @@ jobs:
         with:
           name: ANAS-AI-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ANAS-AI-release-apk
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Publish direct APK downloads (no ZIP wrapper)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ANAS-AI-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk ANAS-AI-release.apk
+          if gh release view latest-build >/dev/null 2>&1; then
+            gh release upload latest-build ANAS-AI-release.apk ANAS-AI-debug.apk --clobber
+            gh release edit latest-build --notes "Latest CI APKs from commit $GITHUB_SHA (Run #$GITHUB_RUN_NUMBER). Download ANAS-AI-release.apk or ANAS-AI-debug.apk directly without ZIP extraction."
+          else
+            gh release create latest-build ANAS-AI-release.apk ANAS-AI-debug.apk \
+              --prerelease \
+              --target "$GITHUB_SHA" \
+              --title "ANAS AI Latest CI Build" \
+              --notes "Latest CI APKs from commit $GITHUB_SHA (Run #$GITHUB_RUN_NUMBER). Download ANAS-AI-release.apk or ANAS-AI-debug.apk directly without ZIP extraction."
+          fi
+          rm -f ANAS-AI-debug.apk ANAS-AI-release.apk
 
   emulator-parity:
     needs: build
