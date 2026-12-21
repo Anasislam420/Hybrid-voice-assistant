@@ -16,8 +16,11 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
-/** Gemini Live আউটপুট: 24 kHz, mono, PCM 16-bit। flush() দিয়ে barge-in-এ সঙ্গে সঙ্গে থামানো যায়। */
-class AudioPlayer(private val onLevel: (Float) -> Unit) {
+/** Gemini Live আউটপুট: 24 kHz, mono, PCM 16-bit। লো-লেটেন্সি স্ট্রিমিং ও তাৎক্ষণিক flush() সাপোর্টসহ। */
+class AudioPlayer(
+    private val onLevel: (Float) -> Unit,
+    private val onRenderPcm24k: ((ByteArray) -> Unit)? = null
+) {
     private var track: AudioTrack? = null
     private var bassBoost: BassBoost? = null
     private var presetReverb: PresetReverb? = null
@@ -32,8 +35,8 @@ class AudioPlayer(private val onLevel: (Float) -> Unit) {
         synchronized(lock) {
             if (job?.isActive == true) return
             val minBuf = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            // Low-latency target: 2x minBuf (approx 80-120ms), with safe fallback to 500ms
-            val lowLatencyBuf = if (minBuf > 0) max(minBuf * 2, 4096) else RATE
+            // লো-লেটেন্সি স্ট্রিমিং বাফার: প্রথম চাঙ্ক আসা মাত্রই ~40–60ms বাফারসহ সরাসরি প্লেব্যাক
+            val lowLatencyBuf = if (minBuf > 0) max(minBuf, 2048) else RATE / 8
             val t = try {
                 AudioTrack.Builder()
                     .setAudioAttributes(
@@ -47,6 +50,7 @@ class AudioPlayer(private val onLevel: (Float) -> Unit) {
                     )
                     .setBufferSizeInBytes(lowLatencyBuf)
                     .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                     .build()
             } catch (_: Throwable) {
                 // Safe fallback to legacy buffer size if device HAL rejects low-latency buffer
@@ -75,6 +79,7 @@ class AudioPlayer(private val onLevel: (Float) -> Unit) {
             val q = queue
             job = scope.launch(Dispatchers.IO) {
                 for (chunk in q) {
+                    onRenderPcm24k?.invoke(chunk)
                     VoiceLatencyTracker.onAudioTrackFirstWriteStart()
                     val written = t.write(chunk, 0, chunk.size)
                     val head = try { t.playbackHeadPosition } catch (_: Exception) { 0 }

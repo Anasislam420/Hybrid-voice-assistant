@@ -51,11 +51,15 @@ class ZeroDropHandoffManager(
     }
 
     /**
-     * সরাসরি ম্যানুয়াল সেশন শুরুর জন্য (`OFF -> CONNECTING`)।
+     * সরাসরি ম্যানুয়াল সেশন শুরুর জন্য (`OFF/LISTENING -> CONNECTING`)।
+     * মাইক আগে থেকেই চালু থাকলে [preRollBytes] প্রি-রোলও কানেকশন ওপেন হওয়ার সাথে সাথেই ফ্লাশ হয়।
      */
-    fun startManualConnecting(): Boolean = synchronized(lock) {
+    fun startManualConnecting(preRollBytes: ByteArray = ByteArray(0)): Boolean = synchronized(lock) {
         clearBufferLocked()
         lastError = null
+        if (preRollBytes.isNotEmpty()) {
+            enqueueChunkedLocked(preRollBytes)
+        }
         transitionLocked(WakeWordSessionState.CONNECTING)
         true
     }

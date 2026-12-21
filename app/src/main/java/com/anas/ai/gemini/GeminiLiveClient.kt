@@ -122,6 +122,21 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                 "sessionResumption",
                 JSONObject().apply { resumptionHandle?.let { put("handle", it) } },
             )
+            .put(
+                "realtimeInputConfig",
+                JSONObject()
+                    .put(
+                        "automaticActivityDetection",
+                        JSONObject()
+                            .put("disabled", false)
+                            .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
+                            .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
+                            .put("prefixPaddingMs", 100)
+                            .put("silenceDurationMs", 280),
+                    )
+                    .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
+                    .put("turnCoverage", "TURN_INCLUDES_ONLY_ACTIVITY"),
+            )
         if (tools.length() > 0) {
             setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
         }
@@ -222,6 +237,13 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         ws.send(json)
     }
 
+    /** শূন্য-অ্যালোকেশন নীরব ফ্রেম পাঠায় যাতে অচেনা কণ্ঠ বা মিউটের সময় সার্ভার-VAD টার্ন আটকে না থাকে। */
+    fun sendSilenceChunk() {
+        val ws = socket ?: return
+        if (!ready) return
+        ws.send(SILENCE_FRAME_JSON)
+    }
+
     /**
      * শুধুমাত্র সক্রিয় modeId-এর পূর্ববর্তী কথোপকথন (শেষ ১৫-২০টি বার্তা) সেশন কনটেক্সট হিসেবে পাঠায়।
      */
@@ -306,5 +328,9 @@ class GeminiLiveClient(private val http: OkHttpClient) {
 
     companion object {
         private const val MAX_PRE_ROLL_FRAMES = 100 // ~4 seconds at 40ms per frame
+        private val SILENCE_FRAME_JSON: String by lazy {
+            val zeros = Base64.encodeToString(ByteArray(1280), Base64.NO_WRAP)
+            "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"$zeros\"}}}"
+        }
     }
 }

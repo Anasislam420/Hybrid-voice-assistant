@@ -18,6 +18,8 @@ import com.anas.ai.audio.AudioPlayer
 import com.anas.ai.audio.AudioRecorder
 import com.anas.ai.audio.BeruBgmController
 import com.anas.ai.audio.BeruSfxController
+import com.anas.ai.audio.DualEchoCanceller
+import com.anas.ai.audio.SmartTurnDetector
 import com.anas.ai.automation.AutomationCapabilityChecker
 import com.anas.ai.automation.AutomationCoordinator
 import com.anas.ai.automation.ToolDispatcher
@@ -53,6 +55,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -66,6 +70,12 @@ class AssistantEngine(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val http: OkHttpClient = OkHttpClient.Builder()
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 32
+            maxRequestsPerHost = 16
+        })
+        .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
+        .connectTimeout(5, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
@@ -78,7 +88,12 @@ class AssistantEngine(private val app: Application) {
 
     private val client = GeminiLiveClient(http)
     private val recorder = AudioRecorder()
-    private val player = AudioPlayer { lvl -> if (_state.value == AssistantState.SPEAKING) _level.value = lvl }
+    private val dualEchoCanceller = DualEchoCanceller()
+    private val smartTurnDetector = SmartTurnDetector()
+    private val player = AudioPlayer(
+        onLevel = { lvl -> if (_state.value == AssistantState.SPEAKING) _level.value = lvl },
+        onRenderPcm24k = { pcm24k -> dualEchoCanceller.onPlaybackChunk24k(pcm24k, SystemClock.elapsedRealtime()) }
+    )
 
     private val _state = MutableStateFlow(AssistantState.OFFLINE)
     val state: StateFlow<AssistantState> = _state.asStateFlow()
@@ -175,15 +190,15 @@ class AssistantEngine(private val app: Application) {
     init {
         scope.launch { client.events.collect { handle(it) } }
         scope.launch {
-            // "ভাবছি" অবস্থা: ব্যবহারকারী কথা বলে ~০.৬৫ সেকেন্ড চুপ থাকলে (অপ্টিমাইজড ৫০ms পোলিং সহ)।
+            // স্মার্ট অন-ডিভাইস Turn Detection (~280–480ms অ্যাডাপ্টিভ বিরতি, 30ms দ্রুত পোলিং)
             while (true) {
-                delay(50)
-                if (sessionActive && _state.value == AssistantState.LISTENING && spoke &&
-                    SystemClock.elapsedRealtime() - lastVoice > 650
-                ) {
-                    val silencePause = SystemClock.elapsedRealtime() - lastVoice
-                    VoiceLatencyTracker.onClientSilenceDetected(silencePause)
-                    _state.value = AssistantState.THINKING
+                delay(30)
+                if (sessionActive && _state.value == AssistantState.LISTENING && spoke) {
+                    val decision = smartTurnDetector.evaluateTurnEnd(SystemClock.elapsedRealtime())
+                    if (decision.shouldTriggerThink) {
+                        VoiceLatencyTracker.onClientSilenceDetected(decision.silenceDurationMs)
+                        _state.value = AssistantState.THINKING
+                    }
                 }
             }
         }
@@ -210,7 +225,10 @@ class AssistantEngine(private val app: Application) {
         idleTriggeredForTurn = false
         lastUserActivityMs = SystemClock.elapsedRealtime()
         client.resumptionHandle = null
-        handoffManager.startManualConnecting()
+        smartTurnDetector.reset()
+        dualEchoCanceller.onPlaybackFlushed()
+        val tapPreRoll = if (wakeWordEnabled) recorder.ringBuffer.readLastBytes(MANUAL_PREROLL_BYTES) else ByteArray(0)
+        handoffManager.startManualConnecting(tapPreRoll)
         VoiceService.start(app)
         VoiceService.cancelDeadMicNotification(app)
         routeToSpeaker()
@@ -399,6 +417,8 @@ class AssistantEngine(private val app: Application) {
         repo.addSystem("🎙 ওয়েক-ওয়ার্ড ($modelName: ${"%.2f".format(score)})")
 
         routeToSpeaker()
+        smartTurnDetector.reset()
+        dualEchoCanceller.onPlaybackFlushed()
         liveSpeakerGate.warmUpIfEnabled()
         player.setBeruVoiceEffectEnabled(store.personality == Personality.BERU)
         if (store.personality == Personality.BERU) {
@@ -553,6 +573,8 @@ class AssistantEngine(private val app: Application) {
         repo.endTurn()
         beruOutputTurnBuffer.setLength(0)
         beruIdleCountInSession = 0
+        smartTurnDetector.reset()
+        dualEchoCanceller.reset()
         liveSpeakerGate.resetForNewSession()
         syncBeruBgmDucking()
         if (wakeWordEnabled && !_wakeWordPausedForCall.value) {
@@ -750,6 +772,8 @@ class AssistantEngine(private val app: Application) {
             LiveEvent.Interrupted -> {
                 VoiceLatencyTracker.onTurnInterrupted()
                 player.flush()
+                dualEchoCanceller.onPlaybackFlushed()
+                smartTurnDetector.onNewTurnListening()
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 voiceUtteranceBuffer.setLength(0)
                 beruOutputTurnBuffer.setLength(0)
@@ -757,8 +781,10 @@ class AssistantEngine(private val app: Application) {
                 if (sessionActive) _state.value = AssistantState.LISTENING
             }
             LiveEvent.TurnComplete -> scope.launch {
-                while (player.pendingMs() > 0) delay(50)
-                delay(250)
+                while (player.pendingMs() > 0) delay(20)
+                delay(80)
+                dualEchoCanceller.onPlaybackFlushed()
+                smartTurnDetector.onNewTurnListening()
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 VoiceLatencyTracker.onPlaybackComplete()
                 voiceUtteranceBuffer.setLength(0)
@@ -826,9 +852,7 @@ class AssistantEngine(private val app: Application) {
             _level.value = 0f
             return
         }
-        val lvl = frame.visualLevel
         val st = _state.value
-        if (st != AssistantState.SPEAKING) _level.value = lvl
         val now = SystemClock.elapsedRealtime()
 
         // Wake-word LISTENING অবস্থায় স্থানীয়ভাবে ডিটেকশন চলে; নেটওয়ার্কে কিছুই যায় না।
@@ -836,36 +860,88 @@ class AssistantEngine(private val app: Application) {
         if (!sessionActive && wakeWordEnabled && !_wakeWordPausedForCall.value &&
             handoffManager.state == WakeWordSessionState.LISTENING
         ) {
+            if (st != AssistantState.SPEAKING) _level.value = frame.visualLevel
             if (st == AssistantState.SPEAKING || player.pendingMs() > 0 || now < suppressWakeUntilMs) {
                 return
             }
             wakeWordHub?.handleAudioFrame(frame, now)
             return
         }
+
+        // ডুয়াল ইকো-ক্যান্সেলেশন (Hardware AEC + Software NLMS + Double-Talk)
+        val isPlaybackActive = st == AssistantState.SPEAKING || player.pendingMs() > 0
+        val aecRes = dualEchoCanceller.processMicFrame(
+            micPcm16k = frame.data,
+            nowMs = now,
+            isSpeakerOutputActive = isPlaybackActive,
+            headsetConnected = headset
+        )
+        val vad = smartTurnDetector.processFrame(aecRes.cleanedPcm, now)
+        val cleanedVisual = kotlin.math.min(1f, aecRes.cleanRms * 5.0f)
+        if (st != AssistantState.SPEAKING) {
+            _level.value = cleanedVisual
+        }
+
         if (st == AssistantState.SPEAKING) {
             val strangerBlocked = liveSpeakerGate.isLockActive() &&
                 liveSpeakerGate.status.value.uiState == SpeakerGateUiState.STRANGER_BLOCKED
-            // হেডফোন থাকলে প্রতিধ্বনি নেই: সহজেই barge-in। তবে অচেনা কণ্ঠে barge-in ব্লক থাকবে।
-            val threshold = if (headset) 0.35f else 0.75f
-            if (!strangerBlocked && lvl > threshold) {
-                if (++bargeCount >= 5) {
+            val userInterrupting = if (headset) {
+                !strangerBlocked && (aecRes.cleanRms >= 0.045f || vad.isSpeech)
+            } else {
+                // হেডফোন ছাড়াও ডাবল-টক ডিটেক্টর আসল মানুষের কণ্ঠ ধরলে ~80ms-এ তাৎক্ষণিক Barge-in
+                !strangerBlocked && aecRes.isNearEndDoubleTalk
+            }
+
+            if (userInterrupting) {
+                if (++bargeCount >= BARGE_IN_FRAMES) {
                     bargeCount = 0
                     player.flush()
+                    dualEchoCanceller.onPlaybackFlushed()
+                    smartTurnDetector.onNewTurnListening()
                     _state.value = AssistantState.LISTENING
                     spoke = true
                     lastVoice = now
+                    VoiceLatencyTracker.onUserSpeechStart()
+                    // বাফার করা শেষ ~200ms ইন্টারাপ্টিং কণ্ঠ সাথে সাথে সার্ভারে পাঠানো যেন প্রথম শব্দ না কাটে
+                    val interruptPreRoll = recorder.ringBuffer.readLastBytes(BARGE_IN_PREROLL_BYTES)
+                    if (interruptPreRoll.size > frame.data.size && handoffManager.state == WakeWordSessionState.SESSION) {
+                        var off = 0
+                        val limit = interruptPreRoll.size - frame.data.size
+                        while (off < limit) {
+                            val end = minOf(off + AudioRecorder.MIN_BUFFER_BYTES / 10, limit)
+                            client.sendAudioDirect(interruptPreRoll.copyOfRange(off, end))
+                            off = end
+                        }
+                    }
+                    // ব্রেক না করে বর্তমান ফ্রেমটিও নিচের লাইনে সরাসরি স্ট্রিম করা
+                } else {
+                    if (!headset) return
                 }
-            } else bargeCount = 0
-            // স্পিকারে AI-এর নিজের কণ্ঠের প্রতিধ্বনি সার্ভারে গেলে সার্ভার নিজেই AI-কে থামিয়ে দেয়;
-            // তাই হেডফোন ছাড়া AI বলার সময় মাইকের অডিও পাঠানো হয় না (half-duplex)।
-            if (!headset) return
+            } else {
+                bargeCount = 0
+                if (!headset) return
+            }
+        }
+
+        val effectiveFrame = if (aecRes.cleanedPcm === frame.data && vad.isSpeech == frame.isAboveEnergyGate) {
+            frame
+        } else {
+            AudioFrame(
+                data = aecRes.cleanedPcm,
+                visualLevel = cleanedVisual,
+                rawRms = aecRes.cleanRms,
+                isAboveEnergyGate = vad.isSpeech || aecRes.cleanRms >= AudioRecorder.ENERGY_GATE_RMS
+            )
         }
 
         val approved = liveSpeakerGate.processLiveFrame(
-            frame = frame,
+            frame = effectiveFrame,
             ringBuffer = recorder.ringBuffer,
             nowMs = now,
             onStrangerBlocked = {
+                if (spoke) {
+                    client.sendSilenceChunk()
+                }
                 spoke = false
             },
             onApprovedChunk = { chunk ->
@@ -873,12 +949,12 @@ class AssistantEngine(private val app: Application) {
             }
         )
 
-        if (frame.isAboveEnergyGate && (!liveSpeakerGate.isLockActive() || approved)) {
+        if (effectiveFrame.isAboveEnergyGate && (!liveSpeakerGate.isLockActive() || approved)) {
             lastVoice = now
             lastUserActivityMs = now
             idleTriggeredForTurn = false
             beruIdleCountInSession = 0
-            if (st == AssistantState.LISTENING) {
+            if (_state.value == AssistantState.LISTENING) {
                 if (!spoke) {
                     VoiceLatencyTracker.onUserSpeechStart()
                 } else {
@@ -962,6 +1038,9 @@ class AssistantEngine(private val app: Application) {
         const val MAX_BERU_IDLE_STREAK = 4
         const val LONG_GAP_MS = 30 * 60_000L
         const val POST_SPEECH_ECHO_SUPPRESS_MS = 800L
+        const val MANUAL_PREROLL_BYTES = 12_800 // ~400ms lookback when mic already warm
+        const val BARGE_IN_FRAMES = 2 // 80ms fast full-duplex barge-in
+        const val BARGE_IN_PREROLL_BYTES = 6_400 // ~200ms replay on barge-in
 
         fun beruIdleDelayMsForStreak(streak: Int): Long =
             BERU_IDLE_SCHEDULE_MS[streak.coerceIn(0, BERU_IDLE_SCHEDULE_MS.lastIndex)]
