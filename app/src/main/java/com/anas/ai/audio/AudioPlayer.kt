@@ -4,14 +4,18 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import android.media.audiofx.BassBoost
 import android.media.audiofx.PresetReverb
+import android.os.Process
 import android.util.Log
 import com.anas.ai.core.VoiceLatencyTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
@@ -25,9 +29,13 @@ class AudioPlayer(
     private var bassBoost: BassBoost? = null
     private var presetReverb: PresetReverb? = null
     @Volatile private var beruVoiceEffectEnabled = false
+    @Volatile private var girlfriendHumanizationEnabled = false
+    @Volatile private var targetSpeedRatio = 1.0f
+    @Volatile private var targetPitchRatio = 1.0f
     private var queue = Channel<ByteArray>(Channel.UNLIMITED)
     private var job: Job? = null
     private val pendingBytes = AtomicLong(0)
+    private val totalFramesWritten = AtomicLong(0)
     private val lock = Any()
 
     /** [preferred] দিলে (যেমন বিল্ট-ইন স্পিকার) আউটপুট জোর করে সেদিকে যায়, ইয়ারপিসে নয়। */
@@ -35,8 +43,8 @@ class AudioPlayer(
         synchronized(lock) {
             if (job?.isActive == true) return
             val minBuf = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            // লো-লেটেন্সি স্ট্রিমিং বাফার: প্রথম চাঙ্ক আসা মাত্রই ~40–60ms বাফারসহ সরাসরি প্লেব্যাক
-            val lowLatencyBuf = if (minBuf > 0) max(minBuf, 2048) else RATE / 8
+            // লো-লেটেন্সি স্ট্রিমিং বাফার: ~40–60ms বাফারসহ সরাসরি প্লেব্যাক (২৪ kHz mono PCM16 = 48 bytes/ms)
+            val lowLatencyBuf = if (minBuf > 0) max(minBuf, 1920) else RATE / 8
             val t = try {
                 AudioTrack.Builder()
                     .setAudioAttributes(
@@ -72,18 +80,31 @@ class AudioPlayer(
             preferred?.let { t.setPreferredDevice(it) }
             t.play()
             track = t
+            totalFramesWritten.set(0)
             if (beruVoiceEffectEnabled) {
                 applyBeruVoiceEffectsLocked(t)
+            }
+            if (girlfriendHumanizationEnabled) {
+                applyGirlfriendProsodyLocked(t)
             }
             queue = Channel(Channel.UNLIMITED)
             val q = queue
             job = scope.launch(Dispatchers.IO) {
+                runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
                 for (chunk in q) {
                     onRenderPcm24k?.invoke(chunk)
                     VoiceLatencyTracker.onAudioTrackFirstWriteStart()
-                    val written = t.write(chunk, 0, chunk.size)
+                    var offset = 0
+                    var lastWritten = 0
+                    while (offset < chunk.size && isActive) {
+                        val w = t.write(chunk, offset, chunk.size - offset)
+                        if (w <= 0) break
+                        offset += w
+                        lastWritten = w
+                        totalFramesWritten.addAndGet((w / 2).toLong())
+                    }
                     val head = try { t.playbackHeadPosition } catch (_: Exception) { 0 }
-                    VoiceLatencyTracker.onAudioTrackFirstWriteDone(written, head)
+                    VoiceLatencyTracker.onAudioTrackFirstWriteDone(offset.takeIf { it > 0 } ?: lastWritten, head)
                     if (head > 0) {
                         VoiceLatencyTracker.onPlaybackObserved(head)
                     }
@@ -99,8 +120,27 @@ class AudioPlayer(
         queue.trySend(pcm)
     }
 
-    /** কিউয়ে বাকি অডিওর আনুমানিক সময় (মি.সে.)। 24000 Hz × 2 বাইট = 48 বাইট/মি.সে.। */
-    fun pendingMs(): Long = max(0, pendingBytes.get()) / 48
+    /** কিউয়ে থাকা চাঙ্ক + AudioTrack হার্ডওয়্যার বাফারে বাকি থাকা প্লেব্যাকের মোট সময় (মি.সে.)। */
+    fun pendingMs(): Long {
+        val queueMs = max(0L, pendingBytes.get()) / 48L
+        val t = track ?: return queueMs
+        val hwMs = try {
+            val head = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+            val unplayedFrames = (totalFramesWritten.get() - head).coerceIn(0L, RATE.toLong() * 2L)
+            (unplayedFrames * 1000L) / RATE
+        } catch (_: Throwable) {
+            0L
+        }
+        return queueMs + hwMs
+    }
+
+    /** কিউ ও AudioTrack হার্ডওয়্যার বাফারের সব অডিও শেষ শব্দ পর্যন্ত বাজা অবধি অপেক্ষা করে। */
+    suspend fun awaitDrain(maxWaitMs: Long = 10_000L) {
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        while (pendingMs() > 0L && System.currentTimeMillis() < deadline) {
+            delay(20L)
+        }
+    }
 
     /** চলমান ও অপেক্ষমাণ সব অডিও বাতিল। */
     fun flush() {
@@ -112,6 +152,7 @@ class AudioPlayer(
                     it.pause()
                     it.flush()
                     it.play()
+                    totalFramesWritten.set(it.playbackHeadPosition.toLong() and 0xFFFFFFFFL)
                 } catch (_: Exception) {}
             }
         }
@@ -129,6 +170,7 @@ class AudioPlayer(
             }
             track = null
             pendingBytes.set(0)
+            totalFramesWritten.set(0)
         }
     }
 
@@ -142,6 +184,43 @@ class AudioPlayer(
             } else {
                 releaseAudioEffectsLocked(t)
             }
+        }
+    }
+
+    /** গার্লফ্রেন্ড মোডে ডাইনামিক প্রোসোডি (Speed ও Pitch টিউনিং) চালু/বন্ধ করে। */
+    fun setGirlfriendVoiceHumanization(enabled: Boolean) {
+        synchronized(lock) {
+            girlfriendHumanizationEnabled = enabled
+            if (!enabled) {
+                targetSpeedRatio = 1.0f
+                targetPitchRatio = 1.0f
+            }
+            val t = track ?: return
+            applyGirlfriendProsodyLocked(t)
+        }
+    }
+
+    /** আবেগ ও সময় অনুযায়ী কথার গতি (-8%..+5%) ও কোমল পিচ সমন্বয় করে। */
+    fun updateGirlfriendProsody(speedRatio: Float, pitchRatio: Float) {
+        synchronized(lock) {
+            if (!girlfriendHumanizationEnabled) return
+            targetSpeedRatio = speedRatio.coerceIn(0.88f, 1.12f)
+            targetPitchRatio = pitchRatio.coerceIn(0.92f, 1.08f)
+            val t = track ?: return
+            applyGirlfriendProsodyLocked(t)
+        }
+    }
+
+    private fun applyGirlfriendProsodyLocked(t: AudioTrack) {
+        try {
+            val speed = if (girlfriendHumanizationEnabled) targetSpeedRatio else 1.0f
+            val pitch = if (girlfriendHumanizationEnabled) targetPitchRatio else 1.0f
+            val params = PlaybackParams()
+                .setSpeed(speed)
+                .setPitch(pitch)
+            t.playbackParams = params
+        } catch (err: Throwable) {
+            Log.w(TAG, "PlaybackParams unavailable on device HAL: ${err.message}")
         }
     }
 

@@ -62,6 +62,7 @@ import com.anas.ai.ui.design.AnasTheme
 import com.anas.ai.ui.design.GlassListItemView
 import com.anas.ai.ui.design.GlassNavHelper
 import com.anas.ai.ui.design.GlassScreenRouter
+import com.anas.ai.ui.design.PersonalityAvatarHelper
 import com.anas.ai.ui.view.BeruVideoStageView
 import com.anas.ai.voiceid.SpeakerGateUiState
 import kotlinx.coroutines.launch
@@ -477,6 +478,7 @@ class MainActivity : AppCompatActivity() {
                 val pill = GlassListItemView(this).apply {
                     setTitle(entry.title)
                     setIcon(entry.iconRes)
+                    setSoftPastelAccent(AnasTheme.sidebarPastelAccent(entry.id))
                     setSelectedItem(entry.id == selectedSidebarId, bluePinkGradient = true)
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -526,6 +528,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateMoodCard(lastUserText: String?) {
         val personality = vm.engine.store.personality
+        PersonalityAvatarHelper.bindCircularAvatar(
+            b.ivMoodPersonaAvatar,
+            glowContainer = null,
+            personality = personality,
+            strokeWidthDp = 1.2f
+        )
         b.tvMoodTitle.text = when (personality) {
             Personality.GIRLFRIEND -> "স্নেহময়ী"
             Personality.COMIC -> "ফুরফুরে (লিয়া)"
@@ -582,19 +590,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showPersonalityChooser() {
-        val items = Personality.entries
-        AlertDialog.Builder(this)
-            .setTitle(R.string.mode_title)
-            .setSingleChoiceItems(
-                items.map { it.labelBn }.toTypedArray(),
-                items.indexOf(vm.engine.store.personality)
-            ) { d, which ->
-                d.dismiss()
-                vm.engine.switchMode(items[which])
-                updateMoodCard(vm.messages.value.lastOrNull { it.role == Role.USER }?.text)
-                renderState(vm.state.value)
-            }
-            .show()
+        PersonalityAvatarHelper.showPersonalityChooserDialog(
+            context = this,
+            current = vm.engine.store.personality,
+            title = getString(R.string.mode_title)
+        ) { picked ->
+            vm.engine.switchMode(picked)
+            updateMoodCard(vm.messages.value.lastOrNull { it.role == Role.USER }?.text)
+            renderState(vm.state.value)
+        }
     }
 
     private fun showNotificationSummaryDialog() {

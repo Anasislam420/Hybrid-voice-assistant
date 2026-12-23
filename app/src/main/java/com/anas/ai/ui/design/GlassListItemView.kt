@@ -35,6 +35,7 @@ class GlassListItemView @JvmOverloads constructor(
         private set
     private var showChevron: Boolean = true
     private var useBluePinkHighlight: Boolean = false
+    private var pastelAccent: SoftPastelAccent? = null
     private var currentTokens: AnasColorTokens = AnasTheme.tokens
 
     init {
@@ -138,8 +139,14 @@ class GlassListItemView @JvmOverloads constructor(
         applyTokens(currentTokens)
     }
 
+    fun setSoftPastelAccent(accent: SoftPastelAccent?) {
+        pastelAccent = accent
+        applyTokens(currentTokens)
+    }
+
     override fun applyTokens(tokens: AnasColorTokens) {
         currentTokens = tokens
+        val accent = pastelAccent
         if (selectedItem) {
             background = if (useBluePinkHighlight) {
                 AnasTheme.buildSelectedBluePinkPillDrawable(context, cornerRadiusDp, tokens)
@@ -156,6 +163,27 @@ class GlassListItemView @JvmOverloads constructor(
             ivChevron.imageTintList = ColorStateList.valueOf(tokens.textOnAccent)
             elevation = AnasTheme.dp(context, AnasDimensionTokens.SELECTED_PILL_ELEVATION_DP)
             translationZ = AnasTheme.dp(context, 2f)
+        } else if (accent != null) {
+            background = AnasTheme.buildSoftPastel3DCardDrawable(context, cornerRadiusDp, accent, tokens)
+            elevation = AnasTheme.dp(context, 7.5f)
+            translationZ = AnasTheme.dp(context, 0.5f)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                outlineAmbientShadowColor = accent.shadowTint
+                outlineSpotShadowColor = accent.shadowTint
+            }
+            badgeContainer.background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(accent.badgeTop, accent.badgeBottom)
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(AnasTheme.dpInt(context, 1f), 0xCCFFFFFF.toInt())
+            }
+            ivIcon.imageTintList = ColorStateList.valueOf(
+                if (AnasTheme.currentMode == AnasThemeMode.DARK) tokens.textOnAccent else accent.iconTint
+            )
+            tvTitle.setTextColor(tokens.textPrimary)
+            tvSubtitle.setTextColor(tokens.textSecondary)
+            ivChevron.imageTintList = ColorStateList.valueOf(accent.iconTint)
         } else {
             super.applyTokens(tokens)
             elevation = AnasTheme.dp(context, 6f)

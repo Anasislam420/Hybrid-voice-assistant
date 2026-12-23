@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Ignore
 import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
@@ -18,6 +19,7 @@ import kotlin.math.sqrt
 
 class OwnerVoiceVerificationTest {
 
+    @Ignore("owner_voice_model.tflite ও owner_cohort.bin সাময়িকভাবে APK থেকে বাদ দেওয়া হয়েছে")
     @Test
     fun bundledCohortAssetHasValidMayaCoh1HeaderAnd200x192Vectors() {
         val assetFile = listOf(

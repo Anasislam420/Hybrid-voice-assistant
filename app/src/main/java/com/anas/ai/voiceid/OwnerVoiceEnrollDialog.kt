@@ -28,7 +28,7 @@ import java.util.Locale
 object OwnerVoiceEnrollDialog {
 
     private val PROMPTS_BN = listOf(
-        "হ্যালো আনাস, আজকের আবহাওয়া কেমন আছে?",
+        "হ্যালো, আজকের আবহাওয়া কেমন আছে?",
         "আমার ফোনের সব কাজ এখন থেকে তুমি সামলাবে",
         "আমি তোমার মালিক বলছি, শুধু আমার কণ্ঠই চিনবে"
     )
@@ -40,6 +40,14 @@ object OwnerVoiceEnrollDialog {
         runner: SpeakerModelRunner,
         onSaved: () -> Unit
     ) {
+        if (!SpeakerModelRunner.OWNER_VOICE_MODEL_ENABLED) {
+            Toast.makeText(
+                context,
+                "মালিকের কণ্ঠ যাচাইয়ের মডেলটি APK সাইজ কমানোর জন্য সাময়িকভাবে বন্ধ রাখা হয়েছে।",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val t = AnasTheme.tokens
         val dp = { v: Int -> (v * context.resources.displayMetrics.density).toInt() }
 
@@ -167,6 +175,14 @@ object OwnerVoiceEnrollDialog {
         store: OwnerVoiceStore,
         runner: SpeakerModelRunner
     ) {
+        if (!SpeakerModelRunner.OWNER_VOICE_MODEL_ENABLED) {
+            Toast.makeText(
+                context,
+                "মালিকের কণ্ঠ যাচাইয়ের মডেলটি সাময়িকভাবে বন্ধ রাখা হয়েছে।",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val ownerEmb = store.loadOwnerEmbedding()
         if (ownerEmb == null) {
             Toast.makeText(context, "প্রথমে মালিকের কণ্ঠ যোগ করুন।", Toast.LENGTH_SHORT).show()

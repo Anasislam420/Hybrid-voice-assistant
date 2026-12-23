@@ -53,7 +53,10 @@ class LiveSpeakerGate(
     private val _status = MutableStateFlow(SpeakerGateStatus())
     val status: StateFlow<SpeakerGateStatus> = _status.asStateFlow()
 
-    fun isLockActive(): Boolean = store.ownerVoiceLockEnabled && store.hasEnrolledVoiceprint()
+    fun isLockActive(): Boolean =
+        SpeakerModelRunner.OWNER_VOICE_MODEL_ENABLED &&
+            store.ownerVoiceLockEnabled &&
+            store.hasEnrolledVoiceprint()
 
     fun warmUpIfEnabled() {
         if (isLockActive()) {
@@ -94,7 +97,11 @@ class LiveSpeakerGate(
         onStrangerBlocked: () -> Unit,
         onApprovedChunk: (ByteArray) -> Unit
     ): Boolean {
-        val ownerEmb = if (store.ownerVoiceLockEnabled) store.loadOwnerEmbedding() else null
+        val ownerEmb = if (SpeakerModelRunner.OWNER_VOICE_MODEL_ENABLED && store.ownerVoiceLockEnabled) {
+            store.loadOwnerEmbedding()
+        } else {
+            null
+        }
         if (ownerEmb == null) {
             if (_status.value.uiState != SpeakerGateUiState.BYPASS) {
                 _status.value = SpeakerGateStatus(SpeakerGateUiState.BYPASS)
@@ -203,6 +210,7 @@ class LiveSpeakerGate(
 
     /** Wake-word ট্রিগারের সময় প্রি-রোল অডিও মালিকের কি না তা ব্লক না করে যাচাই করে। */
     fun verifyPreRollForWakeWord(preRollPcm: ByteArray): Boolean {
+        if (!SpeakerModelRunner.OWNER_VOICE_MODEL_ENABLED) return true
         val ownerEmb = if (store.ownerVoiceLockEnabled) store.loadOwnerEmbedding() else null
         if (ownerEmb == null) return true
         val res = runner.verify(preRollPcm, ownerEmb, store.sensitivity) ?: return true

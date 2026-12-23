@@ -137,7 +137,7 @@ class WhatsAppAutomationControllerTest {
             assertEquals(5 * 60 * 1000L, task.timeoutMs)
             assertEquals("শুভ সকাল, কেমন আছেন?", task.initialMessage)
 
-            assertTrue("Status updates should contain 'আনাস'", statusUpdates.any { it.contains("আনাস") })
+            assertTrue("Status updates should contain 'বস'", statusUpdates.any { it.contains("বস") })
         } finally {
             controller.destroy()
         }
@@ -337,7 +337,7 @@ class WhatsAppAutomationControllerTest {
             assertEquals(ConversationTaskState.STOPPED, task.state)
             assertEquals("User said থামো", task.stopReason)
 
-            assertTrue(statusUpdates.any { it.contains("আনাস") && it.contains("বন্ধ করা হয়েছে") })
+            assertTrue(statusUpdates.any { it.contains("বস") && it.contains("বন্ধ করা হয়েছে") })
         } finally {
             controller.destroy()
         }
@@ -369,7 +369,7 @@ class WhatsAppAutomationControllerTest {
 
             assertEquals(ConversationTaskState.STOPPED, task.state)
             assertEquals("Inactivity timeout", task.stopReason)
-            assertTrue(statusUpdates.any { it.contains("আনাস") && it.contains("বিরতিতে রয়েছে") })
+            assertTrue(statusUpdates.any { it.contains("বস") && it.contains("বিরতিতে রয়েছে") })
         } finally {
             controller.destroy()
         }
@@ -413,7 +413,7 @@ class WhatsAppAutomationControllerTest {
             controller.handleIncomingNotification(incomingMessage)
 
             assertEquals(ConversationTaskState.COMPLETED, task.state)
-            assertTrue(statusUpdates.any { it.contains("আনাস") && it.contains("কথোপকথন শেষ হয়েছে") })
+            assertTrue(statusUpdates.any { it.contains("বস") && it.contains("কথোপকথন শেষ হয়েছে") })
         } finally {
             controller.destroy()
         }

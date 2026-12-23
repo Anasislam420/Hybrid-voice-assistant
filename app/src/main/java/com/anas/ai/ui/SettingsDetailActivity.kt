@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.anas.ai.AnasApp
 import com.anas.ai.R
+import com.anas.ai.audio.MicNoiseGateLevel
 import com.anas.ai.automation.AutomationCapabilityChecker
 import com.anas.ai.bridge.aurelia.AureliaPermissionStateManager
 import com.anas.ai.bridge.aurelia.AureliaVoiceResponseHandler
@@ -55,8 +56,10 @@ import com.anas.ai.ui.design.GlassButtonView
 import com.anas.ai.ui.design.GlassCardView
 import com.anas.ai.ui.design.GlassNavHelper
 import com.anas.ai.ui.design.GlassScreenRouter
+import com.anas.ai.ui.design.PersonalityAvatarHelper
 import com.anas.ai.voiceid.OwnerVoiceEnrollDialog
 import com.anas.ai.voiceid.OwnerVoiceSensitivity
+import com.anas.ai.voiceid.SpeakerModelRunner
 import com.anas.ai.wakeword.WakeWordModelResolver
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
@@ -282,6 +285,23 @@ class SettingsDetailActivity : AppCompatActivity() {
                 btnSaveKey.isEnabled = true
             }
         }
+
+        val searchCard = addCard("রিয়েল-টাইম ইন্টারনেট সার্চ")
+        addInfoText(
+            "চালু থাকলে কথা বলার সময় প্রয়োজনে Gemini Live স্বয়ংক্রিয়ভাবে ইন্টারনেট সার্চ করে আজকের খবর, আবহাওয়া, স্কোর ও সাম্প্রতিক তথ্য দেবে।",
+            searchCard
+        )
+        val swGoogleSearch = addSwitch(
+            "লাইভ ইন্টারনেট সার্চ (Google Search)",
+            engine.store.enableGoogleSearchGrounding,
+            searchCard
+        )
+        swGoogleSearch.setOnCheckedChangeListener { _, checked ->
+            engine.store.enableGoogleSearchGrounding = checked
+            if (engine.state.value != com.anas.ai.core.AssistantState.OFFLINE) {
+                Toast.makeText(this, "পরিবর্তন পরবর্তী ভয়েস সেশন থেকে কার্যকর হবে", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun buildOrbStyleSection() {
@@ -295,13 +315,30 @@ class SettingsDetailActivity : AppCompatActivity() {
 
         fun refreshSelection() {
             val style = engine.store.orbStyle
-            optCharacter.setSelectedItem(style != SecureKeyStore.ORB_STYLE_EARTH && style != SecureKeyStore.ORB_STYLE_LOTTIE, bluePinkGradient = true)
+            optLottie.setSelectedItem(style != SecureKeyStore.ORB_STYLE_CHARACTER && style != SecureKeyStore.ORB_STYLE_EARTH, bluePinkGradient = true)
+            optCharacter.setSelectedItem(style == SecureKeyStore.ORB_STYLE_CHARACTER, bluePinkGradient = true)
             optEarth.setSelectedItem(style == SecureKeyStore.ORB_STYLE_EARTH, bluePinkGradient = true)
-            optLottie.setSelectedItem(style == SecureKeyStore.ORB_STYLE_LOTTIE, bluePinkGradient = true)
         }
 
+        optLottie = com.anas.ai.ui.design.GlassListItemView(this).apply {
+            setTitle("নীল-বেগুনি ওয়েভ অর্ব (ডিফল্ট)")
+            setSubtitle("ক্লিন অ্যানিমেটেড রিং ওয়েভ অর্ব ও আকাশি-গোলাপি আভা")
+            setIcon(R.drawable.ic_glass_bolt)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+            setOnClickListener {
+                engine.store.orbStyle = SecureKeyStore.ORB_STYLE_LOTTIE
+                app.accessController?.analytics?.logOrbStyleChanged(SecureKeyStore.ORB_STYLE_LOTTIE)
+                refreshSelection()
+                Toast.makeText(this@SettingsDetailActivity, "নীল-বেগুনি ওয়েভ অর্ব নির্বাচিত", Toast.LENGTH_SHORT).show()
+            }
+        }
+        optLottie.applyTokens(t)
+
         optCharacter = com.anas.ai.ui.design.GlassListItemView(this).apply {
-            setTitle("ক্যারেক্টার ছবি (ডিফল্ট)")
+            setTitle("ক্যারেক্টার ছবি")
             setSubtitle("বৃত্তাকার হলোগ্রাফিক রিং ফ্রেমের ভেতর আপনার ক্যারেক্টারের ছবি")
             setIcon(R.drawable.ic_glass_user)
             layoutParams = LinearLayout.LayoutParams(
@@ -324,7 +361,7 @@ class SettingsDetailActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
+            )
             setOnClickListener {
                 engine.store.orbStyle = SecureKeyStore.ORB_STYLE_EARTH
                 app.accessController?.analytics?.logOrbStyleChanged(SecureKeyStore.ORB_STYLE_EARTH)
@@ -334,38 +371,34 @@ class SettingsDetailActivity : AppCompatActivity() {
         }
         optEarth.applyTokens(t)
 
-        optLottie = com.anas.ai.ui.design.GlassListItemView(this).apply {
-            setTitle("অ্যানিমেটেড পৃথিবী (Lottie)")
-            setSubtitle("গ্লো-আভাযুক্ত লাইভ Lottie পৃথিবী অ্যানিমেশন")
-            setIcon(R.drawable.ic_glass_bolt)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            setOnClickListener {
-                engine.store.orbStyle = SecureKeyStore.ORB_STYLE_LOTTIE
-                app.accessController?.analytics?.logOrbStyleChanged(SecureKeyStore.ORB_STYLE_LOTTIE)
-                refreshSelection()
-                Toast.makeText(this@SettingsDetailActivity, "অ্যানিমেটেড পৃথিবী (Lottie) নির্বাচিত", Toast.LENGTH_SHORT).show()
-            }
-        }
-        optLottie.applyTokens(t)
-
+        card.addView(optLottie)
         card.addView(optCharacter)
         card.addView(optEarth)
-        card.addView(optLottie)
         refreshSelection()
     }
 
     private fun buildPersonaSection() {
         val card1 = addCard(getString(R.string.sec_personality))
         val items = Personality.entries
-        val spPers = addSpinner(items.map { it.labelBn }, items.indexOf(engine.store.personality).coerceAtLeast(0), card1)
-        spPers.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                if (items[pos] != engine.store.personality) engine.switchMode(items[pos])
+        val rowCards = mutableMapOf<Personality, GlassCardView>()
+        for (p in items) {
+            lateinit var cardRow: GlassCardView
+            cardRow = PersonalityAvatarHelper.buildModeRowView(
+                context = this,
+                personality = p,
+                selected = p == engine.store.personality
+            ) {
+                if (p != engine.store.personality) engine.switchMode(p)
+                rowCards.forEach { (mode, row) ->
+                    PersonalityAvatarHelper.styleModeRowCard(row, mode, mode == engine.store.personality)
+                }
             }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
+            rowCards[p] = cardRow
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            card1.addView(cardRow, lp)
         }
 
         val card2 = addCard("AI অ্যাভাটার ও চরিত্র")
@@ -454,6 +487,23 @@ class SettingsDetailActivity : AppCompatActivity() {
         }
         card.addView(sb)
 
+        addInfoText("মাইক নয়েজ ও দূরের ভয়েস ফিল্টার (Noise Gate):", card)
+        val noiseLevels = MicNoiseGateLevel.entries
+        val spNoiseGate = addSpinner(
+            noiseLevels.map { it.labelBn },
+            noiseLevels.indexOf(engine.store.micNoiseGateLevel).coerceAtLeast(0),
+            card
+        )
+        spNoiseGate.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                val picked = noiseLevels.getOrNull(pos) ?: return
+                if (engine.store.micNoiseGateLevel != picked) {
+                    engine.updateMicNoiseGateLevel(picked)
+                }
+            }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+
         addButton("কাস্টম .tflite মডেল ইমপোর্ট", true, card) { importModelLauncher.launch(arrayOf("*/*")) }
         addButton("ব্যাটারি অপ্টিমাইজেশন ছাড়", false, card) {
             runCatching {
@@ -467,11 +517,20 @@ class SettingsDetailActivity : AppCompatActivity() {
 
         val ownerCard = addCard("মালিকের কণ্ঠ সুরক্ষা (Owner Voice Lock)")
         val ownerStore = engine.ownerVoiceStore
+        val modelEnabled = SpeakerModelRunner.OWNER_VOICE_MODEL_ENABLED
         addInfoText(
-            "চালু থাকলে লাইভ কথা বলার সময় আশপাশের মানুষ বা ভিডিও/টিভির অচেনা কণ্ঠ ফিল্টার করে বাদ দেওয়া হবে।",
+            if (modelEnabled) {
+                "চালু থাকলে লাইভ কথা বলার সময় আশপাশের মানুষ বা ভিডিও/টিভির অচেনা কণ্ঠ ফিল্টার করে বাদ দেওয়া হবে।"
+            } else {
+                "APK সাইজ কমানোর জন্য ভারী কণ্ঠ-শনাক্তকরণ মডেলটি সাময়িকভাবে এই বিল্ড থেকে সরানো হয়েছে (পরের বিল্ডে আবার যুক্ত হবে)।"
+            },
             ownerCard
         )
-        val swOwnerLock = addSwitch("শুধু মালিকের কণ্ঠ গ্রহণ করুন", ownerStore.ownerVoiceLockEnabled, ownerCard)
+        val swOwnerLock = addSwitch(
+            "শুধু মালিকের কণ্ঠ গ্রহণ করুন",
+            modelEnabled && ownerStore.ownerVoiceLockEnabled,
+            ownerCard
+        ).apply { isEnabled = modelEnabled }
         val tvOwnerStatus = addInfoText("", ownerCard)
 
         fun runWithMicPermission(action: () -> Unit) {
@@ -484,6 +543,10 @@ class SettingsDetailActivity : AppCompatActivity() {
         }
 
         fun refreshOwnerLock() {
+            if (!modelEnabled) {
+                tvOwnerStatus.text = "অবস্থা: সাময়িকভাবে নিষ্ক্রিয় (পরের আপডেটে যুক্ত হবে)"
+                return
+            }
             val enrolled = ownerStore.hasEnrolledVoiceprint()
             val enabled = ownerStore.ownerVoiceLockEnabled
             val enrollInfo = if (enrolled) {
@@ -522,6 +585,7 @@ class SettingsDetailActivity : AppCompatActivity() {
         addInfoText("যাচাইয়ের কঠোরতা (Sensitivity):", ownerCard)
         val sensList = OwnerVoiceSensitivity.entries
         val spSens = addSpinner(sensList.map { it.labelBn }, sensList.indexOf(ownerStore.sensitivity), ownerCard)
+        spSens.isEnabled = modelEnabled
         spSens.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 val picked = sensList.getOrNull(pos) ?: return
@@ -533,7 +597,7 @@ class SettingsDetailActivity : AppCompatActivity() {
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
 
-        addButton("মালিকের কণ্ঠ যোগ / আপডেট করুন (৩ বার)", true, ownerCard) {
+        val btnEnroll = addButton("মালিকের কণ্ঠ যোগ / আপডেট করুন (৩ বার)", true, ownerCard) {
             runWithMicPermission {
                 OwnerVoiceEnrollDialog.showEnroll(
                     context = this,
@@ -548,7 +612,8 @@ class SettingsDetailActivity : AppCompatActivity() {
                 )
             }
         }
-        addButton("লাইভ ভয়েস টেস্ট (মালিক বনাম অচেনা)", false, ownerCard) {
+        btnEnroll.isEnabled = modelEnabled
+        val btnLiveTest = addButton("লাইভ ভয়েস টেস্ট (মালিক বনাম অচেনা)", false, ownerCard) {
             runWithMicPermission {
                 OwnerVoiceEnrollDialog.showLiveTest(
                     context = this,
@@ -558,7 +623,8 @@ class SettingsDetailActivity : AppCompatActivity() {
                 )
             }
         }
-        addButton("ভয়েসপ্রিন্ট মুছুন", false, ownerCard) {
+        btnLiveTest.isEnabled = modelEnabled
+        val btnClearVoice = addButton("ভয়েসপ্রিন্ট মুছুন", false, ownerCard) {
             if (!ownerStore.hasEnrolledVoiceprint()) {
                 Toast.makeText(this, "কোনো সেভ করা ভয়েসপ্রিন্ট নেই", Toast.LENGTH_SHORT).show()
                 return@addButton
@@ -576,6 +642,7 @@ class SettingsDetailActivity : AppCompatActivity() {
                 .setNegativeButton("বাতিল", null)
                 .show()
         }
+        btnClearVoice.isEnabled = modelEnabled
 
         refreshWake()
         refreshOwnerLock()

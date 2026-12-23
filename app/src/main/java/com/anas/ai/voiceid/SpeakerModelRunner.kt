@@ -40,6 +40,10 @@ class SpeakerModelRunner(private val context: Context) {
     private val outputScratch = FloatArray(EMBEDDING_DIM)
 
     fun ensureLoaded(): Boolean {
+        if (!OWNER_VOICE_MODEL_ENABLED) {
+            // ভারী ReDimNet2 মডেল (~25.8 MB) সাময়িকভাবে APK থেকে বাদ দেওয়া হয়েছে
+            return false
+        }
         synchronized(modelLock) {
             if (loaded && interpreter != null) return true
             return try {
@@ -136,6 +140,8 @@ class SpeakerModelRunner(private val context: Context) {
 
     companion object {
         private const val TAG = "SpeakerModelRunner"
+        /** APK সাইজ কমানোর জন্য সাময়িকভাবে false রাখা হয়েছে; পরের বিল্ডে মডেল যুক্ত করে true করা হবে। */
+        const val OWNER_VOICE_MODEL_ENABLED = false
         const val MODEL_ASSET_PATH = "speaker/owner_voice_model.tflite"
         const val COHORT_ASSET_PATH = "speaker/owner_cohort.bin"
         const val SAMPLE_RATE_HZ = 16_000

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- সূক্ষ্ম ১dp গ্রেডিয়েন্ট বর্ডার (সায়ান -> সাদা -> ভায়োলেট) -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <gradient
+                android:angle="0"
+                android:centerColor="#8CFFFFFF"
+                android:endColor="#998B5CF6"
+                android:startColor="#9938BDF8" />
+        </shape>
+    </item>
+    <!-- ভেতরের ট্রান্সলুসেন্ট ফ্রস্টেড গ্লাস সারফেস -->
+    <item
+        android:bottom="1dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <gradient
+                android:angle="135"
+                android:endColor="#D6111B33"
+                android:startColor="#D61D2C4D" />
+        </shape>
+    </item>
+</layer-list>

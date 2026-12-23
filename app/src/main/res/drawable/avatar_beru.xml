@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:pathData="M0,0h120v120h-120z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#1E1B4B"
+                android:endX="110"
+                android:endY="112"
+                android:startColor="#7C3AED"
+                android:startX="10"
+                android:startY="8"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <!-- Shadow aura ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M60,15a45,45 0,1 1,0 90a45,45 0,1 1,0 -90z"
+        android:strokeColor="#A855F7"
+        android:strokeWidth="3" />
+    <!-- Shadow Marshal Crest / Silhouette -->
+    <path
+        android:fillColor="#090D1F"
+        android:pathData="M34,26l14,16l12,-14l12,14l14,-16l-6,36l14,42h-68l14,-42z" />
+    <!-- Glowing Violet Ant-King Eyes -->
+    <path
+        android:fillColor="#C084FC"
+        android:pathData="M43,54l12,5l-10,4z" />
+    <path
+        android:fillColor="#C084FC"
+        android:pathData="M77,54l-12,5l10,4z" />
+</vector>

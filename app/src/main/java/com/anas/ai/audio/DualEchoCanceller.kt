@@ -210,9 +210,9 @@ class DualEchoCanceller {
             // ডাবল-টক (Geigel-অনুপ্রাণিত + কোরিলেশন) যাচাই:
             // স্পিকারে ইকো সাধারণত রেফারেন্সের সাথে উচ্চ কোরিলেশন দেখায় এবং অ্যাম্প্লিটিউড সীমিত থাকে;
             // আসল মানুষের কণ্ঠ ঢুকলে কোরিলেশন কমে ও এনার্জি ইকো অনুমানের চেয়ে অনেক বাড়ে।
-            val echoFloor = max(0.015f, smoothedFarEndRms * 0.72f)
-            val likelyDoubleTalk = (rawRms > echoFloor * 1.65f && bestCorr < 0.68f) ||
-                (rawRms > echoFloor * 2.25f)
+            val echoFloor = max(0.018f, smoothedFarEndRms * 0.76f)
+            val likelyDoubleTalk = (rawRms > echoFloor * 1.95f && bestCorr < 0.58f) ||
+                (rawRms > echoFloor * 2.40f)
 
             // ৩২-ট্যাপ NLMS ফিল্টার চালানো
             var cleanSumSq = 0.0
@@ -289,9 +289,9 @@ class DualEchoCanceller {
         private const val MAX_ECHO_LAG_SAMPLES = 2560 // 160ms
         private const val ECHO_TAIL_WINDOW_MS = 220L
         private const val MIN_FAR_END_ACTIVE_RMS = 0.008f
-        private const val MIN_NEAR_END_DOUBLE_TALK_RMS = 0.032f
-        private const val HEADSET_BARGE_IN_RMS = 0.028f
-        private const val SPEAKER_FALLBACK_BARGE_IN_RMS = 0.085f
+        private const val MIN_NEAR_END_DOUBLE_TALK_RMS = 0.052f
+        private const val HEADSET_BARGE_IN_RMS = 0.038f
+        private const val SPEAKER_FALLBACK_BARGE_IN_RMS = 0.115f
         private const val NLMS_STEP_SIZE = 0.28f
         private const val RESIDUAL_ECHO_ATTENUATION = 0.22f
     }

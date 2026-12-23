@@ -7,6 +7,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +109,7 @@ class AudioRecorder {
         )
 
         job = scope.launch(Dispatchers.IO) {
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
             val buf = ByteArray(chunkBytes)
             var firstChunkRead = false
             while (isActive) {

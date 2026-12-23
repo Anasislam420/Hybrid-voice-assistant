@@ -22,7 +22,9 @@ class EmailAutomationManager(
         const val PROVIDER_STATUS_NOT_CONFIGURED = "সংযুক্ত নয় (OAuth2 ক্লায়েন্ট আইডি প্রয়োজন)"
     }
 
-    private val aiGenerator = AIReplyGenerator(http, keyStore)
+    private val aiGenerator = AIReplyGenerator(http, keyStore) {
+        com.anas.ai.core.GlobalUserMemory.readUserNameSafely(context)
+    }
 
     val providerStatus: String get() = PROVIDER_STATUS_NOT_CONFIGURED
 

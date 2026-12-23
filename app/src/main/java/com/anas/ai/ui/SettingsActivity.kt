@@ -99,9 +99,9 @@ class SettingsActivity : AppCompatActivity() {
                 items = listOf(
                     SettingsItem(
                         title = "ব্যক্তিগত",
-                        subtitle = "নাম (${engine.globalMemory.userName}), Gemini API কী ($keyMasked) ও মডেল",
+                        subtitle = "নাম (${engine.globalMemory.userName}), Gemini API কী ($keyMasked), মডেল ও Google Search",
                         iconRes = R.drawable.ic_glass_user,
-                        keywords = "account profile name api key gemini model ব্যক্তিগত নাম কী"
+                        keywords = "account profile name api key gemini model google search grounding internet ব্যক্তিগত নাম কী সার্চ"
                     ) { openSection(SettingsDetailActivity.SEC_ACCOUNT) }
                 )
             ),
@@ -117,17 +117,18 @@ class SettingsActivity : AppCompatActivity() {
                     SettingsItem(
                         title = "অর্ব স্টাইল",
                         subtitle = when (engine.store.orbStyle) {
+                            com.anas.ai.core.SecureKeyStore.ORB_STYLE_CHARACTER -> "ক্যারেক্টার ছবি"
                             com.anas.ai.core.SecureKeyStore.ORB_STYLE_EARTH -> "প্রসিডিউরাল পৃথিবী"
-                            com.anas.ai.core.SecureKeyStore.ORB_STYLE_LOTTIE -> "অ্যানিমেটেড পৃথিবী (Lottie)"
-                            else -> "ক্যারেক্টার ছবি (ডিফল্ট)"
+                            else -> "নীল-বেগুনি ওয়েভ অর্ব (ডিফল্ট)"
                         },
                         iconRes = R.drawable.ic_glass_globe,
-                        keywords = "orb style character earth globe lottie অর্ব স্টাইল ক্যারেক্টার ছবি পৃথিবী"
+                        keywords = "orb style character earth globe lottie wave অর্ব স্টাইল ক্যারেক্টার ছবি পৃথিবী"
                     ) { openSection(SettingsDetailActivity.SEC_ORB_STYLE) },
                     SettingsItem(
                         title = "ভয়েস ইঞ্জিন ও ওয়েক-ওয়ার্ড",
                         subtitle = run {
                             val lockState = when {
+                                !com.anas.ai.voiceid.SpeakerModelRunner.OWNER_VOICE_MODEL_ENABLED -> "কণ্ঠ লক সাময়িকভাবে বন্ধ"
                                 engine.ownerVoiceStore.ownerVoiceLockEnabled && engine.ownerVoiceStore.hasEnrolledVoiceprint() -> "মালিকের কণ্ঠ লক চালু"
                                 engine.ownerVoiceStore.ownerVoiceLockEnabled -> "কণ্ঠ লক (ভয়েস যোগ করুন)"
                                 else -> "কণ্ঠ লক বন্ধ"

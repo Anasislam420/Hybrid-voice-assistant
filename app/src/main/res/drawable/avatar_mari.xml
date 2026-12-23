@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:pathData="M0,0h120v120h-120z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#DB2777"
+                android:endX="108"
+                android:endY="112"
+                android:startColor="#FBCFE8"
+                android:startX="12"
+                android:startY="8"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#2EFFFFFF"
+        android:pathData="M60,16a44,44 0,1 1,0 88a44,44 0,1 1,0 -88z" />
+    <!-- Hair frame -->
+    <path
+        android:fillColor="#9D174D"
+        android:pathData="M38,52c0,-15 10,-26 22,-26s22,11 22,26v18h-44z" />
+    <!-- Face -->
+    <path
+        android:fillColor="#FFF1F2"
+        android:pathData="M60,31a17,17 0,1 1,0 34a17,17 0,1 1,0 -34z" />
+    <!-- Shoulders -->
+    <path
+        android:fillColor="#FCE7F3"
+        android:pathData="M24,104c2,-17 16,-27 36,-27s34,10 36,27z" />
+    <!-- Heart sparkle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M88,38c-4,-4 -10,-1 -10,4c0,4 5,8 10,12c5,-4 10,-8 10,-12c0,-5 -6,-8 -10,-4z" />
+</vector>

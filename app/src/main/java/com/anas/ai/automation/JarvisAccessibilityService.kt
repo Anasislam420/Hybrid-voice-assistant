@@ -3,13 +3,16 @@ package com.anas.ai.automation
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.anas.ai.AnasApp
+import com.anas.ai.vision.VisionFrameEncoder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -156,6 +159,67 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     fun signature(): Int = snapshot(200).hashCode()
+
+    /**
+     * API 30+ (Android 11+) ডিভাইসে দৃশ্যমান স্ক্রিনের একটি JPEG স্ন্যাপশট ও প্রিভিউ Bitmap ক্যাপচার করে।
+     * `FLAG_SECURE` বা পুরনো API (< 30)-এর ক্ষেত্রে `null` ফেরত দেয়।
+     */
+    suspend fun captureScreenJpeg(
+        maxDim: Int = VisionFrameEncoder.DEFAULT_STILL_MAX_DIM,
+        quality: Int = VisionFrameEncoder.DEFAULT_JPEG_QUALITY
+    ): Pair<Bitmap?, ByteArray>? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return suspendCancellableCoroutine { cont ->
+            try {
+                takeScreenshot(
+                    Display.DEFAULT_DISPLAY,
+                    mainExecutor,
+                    object : TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: ScreenshotResult) {
+                            val hwBuffer = screenshot.hardwareBuffer
+                            var hwBmp: Bitmap? = null
+                            try {
+                                hwBmp = Bitmap.wrapHardwareBuffer(hwBuffer, screenshot.colorSpace)
+                                val softBmp = hwBmp?.copy(Bitmap.Config.ARGB_8888, false)
+                                if (softBmp != null) {
+                                    val jpeg = VisionFrameEncoder.encodeBitmapToJpeg(
+                                        softBmp,
+                                        maxDim = maxDim,
+                                        quality = quality
+                                    )
+                                    if (cont.isActive) cont.resume(softBmp to jpeg) else softBmp.recycle()
+                                } else if (cont.isActive) {
+                                    cont.resume(null)
+                                }
+                            } catch (_: Throwable) {
+                                if (cont.isActive) cont.resume(null)
+                            } finally {
+                                hwBmp?.recycle()
+                                hwBuffer.close()
+                            }
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            if (cont.isActive) cont.resume(null)
+                        }
+                    }
+                )
+            } catch (_: Throwable) {
+                if (cont.isActive) cont.resume(null)
+            }
+        }
+    }
+
+    /** স্ক্রিনশট সম্ভব না হলে দৃশ্যমান UI নোডের টেক্সট সারাংশ তৈরি করে। */
+    fun buildVisibleScreenSummary(maxNodes: Int = 60): String? {
+        val nodes = snapshot(maxNodes)
+        if (nodes.isEmpty()) return null
+        val lines = nodes.mapNotNull { n ->
+            val label = n.text.ifBlank { n.desc }.trim()
+            label.takeIf { it.isNotEmpty() }
+        }.distinct().take(35)
+        return if (lines.isEmpty()) null else lines.joinToString("\n")
+    }
 
     // ---------- ট্যাপ/স্ক্রল ----------
 

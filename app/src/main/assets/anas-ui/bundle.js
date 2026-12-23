@@ -1042,13 +1042,13 @@ const SAMPLE_VISEME_SCHEDULE = [
 
 const DEMO_RESPONSES = [
   {
-    match: /(তোমার ডেভলপার কে|ডেভলপার কে|কে তৈরি করেছে|কে বানিয়েছে|developer|creator)/i,
-    text: 'আমার ডেভলপার মোঃ গাজী আনাস।',
+    match: /(তোমার ডেভলপার কে|ডেভলপার কে|কে তৈরি করেছে|কে বানিয়েছে|কে বানিয়েছে|developer|creator|who made you|who created you)/i,
+    text: 'আমাকে আনাচ গাজী (Md. Gazi Anas) তৈরি করেছেন।',
     emotion: 'HAPPY'
   },
   {
     match: /(তুমি কে|তোমার নাম কি|তোমার নাম|who are you|your name)/i,
-    text: 'আমার নাম মারি, তবে পুরুষ ভয়েস মোডগুলোতে আমি আনাস।',
+    text: 'আমার নাম মারি; এছাড়া এই অ্যাপে আলিয়া, জার্ভিস, লিয়া ও বিরু মোড রয়েছে।',
     emotion: 'HAPPY'
   },
   {

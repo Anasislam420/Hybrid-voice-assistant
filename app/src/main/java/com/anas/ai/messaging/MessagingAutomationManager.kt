@@ -26,7 +26,9 @@ class MessagingAutomationManager(
     val prefs = AutomationPreferencesRepository(app)
     val logger = AutomationEventLogger()
     val ruleEngine = AutoReplyRuleEngine(prefs)
-    val aiGenerator = AIReplyGenerator(http, store)
+    val aiGenerator = AIReplyGenerator(http, store) {
+        com.anas.ai.core.GlobalUserMemory.readUserNameSafely(app)
+    }
     val emailManager = EmailAutomationManager(app, http, store, logger)
     val rootSender = RootWhatsAppSender(context = app, store = store)
 

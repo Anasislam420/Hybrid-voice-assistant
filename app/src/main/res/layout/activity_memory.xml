@@ -69,7 +69,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             android:background="@drawable/bg_glass"
-                            android:hint="আপনার নাম (যেমন: Anas)"
+                            android:hint="আপনার নাম (ফাঁকা থাকলে 'বস')"
                             android:importantForAutofill="no"
                             android:includeFontPadding="true"
                             android:inputType="textPersonName"
@@ -166,6 +166,56 @@
                                 app:gbVariant="glass" />
                         </LinearLayout>
 
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="vertical">
+
+                            <EditText
+                                android:id="@+id/etFactKey"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_glass"
+                                android:hint="তথ্যের বিষয় (যেমন: প্রিয় গান, পেশা, লক্ষ্য)"
+                                android:importantForAutofill="no"
+                                android:includeFontPadding="true"
+                                android:padding="11dp"
+                                android:textColor="#13233F"
+                                android:textColorHint="#7A8CA8"
+                                android:textSize="13.5sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <EditText
+                                    android:id="@+id/etFactValue"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_glass"
+                                    android:hint="স্মৃতির বিস্তারিত লিখুন..."
+                                    android:importantForAutofill="no"
+                                    android:includeFontPadding="true"
+                                    android:padding="11dp"
+                                    android:textColor="#13233F"
+                                    android:textColorHint="#7A8CA8"
+                                    android:textSize="13.5sp" />
+
+                                <com.anas.ai.ui.design.GlassButtonView
+                                    android:id="@+id/btnAddFact"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    app:gbText="+ তথ্য"
+                                    app:gbVariant="primaryBlue" />
+                            </LinearLayout>
+                        </LinearLayout>
+
                         <TextView
                             android:id="@+id/tvMemorySummary"
                             android:layout_width="match_parent"
@@ -175,6 +225,13 @@
                             android:lineSpacingMultiplier="1.22"
                             android:textColor="#4B5E7C"
                             android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:id="@+id/llMemoryItems"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="vertical" />
                     </LinearLayout>
                 </com.anas.ai.ui.design.GlassCardView>
 

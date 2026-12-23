@@ -36,7 +36,7 @@ sealed interface LiveEvent {
 /** Gemini Live (BidiGenerateContent) WebSocket ক্লায়েন্ট। ইনপুট 16 kHz PCM, আউটপুট 24 kHz PCM। */
 class GeminiLiveClient(private val http: OkHttpClient) {
 
-    private val _events = MutableSharedFlow<LiveEvent>(extraBufferCapacity = 1024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _events = MutableSharedFlow<LiveEvent>(extraBufferCapacity = 2048, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<LiveEvent> = _events.asSharedFlow()
 
     @Volatile private var socket: WebSocket? = null
@@ -50,7 +50,14 @@ class GeminiLiveClient(private val http: OkHttpClient) {
 
     val isReady: Boolean get() = ready
 
-    fun connect(apiKey: String, model: String, systemPrompt: String, tools: JSONArray, voiceName: String = "Kore") {
+    fun connect(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        tools: JSONArray,
+        voiceName: String = "Kore",
+        enableGoogleSearch: Boolean = true
+    ) {
         close()
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         val req = Request.Builder().url(url).header("x-goog-api-key", apiKey).build()
@@ -58,8 +65,8 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (webSocket !== socket) return
-                Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame...")
-                webSocket.send(buildSetup(model, systemPrompt, tools, voiceName).toString())
+                Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame (googleSearch=$enableGoogleSearch)...")
+                webSocket.send(buildSetup(model, systemPrompt, tools, voiceName, enableGoogleSearch).toString())
                 socketOpen = true
             }
 
@@ -98,14 +105,20 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         socket = ws
     }
 
-    private fun buildSetup(model: String, systemPrompt: String, tools: JSONArray, voiceName: String): JSONObject {
+    internal fun buildSetup(
+        model: String,
+        systemPrompt: String,
+        tools: JSONArray,
+        voiceName: String,
+        enableGoogleSearch: Boolean = true
+    ): JSONObject {
         val setup = JSONObject()
             .put("model", "models/$model")
             .put(
                 "generationConfig",
                 JSONObject()
                     .put("responseModalities", JSONArray().put("AUDIO"))
-                    .put("maxOutputTokens", 2048)
+                    .put("maxOutputTokens", 8192)
                     .put(
                         "speechConfig",
                         JSONObject().put(
@@ -137,8 +150,9 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                     .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
                     .put("turnCoverage", "TURN_INCLUDES_ONLY_ACTIVITY"),
             )
-        if (tools.length() > 0) {
-            setup.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
+        val toolsArray = buildToolsArray(tools, enableGoogleSearch)
+        if (toolsArray.length() > 0) {
+            setup.put("tools", toolsArray)
         }
         return JSONObject().put("setup", setup)
     }
@@ -174,6 +188,11 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                 ?.let { _events.tryEmit(LiveEvent.InputText(it)) }
             sc.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }
                 ?.let { _events.tryEmit(LiveEvent.OutputText(it)) }
+            sc.optJSONObject("groundingMetadata")?.optJSONArray("webSearchQueries")?.let { q ->
+                if (q.length() > 0) {
+                    Log.d("GeminiLiveClient", "[SearchGrounding] queries=$q")
+                }
+            }
             if (sc.optBoolean("turnComplete", false)) {
                 VoiceLatencyTracker.onServerTurnComplete()
                 _events.tryEmit(LiveEvent.TurnComplete)
@@ -235,6 +254,22 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         // Streamlined JSON construction avoiding 3 nested JSONObject allocations per 40ms frame
         val json = "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"$b64\"}}}"
         ws.send(json)
+    }
+
+    /** সক্রিয় লাইভ সেশনে JPEG ইমেজ/ভিডিও ফ্রেম পাঠায় (Gemini Live `realtimeInput.video` ও `mediaChunks`-সমঞ্জস)। */
+    fun sendImageFrame(jpegBytes: ByteArray): Boolean {
+        if (jpegBytes.isEmpty() || !ready) return false
+        val ws = socket ?: return false
+        val b64 = java.util.Base64.getEncoder().encodeToString(jpegBytes)
+        return ws.send(buildImageFrameJson(b64))
+    }
+
+    /** স্থির ছবি (ক্যামেরা/গ্যালারি/স্ক্রিনশট) ও ইউজার প্রম্পট একসাথে `clientContent` টার্নে পাঠায়। */
+    fun sendUserImageTurn(jpegBytes: ByteArray, prompt: String? = null): Boolean {
+        if (jpegBytes.isEmpty() || !ready) return false
+        val ws = socket ?: return false
+        val b64 = java.util.Base64.getEncoder().encodeToString(jpegBytes)
+        return ws.send(buildImageTurnJson(b64, prompt))
     }
 
     /** শূন্য-অ্যালোকেশন নীরব ফ্রেম পাঠায় যাতে অচেনা কণ্ঠ বা মিউটের সময় সার্ভার-VAD টার্ন আটকে না থাকে। */
@@ -331,6 +366,46 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         private val SILENCE_FRAME_JSON: String by lazy {
             val zeros = Base64.encodeToString(ByteArray(1280), Base64.NO_WRAP)
             "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"$zeros\"}}}"
+        }
+
+        /**
+         * Gemini Live setup-এর `tools` অ্যারে তৈরি করে।
+         * `googleSearch` এবং কাস্টম `functionDeclarations` আলাদা অবজেক্ট হিসেবে যুক্ত হওয়ায় কোনো কনফ্লিক্ট ছাড়াই একসাথে কাজ করে।
+         */
+        fun buildToolsArray(tools: JSONArray, enableGoogleSearch: Boolean): JSONArray {
+            val arr = JSONArray()
+            if (enableGoogleSearch) {
+                arr.put(JSONObject().put("googleSearch", JSONObject()))
+            }
+            if (tools.length() > 0) {
+                arr.put(JSONObject().put("functionDeclarations", tools))
+            }
+            return arr
+        }
+
+        /** লাইভ ~1 FPS ক্যামেরা/স্ক্রিন ফ্রেমের জন্য `realtimeInput` JSON তৈরি করে। */
+        fun buildImageFrameJson(base64Jpeg: String): String =
+            "{\"realtimeInput\":{\"video\":{\"mimeType\":\"image/jpeg\",\"data\":\"$base64Jpeg\"}}}"
+
+        /** স্থির ছবি ও প্রশ্ন একসাথে `clientContent` টার্ন হিসেবে পাঠানোর JSON তৈরি করে। */
+        fun buildImageTurnJson(base64Jpeg: String, prompt: String? = null): String {
+            val parts = JSONArray().put(
+                JSONObject().put(
+                    "inlineData",
+                    JSONObject()
+                        .put("mimeType", "image/jpeg")
+                        .put("data", base64Jpeg)
+                )
+            )
+            if (!prompt.isNullOrBlank()) {
+                parts.put(JSONObject().put("text", prompt.trim()))
+            }
+            return JSONObject().put(
+                "clientContent",
+                JSONObject()
+                    .put("turns", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+                    .put("turnComplete", true)
+            ).toString()
         }
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.anas.ai.audio.MicNoiseGateLevel
 
 enum class AppUiMode { CLASSIC, AVATAR }
 
@@ -64,7 +65,10 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         set(value) = prefs.edit().putString(KEY_MODEL, value.trim().ifBlank { DEFAULT_MODEL }).apply()
 
     var personality: Personality
-        get() = Personality.fromKey(prefs.getString(KEY_PERSONALITY, null))
+        get() {
+            val saved = prefs.getString(KEY_PERSONALITY, null)
+            return if (saved.isNullOrBlank()) Personality.GIRLFRIEND else Personality.fromKey(saved)
+        }
         set(value) = prefs.edit().putString(KEY_PERSONALITY, value.key).apply()
 
     var rootEnabled: Boolean
@@ -114,9 +118,19 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         get() = prefs.getFloat(KEY_WAKE_WORD_GATE_THRESHOLD, 0.0025f)
         set(v) = prefs.edit().putFloat(KEY_WAKE_WORD_GATE_THRESHOLD, v.coerceIn(0.0005f, 0.1f)).apply()
 
-    // ---- হোম স্ক্রিন অর্ব স্টাইল (ফ্রেশ ইনস্টলে ডিফল্ট: ক্যারেক্টার ছবি) ----
+    // ---- মাইক নয়েজ ফিল্টার সেন্সিটিভিটি (দূরের আওয়াজ ও ব্যাকগ্রাউন্ড নয়েজ ইগনোর) ----
+    var micNoiseGateLevel: MicNoiseGateLevel
+        get() = MicNoiseGateLevel.fromKey(prefs.getString(KEY_MIC_NOISE_GATE_LEVEL, null))
+        set(v) = prefs.edit().putString(KEY_MIC_NOISE_GATE_LEVEL, v.key).apply()
+
+    // ---- রিয়েল-টাইম Google Search Grounding (Gemini Live) ----
+    var enableGoogleSearchGrounding: Boolean
+        get() = prefs.getBoolean(KEY_GOOGLE_SEARCH_GROUNDING, true)
+        set(v) = prefs.edit().putBoolean(KEY_GOOGLE_SEARCH_GROUNDING, v).apply()
+
+    // ---- হোম স্ক্রিন অর্ব স্টাইল (ফ্রেশ ইনস্টলে ডিফল্ট: ক্লিন নীল-বেগুনি ওয়েভ অর্ব / Lottie) ----
     var orbStyle: String
-        get() = prefs.getString(KEY_ORB_STYLE, ORB_STYLE_CHARACTER) ?: ORB_STYLE_CHARACTER
+        get() = prefs.getString(KEY_ORB_STYLE, ORB_STYLE_LOTTIE) ?: ORB_STYLE_LOTTIE
         set(v) = prefs.edit().putString(KEY_ORB_STYLE, v).apply()
 
     companion object {
@@ -139,6 +153,8 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
         private const val KEY_WAKE_WORD_THRESHOLD = "wake_word_threshold"
         private const val KEY_WAKE_WORD_GATE_THRESHOLD = "wake_word_gate_threshold"
+        private const val KEY_MIC_NOISE_GATE_LEVEL = "mic_noise_gate_level"
+        private const val KEY_GOOGLE_SEARCH_GROUNDING = "enable_google_search_grounding"
 
         /** সেটিংসে বদলানো যায়; ব্যবহারের আগে "যাচাই ও সংরক্ষণ" চালিয়ে তালিকায় আছে কি না দেখে নিন। */
         const val DEFAULT_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"

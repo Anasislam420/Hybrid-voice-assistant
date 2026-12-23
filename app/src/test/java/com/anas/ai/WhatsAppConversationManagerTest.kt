@@ -76,8 +76,8 @@ class WhatsAppConversationManagerTest {
             assertEquals(5 * 60 * 1000L, task.timeoutMs)
             assertEquals("শুভ সকাল, কেমন আছেন?", task.initialMessage)
 
-            // Status updates should address the user as "আনাস"
-            assertTrue("Status updates should contain 'আনাস'", statusUpdates.any { it.contains("আনাস") })
+            // Status updates should address the user as "বস" when no custom user_name is set
+            assertTrue("Status updates should contain 'বস'", statusUpdates.any { it.contains("বস") })
         } finally {
             manager.destroy()
         }
@@ -164,7 +164,7 @@ class WhatsAppConversationManagerTest {
             assertEquals(ConversationTaskState.STOPPED, task.state)
             assertEquals("User said থামো", task.stopReason)
 
-            assertTrue(statusUpdates.any { it.contains("আনাস") && it.contains("বন্ধ করা হয়েছে") })
+            assertTrue(statusUpdates.any { it.contains("বস") && it.contains("বন্ধ করা হয়েছে") })
         } finally {
             manager.destroy()
         }
@@ -197,7 +197,7 @@ class WhatsAppConversationManagerTest {
 
             assertEquals(ConversationTaskState.STOPPED, task.state)
             assertEquals("Inactivity timeout", task.stopReason)
-            assertTrue(statusUpdates.any { it.contains("আনাস") && it.contains("বিরতিতে রয়েছে") })
+            assertTrue(statusUpdates.any { it.contains("বস") && it.contains("বিরতিতে রয়েছে") })
         } finally {
             manager.destroy()
         }
@@ -241,7 +241,7 @@ class WhatsAppConversationManagerTest {
             manager.handleIncomingNotification(incomingMessage)
 
             assertEquals(ConversationTaskState.COMPLETED, task.state)
-            assertTrue(statusUpdates.any { it.contains("আনাস") && it.contains("কথোপকথন শেষ হয়েছে") })
+            assertTrue(statusUpdates.any { it.contains("বস") && it.contains("কথোপকথন শেষ হয়েছে") })
         } finally {
             manager.destroy()
         }

@@ -7,7 +7,6 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -131,15 +130,14 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun showModePicker() {
-        val entries = Personality.entries
-        AlertDialog.Builder(this)
-            .setTitle("ভয়েস/চ্যাট মোড")
-            .setSingleChoiceItems(entries.map { it.labelBn }.toTypedArray(), entries.indexOf(engine.store.personality)) { d, idx ->
-                d.dismiss()
-                engine.switchMode(entries[idx])
-                refreshModeLabel()
-            }
-            .show()
+        PersonalityAvatarHelper.showPersonalityChooserDialog(
+            context = this,
+            current = engine.store.personality,
+            title = "ভয়েস/চ্যাট মোড"
+        ) { picked ->
+            engine.switchMode(picked)
+            refreshModeLabel()
+        }
     }
 
     private fun toggleVoiceWithPerm() {

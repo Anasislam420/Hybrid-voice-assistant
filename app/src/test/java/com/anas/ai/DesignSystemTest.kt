@@ -59,7 +59,7 @@ class DesignSystemTest {
     }
 
     @Test
-    fun orbStylesKeepCharacterAsDefaultAndIncludeLottie() {
+    fun orbStylesIncludeAllThreeModesWithCleanWaveLottieKey() {
         assertEquals("character", SecureKeyStore.ORB_STYLE_CHARACTER)
         assertEquals("earth", SecureKeyStore.ORB_STYLE_EARTH)
         assertEquals("lottie", SecureKeyStore.ORB_STYLE_LOTTIE)

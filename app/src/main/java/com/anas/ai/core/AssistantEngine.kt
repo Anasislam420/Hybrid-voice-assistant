@@ -13,12 +13,14 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.anas.ai.R
+import com.anas.ai.audio.AdaptiveMicNoiseGate
 import com.anas.ai.audio.AudioFrame
 import com.anas.ai.audio.AudioPlayer
 import com.anas.ai.audio.AudioRecorder
 import com.anas.ai.audio.BeruBgmController
 import com.anas.ai.audio.BeruSfxController
 import com.anas.ai.audio.DualEchoCanceller
+import com.anas.ai.audio.MicNoiseGateLevel
 import com.anas.ai.audio.SmartTurnDetector
 import com.anas.ai.automation.AutomationCapabilityChecker
 import com.anas.ai.automation.AutomationCoordinator
@@ -26,6 +28,7 @@ import com.anas.ai.automation.ToolDispatcher
 import com.anas.ai.gemini.FunctionResponse
 import com.anas.ai.gemini.GeminiLiveClient
 import com.anas.ai.gemini.LiveEvent
+import com.anas.ai.girlfriend.GirlfriendVoiceHumanizer
 import com.anas.ai.root.RootCapabilityChecker
 import com.anas.ai.root.RootCommandExecutor
 import com.anas.ai.wakeword.AdaptiveEnergyGate
@@ -90,6 +93,7 @@ class AssistantEngine(private val app: Application) {
     private val recorder = AudioRecorder()
     private val dualEchoCanceller = DualEchoCanceller()
     private val smartTurnDetector = SmartTurnDetector()
+    val micNoiseGate = AdaptiveMicNoiseGate(store.micNoiseGateLevel)
     private val player = AudioPlayer(
         onLevel = { lvl -> if (_state.value == AssistantState.SPEAKING) _level.value = lvl },
         onRenderPcm24k = { pcm24k -> dualEchoCanceller.onPlaybackChunk24k(pcm24k, SystemClock.elapsedRealtime()) }
@@ -113,11 +117,17 @@ class AssistantEngine(private val app: Application) {
     val activePersonality: StateFlow<Personality> = _activePersonality.asStateFlow()
 
     @Volatile private var pendingSwitchGreeting: Personality? = null
+    @Volatile private var pendingSessionGreeting: Personality? = null
+    @Volatile private var sessionGreetingSent = false
+    @Volatile private var pendingVisionFrame: ByteArray? = null
+    @Volatile private var pendingVisionPrompt: String? = null
     private val voiceUtteranceBuffer = StringBuilder()
+    private val autoMemoryBuffer = StringBuilder()
     @Volatile private var lastVoiceSwitchMs = 0L
     private val beruBgm = BeruBgmController(app, scope)
     private val beruSfx = BeruSfxController(app)
     private val beruOutputTurnBuffer = StringBuilder()
+    private val girlfriendOutputTurnBuffer = StringBuilder()
     private val _beruDramaticCue = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val beruDramaticCue: SharedFlow<Unit> = _beruDramaticCue.asSharedFlow()
     @Volatile private var beruIdleCountInSession = 0
@@ -186,6 +196,7 @@ class AssistantEngine(private val app: Application) {
     private var attempts = 0
     private var reconnectJob: Job? = null
     private var idleTimerJob: Job? = null
+    private var turnCompleteJob: Job? = null
 
     init {
         scope.launch { client.events.collect { handle(it) } }
@@ -222,10 +233,21 @@ class AssistantEngine(private val app: Application) {
         sessionActive = true
         attempts = 0
         historyInjectedForSession = false
+        sessionGreetingSent = false
+        if (pendingSwitchGreeting == null &&
+            (store.personality == Personality.ASSISTANT ||
+                store.personality == Personality.ROOT_PRO ||
+                store.personality == Personality.COMIC)
+        ) {
+            pendingSessionGreeting = store.personality
+        }
         idleTriggeredForTurn = false
         lastUserActivityMs = SystemClock.elapsedRealtime()
+        voiceUtteranceBuffer.setLength(0)
+        autoMemoryBuffer.setLength(0)
         client.resumptionHandle = null
         smartTurnDetector.reset()
+        micNoiseGate.resetTurn()
         dualEchoCanceller.onPlaybackFlushed()
         val tapPreRoll = if (wakeWordEnabled) recorder.ringBuffer.readLastBytes(MANUAL_PREROLL_BYTES) else ByteArray(0)
         handoffManager.startManualConnecting(tapPreRoll)
@@ -235,6 +257,7 @@ class AssistantEngine(private val app: Application) {
         liveSpeakerGate.resetForNewSession()
         liveSpeakerGate.warmUpIfEnabled()
         player.setBeruVoiceEffectEnabled(store.personality == Personality.BERU)
+        configureGirlfriendVoiceHumanization(store.personality == Personality.GIRLFRIEND)
         if (store.personality == Personality.BERU) {
             beruSfx.prepareIfAvailable()
         } else {
@@ -321,6 +344,11 @@ class AssistantEngine(private val app: Application) {
         val clamped = threshold.coerceIn(0.10f, 0.90f)
         store.wakeWordThreshold = clamped
         (wakeWordEngine as? com.anas.ai.wakeword.OpenWakeWordEngine)?.setThreshold(clamped)
+    }
+
+    fun updateMicNoiseGateLevel(level: MicNoiseGateLevel) {
+        store.micNoiseGateLevel = level
+        micNoiseGate.level = level
     }
 
     fun reloadWakeWordModel(): Boolean {
@@ -411,16 +439,23 @@ class AssistantEngine(private val app: Application) {
         sessionActive = true
         attempts = 0
         historyInjectedForSession = false
+        pendingSessionGreeting = null
+        sessionGreetingSent = true
         idleTriggeredForTurn = false
         lastUserActivityMs = SystemClock.elapsedRealtime()
+        voiceUtteranceBuffer.setLength(0)
+        autoMemoryBuffer.setLength(0)
         client.resumptionHandle = null
         repo.addSystem("🎙 ওয়েক-ওয়ার্ড ($modelName: ${"%.2f".format(score)})")
 
         routeToSpeaker()
         smartTurnDetector.reset()
+        micNoiseGate.resetTurn()
+        micNoiseGate.seedFromWakePreRollRms(AudioRecorder.rawRms(preRoll), SystemClock.elapsedRealtime())
         dualEchoCanceller.onPlaybackFlushed()
         liveSpeakerGate.warmUpIfEnabled()
         player.setBeruVoiceEffectEnabled(store.personality == Personality.BERU)
+        configureGirlfriendVoiceHumanization(store.personality == Personality.GIRLFRIEND)
         if (store.personality == Personality.BERU) {
             beruSfx.prepareIfAvailable()
         } else {
@@ -501,6 +536,7 @@ class AssistantEngine(private val app: Application) {
         _activePersonality.value = newPersonality
         voiceUtteranceBuffer.setLength(0)
         beruOutputTurnBuffer.setLength(0)
+        girlfriendOutputTurnBuffer.setLength(0)
         beruIdleCountInSession = 0
         idleTimerJob?.cancel()
         if (wasActive) {
@@ -510,6 +546,7 @@ class AssistantEngine(private val app: Application) {
         repo.switchMode(newPersonality.key)
         val isBeru = newPersonality == Personality.BERU
         player.setBeruVoiceEffectEnabled(isBeru)
+        configureGirlfriendVoiceHumanization(newPersonality == Personality.GIRLFRIEND)
         if (isBeru) {
             beruSfx.prepareIfAvailable()
             beruBgm.startIfAvailable(initiallyDucked = (wasActive || greetAfterSwitch) && !_isMicMuted.value)
@@ -563,6 +600,9 @@ class AssistantEngine(private val app: Application) {
         connectTimeoutJob?.cancel()
         reconnectJob?.cancel()
         idleTimerJob?.cancel()
+        turnCompleteJob?.cancel()
+        pendingSessionGreeting = null
+        sessionGreetingSent = false
         client.close()
         player.stop()
         releaseSpeaker()
@@ -571,9 +611,15 @@ class AssistantEngine(private val app: Application) {
         _state.value = AssistantState.OFFLINE
         _confirmation.value?.result?.complete(false)
         repo.endTurn()
+        voiceUtteranceBuffer.setLength(0)
+        autoMemoryBuffer.setLength(0)
         beruOutputTurnBuffer.setLength(0)
+        girlfriendOutputTurnBuffer.setLength(0)
         beruIdleCountInSession = 0
+        pendingVisionFrame = null
+        pendingVisionPrompt = null
         smartTurnDetector.reset()
+        micNoiseGate.resetTurn()
         dualEchoCanceller.reset()
         liveSpeakerGate.resetForNewSession()
         syncBeruBgmDucking()
@@ -609,9 +655,56 @@ class AssistantEngine(private val app: Application) {
 
         repo.stream(Role.USER, clean)
         repo.endTurn()
+        extractAutoMemoriesAsync(clean)
         if (sessionActive && client.isReady) {
             client.sendUserText(clean)
         }
+    }
+
+    /**
+     * রিয়েল-টাইম ভিশন (~1 FPS ক্যামেরা বা স্ক্রিন ফ্রেম) নিরাপদভাবে লাইভ সেশনে পাঠায়।
+     * সেশন কানেক্ট হতে থাকলে সর্বশেষ ফ্রেমটি বাফারে রেখে `setupComplete`-এর পর পাঠাবে।
+     */
+    fun sendVisionFrame(jpegBytes: ByteArray): Boolean {
+        if (jpegBytes.isEmpty() || jpegBytes.size > MAX_VISION_FRAME_BYTES) return false
+        lastUserActivityMs = SystemClock.elapsedRealtime()
+        idleTriggeredForTurn = false
+        return if (sessionActive && client.isReady) {
+            client.sendImageFrame(jpegBytes)
+        } else {
+            pendingVisionFrame = jpegBytes
+            false
+        }
+    }
+
+    /**
+     * স্থির ছবি (ক্যামেরা/গ্যালারি/স্ক্রিনশট) ও প্রশ্ন একসাথে পাঠায়।
+     * সেশন অফলাইন থাকলে (এবং API কী থাকলে) স্বয়ংক্রিয়ভাবে ভয়েস সেশন চালু করে ফ্রেমটি পাঠাবে।
+     */
+    fun sendVisionSnapshotWithPrompt(
+        jpegBytes: ByteArray,
+        prompt: String,
+        autoStartIfOffline: Boolean = true
+    ): Boolean {
+        val clean = prompt.trim()
+        if (jpegBytes.isEmpty() || jpegBytes.size > MAX_VISION_FRAME_BYTES || clean.isEmpty()) return false
+        lastUserActivityMs = SystemClock.elapsedRealtime()
+        idleTriggeredForTurn = false
+        beruIdleCountInSession = 0
+        repo.stream(Role.USER, clean)
+        repo.endTurn()
+        extractAutoMemoriesAsync(clean)
+        if (sessionActive && client.isReady) {
+            pendingVisionFrame = null
+            pendingVisionPrompt = null
+            return client.sendUserImageTurn(jpegBytes, clean)
+        }
+        pendingVisionFrame = jpegBytes
+        pendingVisionPrompt = clean
+        if (autoStartIfOffline && !sessionActive && store.apiKey != null) {
+            startSession()
+        }
+        return false
     }
 
     /** চ্যাট স্ক্রিন খুললে দীর্ঘ বিরতির পর প্রোঅ্যাক্টিভ গ্রিটিং ট্রিগার করে। */
@@ -623,8 +716,14 @@ class AssistantEngine(private val app: Application) {
             idleTriggeredForTurn = true
             val currentTime = SystemPromptBuilder.formatCurrentTime()
             val lastSeen = SystemPromptBuilder.formatLastSeenDuration(lastTs)
+            val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val dayPeriod = DeviceStatusProvider.resolveDayPeriodBn(hour24)
+            val lastUser = repo.messages.value.lastOrNull { it.role == Role.USER }?.text
+            val gfContext = if (store.personality == Personality.GIRLFRIEND) {
+                " Day period: $dayPeriod | User name: ${globalMemory.userName} | Mood: ${GirlfriendVoiceHumanizer.resolveMoodContextBn(lastUser, hour24)}."
+            } else ""
             client.sendHiddenSystemEvent(
-                "[SYSTEM_EVENT: User just opened the chat after $lastSeen. Current time is $currentTime. " +
+                "[SYSTEM_EVENT: User just opened the chat after $lastSeen. Current time is $currentTime.$gfContext " +
                     "Proactively initiate a natural, caring, or playful conversation based on the time of day, gap duration, and user preferences.]"
             )
         }
@@ -646,6 +745,11 @@ class AssistantEngine(private val app: Application) {
             gfStore.getContextSummary(8)
         } else null
         val deviceSnapshot = DeviceStatusProvider.capture(app)
+        val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val lastUserText = repo.messages.value.lastOrNull { it.role == Role.USER }?.text
+        val moodContext = if (currentMode == Personality.GIRLFRIEND) {
+            GirlfriendVoiceHumanizer.resolveMoodContextBn(lastUserText, hour24)
+        } else null
         client.connect(
             key, store.model,
             SystemPromptBuilder.build(
@@ -658,10 +762,13 @@ class AssistantEngine(private val app: Application) {
                 lastSeenDuration = lastSeenDuration,
                 userPreferences = userPreferences,
                 batteryPercent = deviceSnapshot.batteryPercent,
-                deviceStatusContext = deviceSnapshot.toPromptContextLine()
+                deviceStatusContext = deviceSnapshot.toPromptContextLine(),
+                dayPeriodBn = deviceSnapshot.dayPeriodBn,
+                userMoodContext = moodContext
             ),
             ToolDispatcher.declarations(rootOn),
             currentMode.voice,
+            enableGoogleSearch = store.enableGoogleSearchGrounding,
         )
     }
 
@@ -699,8 +806,14 @@ class AssistantEngine(private val app: Application) {
                 ) {
                     idleTriggeredForTurn = true
                     val currentTime = SystemPromptBuilder.formatCurrentTime()
+                    val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                    val dayPeriod = DeviceStatusProvider.resolveDayPeriodBn(hour24)
+                    val lastUser = repo.messages.value.lastOrNull { it.role == Role.USER }?.text
+                    val gfContext = if (store.personality == Personality.GIRLFRIEND) {
+                        " Day period: $dayPeriod | User name: ${globalMemory.userName} | Mood: ${GirlfriendVoiceHumanizer.resolveMoodContextBn(lastUser, hour24)}."
+                    } else ""
                     client.sendHiddenSystemEvent(
-                        "[SYSTEM_EVENT: User has been silent for a while. Current time is $currentTime. " +
+                        "[SYSTEM_EVENT: User has been silent for a while. Current time is $currentTime.$gfContext " +
                             "Proactively initiate a natural, caring, or playful conversation based on the current time of day and user preferences.]"
                     )
                 }
@@ -739,17 +852,33 @@ class AssistantEngine(private val app: Application) {
                         client.sendHistoryContext(recent)
                     }
                 }
-                val greetMode = pendingSwitchGreeting
-                if (greetMode == store.personality) {
+                val greetMode = pendingSwitchGreeting ?: pendingSessionGreeting
+                var greetedNow = false
+                if (!sessionGreetingSent && greetMode == store.personality) {
+                    sessionGreetingSent = true
                     pendingSwitchGreeting = null
-                    idleTriggeredForTurn = true
-                    client.sendHiddenSystemEvent(VoiceModeSwitcher.switchGreetingPrompt(greetMode))
+                    pendingSessionGreeting = null
+                    greetedNow = true
+                    client.sendHiddenSystemEvent(
+                        VoiceModeSwitcher.switchGreetingPrompt(greetMode, globalMemory.userName)
+                    )
                 }
                 // setupComplete-এর পর বাফারে জমা সমস্ত প্রি-রোল ও হ্যান্ডঅফ অডিও ক্রমানুসারে ফ্লাশ করা
                 handoffManager.onSetupComplete { chunk -> client.sendAudioDirect(chunk) }
                 client.flushPreRoll()
+                val queuedVision = pendingVisionFrame
+                val queuedVisionPrompt = pendingVisionPrompt
+                if (queuedVision != null) {
+                    pendingVisionFrame = null
+                    pendingVisionPrompt = null
+                    if (!queuedVisionPrompt.isNullOrBlank()) {
+                        client.sendUserImageTurn(queuedVision, queuedVisionPrompt)
+                    } else {
+                        client.sendImageFrame(queuedVision)
+                    }
+                }
                 lastUserActivityMs = SystemClock.elapsedRealtime()
-                idleTriggeredForTurn = false
+                idleTriggeredForTurn = greetedNow
                 beruIdleCountInSession = 0
                 startIdleTimer()
                 if (!startMicHub()) { stopSession(app.getString(R.string.err_mic_init)); return }
@@ -759,6 +888,7 @@ class AssistantEngine(private val app: Application) {
                 }
             }
             is LiveEvent.Audio -> {
+                turnCompleteJob?.cancel()
                 if (_state.value != AssistantState.SPEAKING) {
                     headset = headsetConnected()
                     bargeCount = 0
@@ -770,43 +900,62 @@ class AssistantEngine(private val app: Application) {
                 player.enqueue(e.pcm)
             }
             LiveEvent.Interrupted -> {
+                turnCompleteJob?.cancel()
                 VoiceLatencyTracker.onTurnInterrupted()
                 player.flush()
                 dualEchoCanceller.onPlaybackFlushed()
                 smartTurnDetector.onNewTurnListening()
+                micNoiseGate.resetTurn()
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 voiceUtteranceBuffer.setLength(0)
+                autoMemoryBuffer.setLength(0)
                 beruOutputTurnBuffer.setLength(0)
+                girlfriendOutputTurnBuffer.setLength(0)
                 repo.endTurn()
                 if (sessionActive) _state.value = AssistantState.LISTENING
             }
-            LiveEvent.TurnComplete -> scope.launch {
-                while (player.pendingMs() > 0) delay(20)
-                delay(80)
-                dualEchoCanceller.onPlaybackFlushed()
-                smartTurnDetector.onNewTurnListening()
-                suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
-                VoiceLatencyTracker.onPlaybackComplete()
-                voiceUtteranceBuffer.setLength(0)
-                beruOutputTurnBuffer.setLength(0)
-                repo.endTurn()
-                lastUserActivityMs = SystemClock.elapsedRealtime()
-                if (store.personality == Personality.GIRLFRIEND) {
-                    val lastUser = repo.messages.value.findLast { it.role == Role.USER }?.text
-                    val lastAi = repo.messages.value.findLast { it.role == Role.AI }?.text
-                    if (!lastUser.isNullOrBlank()) {
-                        val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
-                        pm?.setGirlfriendUserMessage(lastUser, lastAi)
-                    }
+            LiveEvent.TurnComplete -> {
+                val spokenUserText = autoMemoryBuffer.toString().trim()
+                autoMemoryBuffer.setLength(0)
+                if (spokenUserText.isNotBlank()) {
+                    extractAutoMemoriesAsync(spokenUserText)
                 }
-                if (sessionActive && _state.value == AssistantState.SPEAKING) _state.value = AssistantState.LISTENING
-                syncBeruBgmDucking()
+                turnCompleteJob?.cancel()
+                turnCompleteJob = scope.launch {
+                    player.awaitDrain()
+                    delay(90)
+                    dualEchoCanceller.onPlaybackFlushed()
+                    smartTurnDetector.onNewTurnListening()
+                    micNoiseGate.resetTurn()
+                    suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
+                    VoiceLatencyTracker.onPlaybackComplete()
+                    voiceUtteranceBuffer.setLength(0)
+                    beruOutputTurnBuffer.setLength(0)
+                    girlfriendOutputTurnBuffer.setLength(0)
+                    repo.endTurn()
+                    lastUserActivityMs = SystemClock.elapsedRealtime()
+                    if (store.personality == Personality.GIRLFRIEND) {
+                        val lastUser = repo.messages.value.findLast { it.role == Role.USER }?.text
+                        val lastAi = repo.messages.value.findLast { it.role == Role.AI }?.text
+                        if (!lastUser.isNullOrBlank()) {
+                            val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
+                            pm?.setGirlfriendUserMessage(lastUser, lastAi)
+                        }
+                    }
+                    if (sessionActive && _state.value == AssistantState.SPEAKING) _state.value = AssistantState.LISTENING
+                    syncBeruBgmDucking()
+                }
             }
             is LiveEvent.InputText -> {
+                if (!micNoiseGate.shouldAcceptUtterance("input_transcript")) return
                 beruIdleCountInSession = 0
                 lastUserActivityMs = SystemClock.elapsedRealtime()
                 repo.stream(Role.USER, e.text)
                 voiceUtteranceBuffer.append(e.text)
+                autoMemoryBuffer.append(' ').append(e.text)
+                if (store.personality == Personality.GIRLFRIEND) {
+                    tuneGirlfriendProsodyFromText(e.text)
+                }
                 val nowMs = SystemClock.elapsedRealtime()
                 if (nowMs - lastVoiceSwitchMs >= 2_000L) {
                     val targetMode = VoiceModeSwitcher.detectTargetMode(voiceUtteranceBuffer.toString())
@@ -819,7 +968,15 @@ class AssistantEngine(private val app: Application) {
                 }
             }
             is LiveEvent.OutputText -> {
-                repo.stream(Role.AI, e.text)
+                if (store.personality == Personality.GIRLFRIEND) {
+                    girlfriendOutputTurnBuffer.append(e.text)
+                    val cleanChunk = e.text.replace("*", "").replace("`", "")
+                    if (cleanChunk.isNotEmpty()) repo.stream(Role.AI, cleanChunk)
+                    val fullSpeechText = GirlfriendVoiceHumanizer.sanitizeForVoice(girlfriendOutputTurnBuffer.toString())
+                    tuneGirlfriendProsodyFromText(fullSpeechText)
+                } else {
+                    repo.stream(Role.AI, e.text)
+                }
                 if (store.personality == Personality.BERU) {
                     beruOutputTurnBuffer.append(e.text)
                     if (beruSfx.onBeruSpeechText(beruOutputTurnBuffer.toString())) {
@@ -892,12 +1049,14 @@ class AssistantEngine(private val app: Application) {
                 !strangerBlocked && aecRes.isNearEndDoubleTalk
             }
 
+            val requiredFrames = if (headset) HEADSET_BARGE_IN_FRAMES else BARGE_IN_FRAMES
             if (userInterrupting) {
-                if (++bargeCount >= BARGE_IN_FRAMES) {
+                if (++bargeCount >= requiredFrames) {
                     bargeCount = 0
                     player.flush()
                     dualEchoCanceller.onPlaybackFlushed()
                     smartTurnDetector.onNewTurnListening()
+                    micNoiseGate.seedFromWakePreRollRms(aecRes.cleanRms, now)
                     _state.value = AssistantState.LISTENING
                     spoke = true
                     lastVoice = now
@@ -920,6 +1079,30 @@ class AssistantEngine(private val app: Application) {
             } else {
                 bargeCount = 0
                 if (!headset) return
+            }
+        }
+
+        // দূরের মানুষের কথা ও ব্যাকগ্রাউন্ড নয়েজ (ফ্যান/টিভি) বাদ দেওয়ার জন্য Peak RMS + Adaptive Noise Floor গেট
+        val noiseDecision = micNoiseGate.evaluatePcmFrame(aecRes.cleanRms, now)
+        if (!noiseDecision.gateOpen && handoffManager.state != WakeWordSessionState.CONNECTING) {
+            if (noiseDecision.justClosed && spoke) {
+                client.sendSilenceChunk()
+                spoke = false
+            }
+            return
+        }
+        if (noiseDecision.justOpened && !spoke && !liveSpeakerGate.isLockActive() &&
+            handoffManager.state == WakeWordSessionState.SESSION
+        ) {
+            val speechPreRoll = recorder.ringBuffer.readLastBytes(CLOSE_SPEECH_PREROLL_BYTES)
+            if (speechPreRoll.size > frame.data.size) {
+                var off = 0
+                val limit = speechPreRoll.size - frame.data.size
+                while (off < limit) {
+                    val end = minOf(off + AudioRecorder.MIN_BUFFER_BYTES / 10, limit)
+                    client.sendAudioDirect(speechPreRoll.copyOfRange(off, end))
+                    off = end
+                }
             }
         }
 
@@ -1001,6 +1184,36 @@ class AssistantEngine(private val app: Application) {
         false
     }
 
+    private fun extractAutoMemoriesAsync(userText: String) {
+        if (userText.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                globalMemory.extractAndStoreFromUtterance(userText)
+                if (store.personality == Personality.GIRLFRIEND) {
+                    val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
+                    val gfStore = pm?.getOrCreateGirlfriendEngine()?.memory ?: com.anas.ai.girlfriend.GirlfriendMemoryStore(app)
+                    gfStore.extractAndStoreMemories(userText)
+                }
+            }
+        }
+    }
+
+    private fun configureGirlfriendVoiceHumanization(enabled: Boolean) {
+        player.setGirlfriendVoiceHumanization(enabled)
+        if (enabled) {
+            val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val baseline = GirlfriendVoiceHumanizer.resolveProsody("", hour24)
+            player.updateGirlfriendProsody(baseline.speedRatio, baseline.pitchRatio)
+        }
+    }
+
+    private fun tuneGirlfriendProsodyFromText(text: String) {
+        if (store.personality != Personality.GIRLFRIEND) return
+        val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val prosody = GirlfriendVoiceHumanizer.resolveProsody(text, hour24)
+        player.updateGirlfriendProsody(prosody.speedRatio, prosody.pitchRatio)
+    }
+
     private fun handleTools(e: LiveEvent.ToolCall) {
         _state.value = AssistantState.THINKING
         scope.launch(Dispatchers.IO) {
@@ -1039,8 +1252,11 @@ class AssistantEngine(private val app: Application) {
         const val LONG_GAP_MS = 30 * 60_000L
         const val POST_SPEECH_ECHO_SUPPRESS_MS = 800L
         const val MANUAL_PREROLL_BYTES = 12_800 // ~400ms lookback when mic already warm
-        const val BARGE_IN_FRAMES = 2 // 80ms fast full-duplex barge-in
+        const val CLOSE_SPEECH_PREROLL_BYTES = 10_240 // ~320ms pre-roll when noise gate opens
+        const val HEADSET_BARGE_IN_FRAMES = 3 // 120ms clean barge-in with headset
+        const val BARGE_IN_FRAMES = 4 // 160ms sustained double-talk on speaker (avoids self-cutoffs)
         const val BARGE_IN_PREROLL_BYTES = 6_400 // ~200ms replay on barge-in
+        const val MAX_VISION_FRAME_BYTES = 2 * 1024 * 1024 // 2 MB JPEG safety cap
 
         fun beruIdleDelayMsForStreak(streak: Int): Long =
             BERU_IDLE_SCHEDULE_MS[streak.coerceIn(0, BERU_IDLE_SCHEDULE_MS.lastIndex)]

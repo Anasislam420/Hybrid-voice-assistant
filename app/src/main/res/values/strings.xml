@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ANAS AI</string>
+    <string name="default_user_name">বস</string>
+    <string name="creator_info">আনাচ গাজী (Md. Gazi Anas)</string>
 
     <string name="status_offline">অফলাইন</string>
     <string name="status_connecting">সংযোগ হচ্ছে…</string>

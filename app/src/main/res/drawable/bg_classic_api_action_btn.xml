@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#4038BDF8">
+    <item>
+        <layer-list>
+            <!-- ১dp মেটালিক সায়ান-গোল্ড-ভায়োলেট গ্রেডিয়েন্ট বর্ডার -->
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="20dp" />
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#A6FDE68A"
+                        android:endColor="#998B5CF6"
+                        android:startColor="#A638BDF8" />
+                </shape>
+            </item>
+            <!-- ডার্ক গ্লাস কার্ড সারফেস -->
+            <item
+                android:bottom="1dp"
+                android:left="1dp"
+                android:right="1dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="19dp" />
+                    <gradient
+                        android:angle="135"
+                        android:endColor="#E60F172A"
+                        android:startColor="#E61E293B" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</ripple>

@@ -58,6 +58,17 @@ data class AnasColorTokens(
     val neuInsetInnerShadow: Int,
 )
 
+data class SoftPastelAccent(
+    val lightSurfaceTop: Int,
+    val lightSurfaceBottom: Int,
+    val darkSurfaceTop: Int,
+    val darkSurfaceBottom: Int,
+    val badgeTop: Int,
+    val badgeBottom: Int,
+    val iconTint: Int,
+    val shadowTint: Int
+)
+
 object AnasDimensionTokens {
     const val CORNER_CARD_LARGE_DP = 28f // 24-32dp spec
     const val CORNER_CARD_MEDIUM_DP = 24f
@@ -429,6 +440,146 @@ object AnasTheme {
             addState(intArrayOf(android.R.attr.state_pressed), pressed)
             addState(intArrayOf(), raised)
         }
+    }
+
+    /**
+     * সাইডবার ও পারসোনা তালিকার জন্য সফট প্যাস্টেল-গ্রেডিয়েন্ট ৩ডি গ্লাস কার্ড ড্রয়েবল।
+     */
+    fun buildSoftPastel3DCardDrawable(
+        context: Context,
+        cornerRadiusDp: Float = AnasDimensionTokens.CORNER_CARD_MEDIUM_DP,
+        accent: SoftPastelAccent,
+        t: AnasColorTokens = tokens
+    ): Drawable {
+        val radiusPx = dp(context, cornerRadiusDp)
+        val borderPx = dpInt(context, 1f)
+        val rimOffset = dpInt(context, 1.5f)
+        val isDark = currentMode == AnasThemeMode.DARK
+
+        val surfTop = if (isDark) accent.darkSurfaceTop else accent.lightSurfaceTop
+        val surfBot = if (isDark) accent.darkSurfaceBottom else accent.lightSurfaceBottom
+        val borderCol = if (isDark) 0x3DFFFFFF else 0xEBFFFFFF.toInt()
+
+        val outerShadow = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(if (isDark) 0x55040914 else accent.shadowTint)
+        }
+        val body = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(surfTop, surfBot)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setStroke(borderPx, borderCol)
+        }
+        val upperSheen = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(t.neuHighlightTop, t.glassTopHighlightEnd, Color.TRANSPARENT)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+        }
+        val raised = LayerDrawable(arrayOf(outerShadow, body, upperSheen)).apply {
+            setLayerInset(0, rimOffset / 2, rimOffset, 0, 0)
+            setLayerInset(1, 0, 0, rimOffset / 2, rimOffset)
+            setLayerInset(2, borderPx, borderPx, rimOffset, borderPx * 3)
+        }
+
+        val pressedFill = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(surfBot, surfTop)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setStroke(borderPx, borderCol)
+        }
+        val innerShadow = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(t.neuInsetInnerShadow, Color.TRANSPARENT, 0x22FFFFFF)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+        }
+        val pressed = LayerDrawable(arrayOf(pressedFill, innerShadow)).apply {
+            setLayerInset(0, 0, rimOffset / 2, 0, 0)
+            setLayerInset(1, borderPx, rimOffset / 2 + borderPx, borderPx, borderPx)
+        }
+
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), pressed)
+            addState(intArrayOf(), raised)
+        }
+    }
+
+    private val pastelSky = SoftPastelAccent(
+        lightSurfaceTop = 0xF2F2F8FF.toInt(), lightSurfaceBottom = 0xE6D8ECFF.toInt(),
+        darkSurfaceTop = 0xCC1B2B4A.toInt(), darkSurfaceBottom = 0xD9121F38.toInt(),
+        badgeTop = 0xFFE0F2FE.toInt(), badgeBottom = 0xFFBAE6FD.toInt(),
+        iconTint = 0xFF0284C7.toInt(), shadowTint = 0x3338BDF8
+    )
+    private val pastelLavender = SoftPastelAccent(
+        lightSurfaceTop = 0xF2F6F3FF.toInt(), lightSurfaceBottom = 0xE6E4DDFF.toInt(),
+        darkSurfaceTop = 0xCC242048.toInt(), darkSurfaceBottom = 0xD9181534.toInt(),
+        badgeTop = 0xFFEDE9FE.toInt(), badgeBottom = 0xFFDDD6FE.toInt(),
+        iconTint = 0xFF6D28D9.toInt(), shadowTint = 0x337C3AED
+    )
+    private val pastelRose = SoftPastelAccent(
+        lightSurfaceTop = 0xF2FFF2F8.toInt(), lightSurfaceBottom = 0xE6FCDCEB.toInt(),
+        darkSurfaceTop = 0xCC351C36.toInt(), darkSurfaceBottom = 0xD9241227.toInt(),
+        badgeTop = 0xFFFCE7F3.toInt(), badgeBottom = 0xFFFBCFE8.toInt(),
+        iconTint = 0xFFDB2777.toInt(), shadowTint = 0x33F472B6
+    )
+    private val pastelMint = SoftPastelAccent(
+        lightSurfaceTop = 0xF2F0FDF8.toInt(), lightSurfaceBottom = 0xE6D1FAE5.toInt(),
+        darkSurfaceTop = 0xCC133230.toInt(), darkSurfaceBottom = 0xD90E2324.toInt(),
+        badgeTop = 0xFFD1FAE5.toInt(), badgeBottom = 0xFFA7F3D0.toInt(),
+        iconTint = 0xFF059669.toInt(), shadowTint = 0x3310B981
+    )
+    private val pastelPeach = SoftPastelAccent(
+        lightSurfaceTop = 0xF2FFF7F0.toInt(), lightSurfaceBottom = 0xE6FFE4CE.toInt(),
+        darkSurfaceTop = 0xCC36231C.toInt(), darkSurfaceBottom = 0xD9241714.toInt(),
+        badgeTop = 0xFFFFEDD5.toInt(), badgeBottom = 0xFFFED7AA.toInt(),
+        iconTint = 0xFFEA580C.toInt(), shadowTint = 0x33FB923C
+    )
+    private val pastelAqua = SoftPastelAccent(
+        lightSurfaceTop = 0xF2EEFCFF.toInt(), lightSurfaceBottom = 0xE6CFF4FC.toInt(),
+        darkSurfaceTop = 0xCC142F3D.toInt(), darkSurfaceBottom = 0xD90F212E.toInt(),
+        badgeTop = 0xFFCFFAFE.toInt(), badgeBottom = 0xFFA5F3FC.toInt(),
+        iconTint = 0xFF0891B2.toInt(), shadowTint = 0x3306B6D4
+    )
+    private val pastelIndigo = SoftPastelAccent(
+        lightSurfaceTop = 0xF2F1F5FF.toInt(), lightSurfaceBottom = 0xE6DCE4FF.toInt(),
+        darkSurfaceTop = 0xCC1B2447.toInt(), darkSurfaceBottom = 0xD9121933.toInt(),
+        badgeTop = 0xFFE0E7FF.toInt(), badgeBottom = 0xFFC7D2FE.toInt(),
+        iconTint = 0xFF4338CA.toInt(), shadowTint = 0x336366F1
+    )
+    private val pastelGold = SoftPastelAccent(
+        lightSurfaceTop = 0xF2FFFBEB.toInt(), lightSurfaceBottom = 0xE6FEF0C7.toInt(),
+        darkSurfaceTop = 0xCC332917.toInt(), darkSurfaceBottom = 0xD9231B11.toInt(),
+        badgeTop = 0xFFFEF3C7.toInt(), badgeBottom = 0xFFFDE68A.toInt(),
+        iconTint = 0xFFD97706.toInt(), shadowTint = 0x33F59E0B
+    )
+
+    fun sidebarPastelAccent(entryId: String): SoftPastelAccent = when (entryId) {
+        "avatar" -> pastelLavender
+        "chat" -> pastelSky
+        "vision" -> pastelIndigo
+        "memory" -> pastelRose
+        "routines" -> pastelMint
+        "apps" -> pastelAqua
+        "messaging" -> pastelPeach
+        "calling" -> pastelMint
+        "tools" -> pastelIndigo
+        "settings" -> pastelSky
+        "voice" -> pastelLavender
+        "a11y" -> pastelAqua
+        "privacy" -> pastelRose
+        "profile" -> pastelSky
+        "connectors" -> pastelAqua
+        "notif" -> pastelGold
+        "about" -> pastelLavender
+        else -> pastelSky
     }
 
     fun applySystemBars(activity: android.app.Activity, t: AnasColorTokens = tokens) {

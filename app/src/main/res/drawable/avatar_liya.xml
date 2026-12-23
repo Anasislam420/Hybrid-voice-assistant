@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:pathData="M0,0h120v120h-120z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#EA580C"
+                android:endX="108"
+                android:endY="112"
+                android:startColor="#FDE68A"
+                android:startX="12"
+                android:startY="8"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#2EFFFFFF"
+        android:pathData="M60,16a44,44 0,1 1,0 88a44,44 0,1 1,0 -88z" />
+    <!-- Playful portrait -->
+    <path
+        android:fillColor="#FFFBEB"
+        android:pathData="M60,30a18,18 0,1 1,0 36a18,18 0,1 1,0 -36z" />
+    <path
+        android:fillColor="#FEF3C7"
+        android:pathData="M24,104c2,-18 16,-28 36,-28s34,10 36,28z" />
+    <!-- Smile arc -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M51,51c3,5 15,5 18,0"
+        android:strokeColor="#D97706"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+    <!-- Sparkles -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M90,26l2.5,5.5l5.5,2.5l-5.5,2.5l-2.5,5.5l-2.5,-5.5l-5.5,-2.5l5.5,-2.5z" />
+</vector>

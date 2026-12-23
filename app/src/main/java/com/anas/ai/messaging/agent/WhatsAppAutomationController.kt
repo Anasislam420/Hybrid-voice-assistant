@@ -203,20 +203,21 @@ class WhatsAppAutomationController(
     private suspend fun executeInitialTurn(session: Session) {
         val task = session.task
         val sm = session.stateMachine
+        val owner = ownerName()
 
         sm.transitionTo(ConversationState.OPENING_CHAT, "Opening WhatsApp")
-        notifyProgress(task, "আনাস, তোমার নির্দেশ পেয়েছি। এখন WhatsApp খুলছি।")
+        notifyProgress(task, "$owner, তোমার নির্দেশ পেয়েছি। এখন WhatsApp খুলছি।")
 
         // ধাপ ১: WhatsApp ওপেন করা
         openWhatsAppChat(task.contact)
         delay(600)
 
-        notifyProgress(task, "আনাস, WhatsApp খুলেছি। এখন নির্দিষ্ট ব্যক্তির চ্যাট খুঁজছি।")
+        notifyProgress(task, "$owner, WhatsApp খুলেছি। এখন নির্দিষ্ট ব্যক্তির চ্যাট খুঁজছি।")
         delay(800)
 
         // ধাপ ২: সঠিক চ্যাটে মেসেজ পাঠানো
         sm.transitionTo(ConversationState.SENDING_MESSAGE, "Typing initial message")
-        notifyProgress(task, "আনাস, সঠিক চ্যাটটি পেয়েছি। এখন প্রথম মেসেজটি টাইপ করছি।")
+        notifyProgress(task, "$owner, সঠিক চ্যাটটি পেয়েছি। এখন প্রথম মেসেজটি টাইপ করছি।")
 
         val sendResult = ReplyActionDispatcher.dispatchReply(
             context = context,
@@ -238,21 +239,21 @@ class WhatsAppAutomationController(
 
         if (isSuccess) {
             // নিজের পাঠানো মেসেজ আউটগোয়িং রেজিস্ট্রিতে যুক্ত করা
-            reconciliationEngine.registerSentReply(task.contact, task.initialMessage, senderName = "Anas")
+            reconciliationEngine.registerSentReply(task.contact, task.initialMessage, senderName = owner)
 
             sm.recordTurnCompletedAndProgress()
             task.turnsCompleted = sm.turnsCompleted
             task.lastActivityTimestamp = System.currentTimeMillis()
             task.history.add(
                 ChatMessageItem(
-                    sender = "Anas",
+                    sender = owner,
                     text = task.initialMessage,
                     isSelf = true,
                     timestamp = System.currentTimeMillis()
                 )
             )
 
-            notifyProgress(task, "আনাস, মেসেজটি পাঠানো হয়েছে। এখন উত্তরের জন্য অপেক্ষা করছি।")
+            notifyProgress(task, "$owner, মেসেজটি পাঠানো হয়েছে। এখন উত্তরের জন্য অপেক্ষা করছি।")
 
             logger.log(
                 packageName = "com.whatsapp",
@@ -262,7 +263,7 @@ class WhatsAppAutomationController(
             )
         } else {
             sm.transitionTo(ConversationState.ERROR, "Failed to send initial message: $sendResult")
-            notifyProgress(task, "আনাস, মেসেজ পাঠাতে ব্যর্থ হয়েছে।")
+            notifyProgress(task, "$owner, মেসেজ পাঠাতে ব্যর্থ হয়েছে।")
 
             logger.log(
                 packageName = "com.whatsapp",
@@ -295,12 +296,13 @@ class WhatsAppAutomationController(
         }
 
         // ইউজার নিজে উত্তর দিলে (Outgoing)
+        val owner = ownerName()
         if (message.isOutgoing) {
             task.lastActivityTimestamp = System.currentTimeMillis()
-            reconciliationEngine.registerSentReply(task.contact, message.messageText, senderName = "Anas")
+            reconciliationEngine.registerSentReply(task.contact, message.messageText, senderName = owner)
             task.history.add(
                 ChatMessageItem(
-                    sender = "Anas",
+                    sender = owner,
                     text = message.messageText,
                     isSelf = true,
                     timestamp = message.timestamp
@@ -311,7 +313,7 @@ class WhatsAppAutomationController(
 
         // মেসেজ টেক্সট খালি ফিল্টার
         if (message.messageText.isBlank()) {
-            notifyProgress(task, "আনাস, নতুন মেসেজের লেখা অস্পষ্ট বা খালি; অপেক্ষা করছি।")
+            notifyProgress(task, "$owner, নতুন মেসেজের লেখা অস্পষ্ট বা খালি; অপেক্ষা করছি।")
             return true
         }
 
@@ -319,7 +321,7 @@ class WhatsAppAutomationController(
         if (task.turnsCompleted >= task.maxTurns || sm.turnsCompleted >= task.maxTurns) {
             sm.transitionTo(ConversationState.COMPLETED, "Max turns reached")
             task.state = ConversationTaskState.COMPLETED
-            notifyProgress(task, "আনাস, কথোপকথন শেষ হয়েছে।")
+            notifyProgress(task, "$owner, কথোপকথন শেষ হয়েছে।")
             chatObserver?.stopObserving(task.taskId)
             return true
         }
@@ -382,10 +384,11 @@ class WhatsAppAutomationController(
         task.conversationId = event.chatId
 
         // টার্ন লিমিট শেষ কিনা যাচাই
+        val owner = ownerName()
         if (sm.turnsCompleted >= task.maxTurns) {
             sm.transitionTo(ConversationState.COMPLETED, "Max turns reached")
             task.state = ConversationTaskState.COMPLETED
-            notifyProgress(task, "আনাস, কথোপকথন শেষ হয়েছে।")
+            notifyProgress(task, "$owner, কথোপকথন শেষ হয়েছে।")
             chatObserver?.stopObserving(task.taskId)
             return@withLock
         }
@@ -395,7 +398,7 @@ class WhatsAppAutomationController(
 
         // ধাপ ৩: উত্তর বোঝা ও এআই জবাব তৈরি
         sm.transitionTo(ConversationState.PROCESSING_REPLY, "Processing AI contextual reply")
-        notifyProgress(task, "আনাস, নতুন উত্তর এসেছে। এখন কথোপকথনের প্রসঙ্গ বুঝে জবাব তৈরি করছি।")
+        notifyProgress(task, "$owner, নতুন উত্তর এসেছে। এখন কথোপকথনের প্রসঙ্গ বুঝে জবাব তৈরি করছি।")
 
         // হিস্ট্রি পার-চ্যাট কনটেক্সট স্টোর থেকে নেওয়া
         val historyContext = reconciliationEngine.contextStore.getHistory(task.contact).map {
@@ -432,7 +435,7 @@ class WhatsAppAutomationController(
         // প্রসঙ্গ অপর্যাপ্ত বা সংবেদনশীল হলে নিরাপদ বিরতি
         if (replyText.isNullOrBlank() || replyText.contains("[INSUFFICIENT_CONTEXT]", ignoreCase = true)) {
             sm.pause("Insufficient context or sensitive query")
-            notifyProgress(task, "আনাস, নতুন বার্তার সঠিক প্রসঙ্গ পাওয়া যায়নি; টাস্কটি আপাতত বিরতিতে রয়েছে।")
+            notifyProgress(task, "$owner, নতুন বার্তার সঠিক প্রসঙ্গ পাওয়া যায়নি; টাস্কটি আপাতত বিরতিতে রয়েছে।")
             return@withLock
         }
 
@@ -443,7 +446,7 @@ class WhatsAppAutomationController(
         )
         if (!identityResult.isMatch) {
             sm.pause("Strict identity mismatch before dispatch: ${identityResult.reason}")
-            notifyProgress(task, "আনাস, চ্যাটের পরিচয় সন্দেহজনক হওয়ায় মেসেজ পাঠানো বন্ধ রাখা হয়েছে।")
+            notifyProgress(task, "$owner, চ্যাটের পরিচয় সন্দেহজনক হওয়ায় মেসেজ পাঠানো বন্ধ রাখা হয়েছে।")
             return@withLock
         }
 
@@ -452,7 +455,7 @@ class WhatsAppAutomationController(
         metrics.sendTimestamp = System.currentTimeMillis()
 
         // পাঠানো মেসেজ আউটগোয়িং রেজিস্ট্রিতে আগে থেকেই রেজিস্টার করা (Echo Loop প্রতিরোধ)
-        reconciliationEngine.registerSentReply(task.contact, replyText, senderName = "Anas")
+        reconciliationEngine.registerSentReply(task.contact, replyText, senderName = owner)
 
         val sendResult = ReplyActionDispatcher.dispatchReply(
             context = context,
@@ -479,7 +482,7 @@ class WhatsAppAutomationController(
             task.lastActivityTimestamp = System.currentTimeMillis()
             task.history.add(
                 ChatMessageItem(
-                    sender = "Anas",
+                    sender = owner,
                     text = replyText,
                     isSelf = true,
                     timestamp = System.currentTimeMillis()
@@ -487,11 +490,11 @@ class WhatsAppAutomationController(
             )
 
             if (nextState == ConversationState.COMPLETED) {
-                notifyProgress(task, "আনাস, কথোপকথন শেষ হয়েছে।")
+                notifyProgress(task, "$owner, কথোপকথন শেষ হয়েছে।")
                 chatObserver?.stopObserving(task.taskId)
                 reconciliationEngine.unregisterActiveTaskChat(task.contact)
             } else {
-                notifyProgress(task, "আনাস, উত্তরটি পাঠানো হয়েছে। এখন পরবর্তী মেসেজের জন্য অপেক্ষা করছি।")
+                notifyProgress(task, "$owner, উত্তরটি পাঠানো হয়েছে। এখন পরবর্তী মেসেজের জন্য অপেক্ষা করছি।")
             }
 
             logger.log(
@@ -501,7 +504,7 @@ class WhatsAppAutomationController(
                 status = EventStatus.AUTO_REPLY_SENT
             )
         } else {
-            notifyProgress(task, "আনাস, উত্তর পাঠাতে সমস্যা হয়েছে; পুনরায় চেষ্টা করা হচ্ছে না।")
+            notifyProgress(task, "$owner, উত্তর পাঠাতে সমস্যা হয়েছে; পুনরায় চেষ্টা করা হচ্ছে না।")
             sm.transitionTo(ConversationState.ERROR, "Failed to dispatch reply: $sendResult")
             logger.log(
                 packageName = "com.whatsapp",
@@ -512,11 +515,15 @@ class WhatsAppAutomationController(
         }
     }
 
+    private fun ownerName(): String =
+        com.anas.ai.core.GlobalUserMemory.readUserNameSafely(context)
+
     /**
      * নিষ্ক্রিয়তা টাইমআউট যাচাই।
      */
     internal fun checkTasksTimeout() {
         val now = System.currentTimeMillis()
+        val owner = ownerName()
         sessions.values.forEach { session ->
             val task = session.task
             val sm = session.stateMachine
@@ -528,7 +535,7 @@ class WhatsAppAutomationController(
                     task.stopReason = "Inactivity timeout"
                     chatObserver?.stopObserving(task.taskId)
                     reconciliationEngine.unregisterActiveTaskChat(task.contact)
-                    notifyProgress(task, "আনাস, নতুন মেসেজ শনাক্ত করা যাচ্ছে না; টাস্কটি আপাতত বিরতিতে রয়েছে।")
+                    notifyProgress(task, "$owner, নতুন মেসেজ শনাক্ত করা যাচ্ছে না; টাস্কটি আপাতত বিরতিতে রয়েছে।")
                     logger.log(
                         packageName = "com.whatsapp",
                         sender = task.contact,
@@ -545,6 +552,7 @@ class WhatsAppAutomationController(
      */
     fun stopConversation(target: String? = null, reason: String = "User requested stop"): Boolean {
         var stoppedAny = false
+        val owner = ownerName()
         sessions.values.forEach { session ->
             val task = session.task
             val sm = session.stateMachine
@@ -557,7 +565,7 @@ class WhatsAppAutomationController(
                     task.stopReason = reason
                     chatObserver?.stopObserving(task.taskId)
                     reconciliationEngine.unregisterActiveTaskChat(task.contact)
-                    notifyProgress(task, "আনাস, কথোপকথন বন্ধ করা হয়েছে।")
+                    notifyProgress(task, "$owner, কথোপকথন বন্ধ করা হয়েছে।")
                     stoppedAny = true
                     logger.log(
                         packageName = "com.whatsapp",

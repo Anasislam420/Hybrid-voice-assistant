@@ -23,4 +23,10 @@
         <item name="android:textColor">#F1F5F9</item>
         <item name="android:includeFontPadding">true</item>
     </style>
+
+    <!-- পারসোনা মোডের গোল প্রোফাইল ছবি (50% কর্নার রেডিয়াস) -->
+    <style name="CircularAvatarShape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
 </resources>

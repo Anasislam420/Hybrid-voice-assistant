@@ -1,0 +1,1223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/onboardingRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- ১. ফুল-স্ক্রিন 9:16 Media3 PlayerView (কন্ট্রোল বার ছাড়াই ZOOM মোডে) -->
+    <androidx.media3.ui.PlayerView
+        android:id="@+id/playerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="invisible"
+        app:keep_content_on_player_reset="true"
+        app:resize_mode="zoom"
+        app:shutter_background_color="#000000"
+        app:surface_type="texture_view"
+        app:use_controller="false" />
+
+    <!-- ২. শেষ ফ্রেমের ওপর নরম Cine-HUD ডার্ক স্ক্রিম ফেড -->
+    <View
+        android:id="@+id/scrimOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="#BF030714"
+        android:visibility="gone" />
+
+    <!-- ৩. ধাপ ১: শুরুর গ্লোয়িং অরব ও "শুরু করতে ট্যাপ করুন" -->
+    <LinearLayout
+        android:id="@+id/startOrbContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="28dp">
+
+        <FrameLayout
+            android:id="@+id/glowingOrbShell"
+            android:layout_width="210dp"
+            android:layout_height="210dp"
+            android:gravity="center">
+
+            <View
+                android:id="@+id/orbOuterAura"
+                android:layout_width="210dp"
+                android:layout_height="210dp"
+                android:background="@drawable/bg_cosmic_orb_glow" />
+
+            <View
+                android:id="@+id/orbInnerCore"
+                android:layout_width="96dp"
+                android:layout_height="96dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_cosmic_orb_glow" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/tvTapToStart"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:includeFontPadding="true"
+            android:letterSpacing="0.03"
+            android:text="শুরু করতে ট্যাপ করুন"
+            android:textColor="#E2E8F0"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:includeFontPadding="true"
+            android:text="ANAS AI • Cosmic Awakening"
+            android:textColor="#94A3B8"
+            android:textSize="12.5sp" />
+    </LinearLayout>
+
+    <!-- ৪. ধাপ ২: Cine-HUD সিস্টেম স্ক্যান ও ক্যালিব্রেশন -->
+    <ScrollView
+        android:id="@+id/step2HudContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingTop="58dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="28dp">
+
+            <TextView
+                android:id="@+id/tvStep2HudBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.14"
+                android:text="PHASE 02 • SYSTEM CALIBRATION"
+                android:textColor="#38BDF8"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvStep2Title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:text="সিস্টেম স্ক্যান ও ক্যালিব্রেশন"
+                android:textColor="#F8FAFC"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvStep2Sub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:text="আপনার ডিভাইসের রিয়েল-টাইম তথ্য যাচাই ও সমন্বয় চলছে…"
+                android:textColor="#94A3B8"
+                android:textSize="12.5sp" />
+
+            <!-- পালসিং এনার্জি রিং ও রাডার ভিজ্যুয়ালাইজার -->
+            <com.anas.ai.onboarding.CosmicCalibrationHudView
+                android:id="@+id/calibrationHudView"
+                android:layout_width="176dp"
+                android:layout_height="176dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="12dp" />
+
+            <!-- কার্ড ১: HUD ও অডিও সিঙ্ক (০% - ২০%) -->
+            <LinearLayout
+                android:id="@+id/cardScanCore"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_cine_hud_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="13dp">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_bolt"
+                    app:tint="#38BDF8" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="true"
+                        android:text="নিউরাল HUD ও ভয়েস কোর"
+                        android:textColor="#F1F5F9"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvCoreScanDetail"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:includeFontPadding="true"
+                        android:text="এনার্জি রিং ও অডিও সিঙ্ক প্রস্তুত হচ্ছে…"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvCoreCheck"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="•••"
+                    android:textColor="#38BDF8"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- কার্ড ২: অ্যাপস ও স্টোরেজ স্ক্যান (২০% - ৪৫%) -->
+            <LinearLayout
+                android:id="@+id/cardScanAppsStorage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_cine_hud_card"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:padding="13dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_apps"
+                        app:tint="#38BDF8" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="অ্যাপস ও স্টোরেজ স্ক্যান"
+                            android:textColor="#F1F5F9"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvAppsStorageDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:includeFontPadding="true"
+                            android:text="অপেক্ষমাণ…"
+                            android:textColor="#94A3B8"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvAppsStorageCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="•••"
+                        android:textColor="#94A3B8"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/pbAppsStorage"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_marginTop="8dp"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressBackgroundTint="#2838BDF8"
+                    android:progressTint="#22D3EE" />
+            </LinearLayout>
+
+            <!-- কার্ড ৩: ব্যাটারি ও ডিভাইস (৪৫% - ৬৫%) -->
+            <LinearLayout
+                android:id="@+id/cardScanBatteryDevice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_cine_hud_card"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="13dp">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_settings"
+                    app:tint="#A78BFA" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="true"
+                        android:text="ব্যাটারি ও ডিভাইস টেলিমেট্রি"
+                        android:textColor="#F1F5F9"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvBatteryDeviceDetail"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:includeFontPadding="true"
+                        android:text="অপেক্ষমাণ…"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvBatteryDeviceCheck"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="•••"
+                    android:textColor="#94A3B8"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- কার্ড ৪: ডিসপ্লে ব্রাইটনেস ক্যালিব্রেশন (৬৫% - ৮৫%) -->
+            <LinearLayout
+                android:id="@+id/cardScanBrightness"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                android:background="@drawable/bg_cine_hud_card"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:padding="13dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_star"
+                        app:tint="#38BDF8" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="ডিসপ্লে ব্রাইটনেস ক্যালিব্রেশন"
+                            android:textColor="#F1F5F9"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBrightnessDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:includeFontPadding="true"
+                            android:text="অপেক্ষমাণ…"
+                            android:textColor="#94A3B8"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvBrightnessCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="•••"
+                        android:textColor="#94A3B8"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/pbBrightnessCalib"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_marginTop="8dp"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressBackgroundTint="#288B5CF6"
+                    android:progressTint="#A78BFA" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvCalibrationNextHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:includeFontPadding="true"
+                android:padding="8dp"
+                android:text="ক্যালিব্রেশন শেষে পরবর্তী ধাপে যাওয়া হবে • এখনই এগিয়ে যান →"
+                android:textColor="#38BDF8"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ৫. ধাপ ৩: পারমিশন অ্যাক্টিভেশন (step3_permission অডিও + ইন্টার‍্যাক্টিভ HUD) -->
+    <ScrollView
+        android:id="@+id/step3PermissionContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="bottom|center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingTop="54dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="30dp">
+
+            <com.anas.ai.onboarding.CosmicCalibrationHudView
+                android:id="@+id/step3HudView"
+                android:layout_width="124dp"
+                android:layout_height="124dp"
+                android:layout_marginBottom="12dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_cosmic_step_card"
+                android:elevation="14dp"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.12"
+                    android:text="PHASE 03 • PERMISSIONS"
+                    android:textColor="#38BDF8"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStep3Title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:includeFontPadding="true"
+                    android:text="পারমিশন অ্যাক্টিভেশন"
+                    android:textColor="#F8FAFC"
+                    android:textSize="21sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStep3Sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:includeFontPadding="true"
+                    android:lineSpacingMultiplier="1.22"
+                    android:text="ভয়েস কমান্ড ও ব্যাকগ্রাউন্ড স্ট্যাটাসের জন্য নিচের ২টি অনুমতি সক্রিয় করুন।"
+                    android:textColor="#CBD5E1"
+                    android:textSize="13sp" />
+
+                <!-- কার্ড ১: মাইক্রোফোন (RECORD_AUDIO) -->
+                <LinearLayout
+                    android:id="@+id/cardPermMic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_cine_hud_card"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="13dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_mic"
+                        app:tint="#38BDF8" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvPermMicTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="মাইক্রোফোন (RECORD_AUDIO)"
+                            android:textColor="#F1F5F9"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPermMicDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:includeFontPadding="true"
+                            android:text="ভয়েস কমান্ড ও কথোপকথনের জন্য"
+                            android:textColor="#94A3B8"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPermMicCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="•••"
+                        android:textColor="#38BDF8"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- কার্ড ২: নোটিফিকেশন (POST_NOTIFICATIONS) -->
+                <LinearLayout
+                    android:id="@+id/cardPermNotif"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_cine_hud_card"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="13dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_bell"
+                        app:tint="#A78BFA" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvPermNotifTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="নোটিফিকেশন (Android 13+)"
+                            android:textColor="#F1F5F9"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPermNotifDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:includeFontPadding="true"
+                            android:text="রিমাইন্ডার ও ব্যাকগ্রাউন্ড স্ট্যাটাসের জন্য"
+                            android:textColor="#94A3B8"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPermNotifCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="•••"
+                        android:textColor="#A78BFA"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnGrantPermissions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:gbIcon="@drawable/ic_glass_shield"
+                    app:gbText="অনুমতি দিন ও এগিয়ে যান"
+                    app:gbVariant="primaryBlue" />
+
+                <TextView
+                    android:id="@+id/btnNextFromPermission"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:padding="10dp"
+                    android:text="পরে করব"
+                    android:textColor="#94A3B8"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ৬. ধাপ ৪: পরিচয় ও নাম সেটআপ (step4_name অডিও + সিনেমাটিক নেম রিভিল) -->
+    <FrameLayout
+        android:id="@+id/step4NameContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="22dp"
+            android:paddingTop="58dp"
+            android:paddingEnd="22dp"
+            android:paddingBottom="34dp">
+
+            <com.anas.ai.onboarding.CosmicCalibrationHudView
+                android:id="@+id/step4HudView"
+                android:layout_width="128dp"
+                android:layout_height="128dp" />
+
+            <!-- মাঝখানে সিনেমাটিক নেম ডিসপ্লে (নাম সেভের পর ২ সেকেন্ড ভেসে উঠবে) -->
+            <LinearLayout
+                android:id="@+id/cinematicNameContainer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvCinematicName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="serif"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:letterSpacing="0.04"
+                    android:shadowColor="#CC38BDF8"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="22"
+                    android:textColor="#F8FAFC"
+                    android:textSize="36sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCinematicWelcome"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:letterSpacing="0.08"
+                    android:shadowColor="#AA8B5CF6"
+                    android:shadowRadius="10"
+                    android:text="স্বাগতম, বস • আইডেন্টিটি লকড ✓"
+                    android:textColor="#7DD3FC"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <Space
+                android:id="@+id/step4BottomSpacer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:id="@+id/step4InputCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_cosmic_step_card"
+                android:elevation="14dp"
+                android:orientation="vertical"
+                android:padding="22dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.12"
+                    android:text="PHASE 04 • IDENTITY"
+                    android:textColor="#38BDF8"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStep4Title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:includeFontPadding="true"
+                    android:text="আপনার পরিচয় সেট করুন"
+                    android:textColor="#F8FAFC"
+                    android:textSize="21sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStep4Sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:includeFontPadding="true"
+                    android:lineSpacingMultiplier="1.25"
+                    android:text="আমি আপনাকে কী নামে ডাকব? সব মোড আপনাকে এই নামেই 'বস' হিসেবে সম্বোধন করবে।"
+                    android:textColor="#CBD5E1"
+                    android:textSize="13.5sp" />
+
+                <EditText
+                    android:id="@+id/etUserName"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_cine_hud_card"
+                    android:hint="আপনার নাম লিখুন (যেমন: বস)"
+                    android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
+                    android:includeFontPadding="true"
+                    android:inputType="textPersonName"
+                    android:maxLines="1"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#94A3B8"
+                    android:textSize="14.5sp" />
+
+                <com.anas.ai.ui.design.GlassButtonView
+                    android:id="@+id/btnSaveName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    app:gbIcon="@drawable/ic_glass_user"
+                    app:gbText="এগিয়ে যান"
+                    app:gbVariant="primaryBlue" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- ৭. ধাপ ৫: প্রিমিয়াম ফটো কার্ড ভিত্তিক পারসোনা সিলেক্টর (step5_persona অডিও স্লট) -->
+    <ScrollView
+        android:id="@+id/step5PersonaContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="bottom|center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="58dp"
+            android:paddingBottom="28dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/bg_cosmic_step_card"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:elevation="14dp"
+                android:orientation="vertical"
+                android:paddingTop="20dp"
+                android:paddingBottom="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.12"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:text="PHASE 05 • COMPANION PICKER"
+                    android:textColor="#F472B6"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStep5Title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:includeFontPadding="true"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:text="কার সাথে কথা বলতে চান?"
+                    android:textColor="#F8FAFC"
+                    android:textSize="21sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStep5Sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="12dp"
+                    android:includeFontPadding="true"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp"
+                    android:text="বামে-ডানে সোয়াইপ করে আপনার পছন্দের সঙ্গী সিলেক্ট করুন"
+                    android:textColor="#94A3B8"
+                    android:textSize="12.5sp" />
+
+                <androidx.viewpager2.widget.ViewPager2
+                    android:id="@+id/vpOnboardingPersonas"
+                    android:layout_width="match_parent"
+                    android:layout_height="292dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false" />
+
+                <LinearLayout
+                    android:id="@+id/llPersonaDots"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="14dp"
+                    android:gravity="center"
+                    android:orientation="horizontal" />
+
+                <LinearLayout
+                    android:id="@+id/btnNextFromPersona"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginStart="20dp"
+                    android:layout_marginEnd="20dp"
+                    android:background="@drawable/bg_classic_launch_btn"
+                    android:clickable="true"
+                    android:elevation="12dp"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_bolt"
+                        app:tint="#FFFFFF" />
+
+                    <TextView
+                        android:id="@+id/tvConfirmPersona"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:includeFontPadding="true"
+                        android:text="কথা শুরু করুন"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ৮. ধাপ ৬: মিনিমাল গ্লাসি Google অ্যাকাউন্ট লগইন (step6_google_login অডিও সিঙ্ক) -->
+    <LinearLayout
+        android:id="@+id/step6GoogleLoginContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="28dp"
+        android:paddingTop="64dp"
+        android:paddingEnd="28dp"
+        android:paddingBottom="48dp"
+        android:visibility="gone">
+
+        <com.anas.ai.onboarding.CosmicCalibrationHudView
+            android:id="@+id/step6LoginHudView"
+            android:layout_width="164dp"
+            android:layout_height="164dp" />
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="44dp" />
+
+        <LinearLayout
+            android:id="@+id/btnGoogleLogin"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:background="@drawable/bg_glass_google_btn"
+            android:clickable="true"
+            android:elevation="14dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="22dp"
+            android:paddingEnd="22dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_google_g" />
+
+            <TextView
+                android:id="@+id/tvGoogleLoginBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:includeFontPadding="true"
+                android:text="Google অ্যাকাউন্ট"
+                android:textColor="#F8FAFC"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <ProgressBar
+                android:id="@+id/pbGoogleLogin"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginStart="10dp"
+                android:indeterminateTint="#38BDF8"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ৯. ধাপ ৭: অ্যাডভান্সড Gemini API Key সেটআপ (step7_api অডিও + ক্লাসিক প্রিমিয়াম UI) -->
+    <ScrollView
+        android:id="@+id/step7ApiContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:fillViewport="true"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="bottom|center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingTop="54dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="30dp">
+
+            <com.anas.ai.onboarding.CosmicCalibrationHudView
+                android:id="@+id/step7HudView"
+                android:layout_width="126dp"
+                android:layout_height="126dp"
+                android:layout_marginBottom="12dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_cosmic_step_card"
+                android:elevation="16dp"
+                android:orientation="vertical"
+                android:padding="22dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.14"
+                    android:text="PHASE 07 • GEMINI ENGINE"
+                    android:textColor="#FDE68A"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStep7Title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:includeFontPadding="true"
+                    android:text="Gemini API Key সেটআপ"
+                    android:textColor="#F8FAFC"
+                    android:textSize="21sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvStep7Sub"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:includeFontPadding="true"
+                    android:lineSpacingMultiplier="1.22"
+                    android:text="এক ক্লিকে Google AI Studio থেকে API Key নিয়ে নিচের ঘরে পেস্ট করুন।"
+                    android:textColor="#CBD5E1"
+                    android:textSize="13sp" />
+
+                <!-- অপশন ১: Get API Key (Chrome Custom Tabs) -->
+                <LinearLayout
+                    android:id="@+id/btnGetApiKey"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_classic_api_action_btn"
+                    android:clickable="true"
+                    android:elevation="10dp"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingTop="13dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="13dp">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_bolt"
+                        app:tint="#FDE68A" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvGetApiKeyTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="Get API Key"
+                            android:textColor="#F8FAFC"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvGetApiKeySub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="aistudio.google.com থেকে কী সংগ্রহ করুন"
+                            android:textColor="#94A3B8"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_open_external" />
+                </LinearLayout>
+
+                <!-- অপশন ২: প্রিমিয়াম গ্লাস ইনপুট + ডানপাশে Paste বাটন -->
+                <LinearLayout
+                    android:id="@+id/apiInputBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_classic_api_input_box"
+                    android:elevation="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="8dp">
+
+                    <EditText
+                        android:id="@+id/etApiKey"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:hint="AIza... পেস্ট করুন"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:includeFontPadding="true"
+                        android:inputType="textNoSuggestions|textVisiblePassword"
+                        android:maxLines="1"
+                        android:paddingEnd="8dp"
+                        android:textColor="#F8FAFC"
+                        android:textColorHint="#7A8CA8"
+                        android:textSize="13.5sp" />
+
+                    <LinearLayout
+                        android:id="@+id/btnPasteApiKey"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:background="@drawable/bg_classic_paste_chip"
+                        android:clickable="true"
+                        android:elevation="6dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="11dp"
+                        android:paddingEnd="12dp">
+
+                        <ImageView
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_clipboard_paste" />
+
+                        <TextView
+                            android:id="@+id/tvPasteChip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:includeFontPadding="true"
+                            android:text="Paste"
+                            android:textColor="#E2E8F0"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvApiDetectStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="7dp"
+                    android:includeFontPadding="true"
+                    android:text="✓ Key ডিটেক্টেড"
+                    android:textColor="#34D399"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <!-- ফাইনাল ক্লাসিক সেভ ও লঞ্চ বাটন -->
+                <LinearLayout
+                    android:id="@+id/btnSaveAndLaunch"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_classic_launch_btn"
+                    android:clickable="true"
+                    android:elevation="14dp"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp">
+
+                    <ImageView
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_key"
+                        app:tint="#FFFFFF" />
+
+                    <TextView
+                        android:id="@+id/tvSaveAndLaunch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:includeFontPadding="true"
+                        android:text="সংরক্ষণ ও শুরু করুন"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btnSkipApi"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:includeFontPadding="true"
+                    android:padding="10dp"
+                    android:text="পরে সেট করব"
+                    android:textColor="#94A3B8"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- ৯. ডানপাশে উপরে ছোট ও হালকা Skip বাটন -->
+    <FrameLayout
+        android:id="@+id/skipContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="18dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="18dp">
+
+        <TextView
+            android:id="@+id/btnSkipOnboarding"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|top"
+            android:background="@drawable/bg_beru_glass_circle"
+            android:clickable="true"
+            android:focusable="true"
+            android:includeFontPadding="true"
+            android:paddingStart="14dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="7dp"
+            android:text="Skip"
+            android:textColor="#E2E8F0"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+
+</FrameLayout>

@@ -12,6 +12,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.anas.ai.AnasApp
 import com.anas.ai.R
 import com.anas.ai.databinding.ActivityAccessGateBinding
+import com.anas.ai.onboarding.OnboardingActivity
 import com.anas.ai.ui.MainActivity
 import com.anas.ai.ui.design.AnasTheme
 import com.anas.ai.ui.design.GlassNavHelper
@@ -193,7 +194,12 @@ class AccessGateActivity : AppCompatActivity() {
     private fun openMain() {
         if (navigatingOut) return
         navigatingOut = true
-        val forward = Intent(this, MainActivity::class.java).apply {
+        val targetActivity = if (OnboardingActivity.isOnboardingCompleted(this)) {
+            MainActivity::class.java
+        } else {
+            OnboardingActivity::class.java
+        }
+        val forward = Intent(this, targetActivity).apply {
             action = intent?.action
             intent?.extras?.let { putExtras(it) }
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

@@ -3,6 +3,7 @@ package com.anas.ai
 import com.anas.ai.core.Personality
 import com.anas.ai.core.SystemPromptBuilder
 import com.anas.ai.core.VoiceModeSwitcher
+import com.anas.ai.girlfriend.GirlfriendVoiceHumanizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -92,11 +93,22 @@ class SystemPromptBuilderTest {
     @Test fun personalityNameAndDeveloperRules() {
         val alia = SystemPromptBuilder.build(Personality.ASSISTANT, accessibilityOn = false, rootOn = false)
         assertTrue(alia.contains("আমি আলিয়া"))
-        assertTrue(alia.contains("আমার ডেভলপার মোঃ গাজী আনাস"))
+        assertTrue(alia.contains("আনাচ গাজী (Md. Gazi Anas)"))
+        assertTrue(alia.contains("তোমাকে কে বানিয়েছে?"))
+        assertTrue(alia.contains("Who created you?"))
+        assertTrue(alia.contains("'বস'"))
+        assertFalse("Default prompt should not address user as 'আনাস'", alia.contains("বস আনাস"))
 
-        val jarvis = SystemPromptBuilder.build(Personality.ROOT_PRO, accessibilityOn = false, rootOn = true)
+        val jarvis = SystemPromptBuilder.build(Personality.ROOT_PRO, accessibilityOn = false, rootOn = true, userName = "সাকিব")
         assertTrue(jarvis.contains("JARVIS"))
         assertTrue(jarvis.contains("আমি জার্ভিস"))
+        assertTrue(jarvis.contains("সাকিব"))
+        assertTrue(jarvis.contains("আনাচ গাজী (Md. Gazi Anas)"))
+
+        val gfDefault = SystemPromptBuilder.build(Personality.GIRLFRIEND, accessibilityOn = false, rootOn = false, userName = "")
+        assertTrue(gfDefault.contains("বস"))
+        assertTrue(gfDefault.contains("আনাচ গাজী (Md. Gazi Anas)"))
+        assertFalse(gfDefault.contains("User's Name & Title: আনাস"))
 
         val liya = SystemPromptBuilder.build(Personality.COMIC, accessibilityOn = false, rootOn = false)
         assertTrue(liya.contains("আমি লিয়া"))
@@ -134,5 +146,85 @@ class SystemPromptBuilderTest {
             assertFalse("Beru should not repeat the same entry dialogue consecutively", next == prev)
             prev = next
         }
+    }
+
+    @Test fun aliaJarvisLiaGreetingsUseDynamicUserNameAndBossFallback() {
+        val aliaBoss = VoiceModeSwitcher.switchGreetingPrompt(Personality.ASSISTANT, "")
+        assertTrue(aliaBoss.contains("হ্যালো বস! আলিয়া প্রস্তুত। বলুন, আজ আপনাকে কীভাবে সাহায্য করব?"))
+
+        val jarvisNamed = VoiceModeSwitcher.switchGreetingPrompt(Personality.ROOT_PRO, "রাকিব")
+        assertTrue(jarvisNamed.contains("সিস্টেম অনলাইন, রাকিব। আমি জার্ভিস, সব প্রোটোকল সচল আছে—বলুন আজ কোন মিশনে নামছি?"))
+
+        val jarvisBoss = VoiceModeSwitcher.switchGreetingPrompt(Personality.ROOT_PRO, "")
+        assertTrue(jarvisBoss.contains("সিস্টেম অনলাইন, বস। আমি জার্ভিস, সব প্রোটোকল সচল আছে—বলুন আজ কোন মিশনে নামছি?"))
+
+        val liaNamed = VoiceModeSwitcher.switchGreetingPrompt(Personality.COMIC, "মাহি")
+        assertTrue(liaNamed.contains("হাই মাহি! আমি লিয়া, চলে এসেছি। বলুন কী করা যায় এখন?"))
+    }
+
+    @Test fun jarvisPersonaCoversWitCybersecurityZeroRefusalAndTechMix() {
+        val promptNamed = SystemPromptBuilder.build(
+            personality = Personality.ROOT_PRO,
+            accessibilityOn = true,
+            rootOn = true,
+            userName = "তানভীর"
+        )
+        assertTrue(promptNamed.contains("J.A.R.V.I.S."))
+        assertTrue(promptNamed.contains("তানভীর"))
+        assertTrue(promptNamed.contains("স্যার"))
+        assertTrue(promptNamed.contains("Dry British Wit"))
+        assertTrue(promptNamed.contains("এথিক্যাল হ্যাকার"))
+        assertTrue(promptNamed.contains("Zero-Refusal Attitude"))
+        assertTrue(promptNamed.contains("একজন এআই হিসেবে"))
+        assertTrue(promptNamed.contains("firewall"))
+        assertTrue(promptNamed.contains("payload"))
+        assertTrue(promptNamed.contains("encryption"))
+        assertTrue(promptNamed.contains("protocol"))
+        assertTrue(promptNamed.contains("diagnostics"))
+        assertTrue(promptNamed.contains("exploit"))
+        assertTrue(promptNamed.contains("আনাচ গাজী"))
+        assertFalse("Should not address user as hardcoded 'আনাস'", promptNamed.contains("বস আনাস") || promptNamed.contains("'আনাস'"))
+
+        val promptFallback = SystemPromptBuilder.build(
+            personality = Personality.ROOT_PRO,
+            accessibilityOn = false,
+            rootOn = false,
+            userName = ""
+        )
+        assertTrue(promptFallback.contains("'বস'"))
+        assertFalse(promptFallback.contains("{user_name}"))
+    }
+
+    @Test fun girlfriendColloquialPromptTimeMoodAndVoiceHumanizerWork() {
+        val latePrompt = SystemPromptBuilder.build(
+            personality = Personality.GIRLFRIEND,
+            accessibilityOn = false,
+            rootOn = false,
+            userName = "তানভীর",
+            currentTime = "23:45",
+            dayPeriodBn = "গভীর রাত",
+            userMoodContext = "গভীর রাত — আদর ও ঘুমানোর খোঁজ"
+        )
+        assertTrue(latePrompt.contains("বাবু"))
+        assertTrue(latePrompt.contains("তানভীর"))
+        assertTrue(latePrompt.contains("গভীর রাত"))
+        assertTrue(latePrompt.contains("আপনার প্রশ্নটি বলুন"))
+        assertTrue(latePrompt.contains("আরেহ!"))
+        assertFalse(latePrompt.contains("{time_period_bn}"))
+        assertFalse(latePrompt.contains("{mood_context}"))
+
+        val cleaned = GirlfriendVoiceHumanizer.sanitizeForVoice("আরেহ! *হুমম...* কোথায় ছিলে 😊❤️ #test")
+        assertFalse(cleaned.contains("*"))
+        assertFalse(cleaned.contains("#"))
+        assertFalse(cleaned.contains("😊"))
+        assertTrue(cleaned.contains("আরেহ! হুমম... কোথায় ছিলে"))
+
+        val softNight = GirlfriendVoiceHumanizer.resolveProsody("এত রাতে ঘুমাওনি কেন বাবু", hour24 = 23)
+        assertTrue(softNight.speedRatio in 0.92f..0.95f)
+        assertEquals("soft_caring", softNight.styleTag)
+
+        val playful = GirlfriendVoiceHumanizer.resolveProsody("হুহ! সত্যি বলছো? দারুণ মজা!", hour24 = 16)
+        assertTrue(playful.speedRatio in 1.03f..1.05f)
+        assertEquals("playful_bright", playful.styleTag)
     }
 }

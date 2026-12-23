@@ -79,24 +79,33 @@ object VoiceModeSwitcher {
         return ACTION_VERBS_BN.any { text.contains(it) }
     }
 
-    fun switchGreetingPrompt(personality: Personality): String = when (personality) {
-        Personality.ASSISTANT ->
-            "[SYSTEM_EVENT: The user just called you (Alia / আলিয়া) by voice/command and switched to Assistant mode. " +
-                "Greet the user warmly and briefly in natural Bengali as Alia (1-2 short sentences, e.g. 'হ্যালো! আমি আলিয়া বলছি, বলো কীভাবে সাহায্য করতে পারি?').]"
-        Personality.GIRLFRIEND ->
-            "[SYSTEM_EVENT: The user just called you (Mari / মারি) by voice/command and switched to Girlfriend Mode. " +
-                "Respond immediately in character as Mari—affectionate, playful, slightly teasing or pouting in natural conversational Bengali (1-2 short sentences).]"
-        Personality.ROOT_PRO ->
-            "[SYSTEM_EVENT: The user just summoned JARVIS (জার্ভিস) by voice/command. " +
-                "Respond immediately in character like Tony Stark's JARVIS—calm, sharp, intelligent, respectful ('Sir' / সম্মানজনক ভঙ্গি) in 1-2 concise sentences confirming systems and tools are ready.]"
-        Personality.COMIC ->
-            "[SYSTEM_EVENT: The user just called you (Liya / লিয়া) by voice/command and switched to Comic Mode. " +
-                "Respond immediately in character as Liya—cheerful, energetic, witty Bengali comic companion in 1-2 short playful sentences.]"
-        Personality.BERU -> {
-            val line = pickBeruGreetingDialogue()
-            "[SYSTEM_EVENT: The user just summoned Beru (বিরু, the Ant King & Shadow Marshal). " +
-                "Speak at a slow, deliberate pace in a deep, low-pitched, gravelly, dramatic royal voice with brief pauses between sentences. " +
-                "Deliver this exact entry dialogue naturally in character: \"$line\"]"
+    fun switchGreetingPrompt(
+        personality: Personality,
+        userName: String = GlobalUserMemory.DEFAULT_USER_NAME
+    ): String {
+        val resolvedName = userName.trim().ifBlank { GlobalUserMemory.DEFAULT_USER_NAME }
+        return when (personality) {
+            Personality.ASSISTANT ->
+                "[SYSTEM_EVENT: The voice session just started or switched to Assistant mode (Alia / আলিয়া). " +
+                    "Greet the user warmly once right now by delivering this Bengali greeting naturally: " +
+                    "\"হ্যালো $resolvedName! আলিয়া প্রস্তুত। বলুন, আজ আপনাকে কীভাবে সাহায্য করব?\"]"
+            Personality.GIRLFRIEND ->
+                "[SYSTEM_EVENT: The user just called you (Mari / মারি) by voice/command and switched to Girlfriend Mode. " +
+                    "Respond immediately in character as Mari—affectionate, playful, slightly teasing or pouting in natural conversational Bengali (1-2 short sentences).]"
+            Personality.ROOT_PRO ->
+                "[SYSTEM_EVENT: The voice session just started or switched to J.A.R.V.I.S. (জার্ভিস). " +
+                    "Respond immediately in character like Tony Stark's J.A.R.V.I.S.—calm, strategic, concise, respectful—and deliver this Bengali greeting once: " +
+                    "\"সিস্টেম অনলাইন, $resolvedName। আমি জার্ভিস, সব প্রোটোকল সচল আছে—বলুন আজ কোন মিশনে নামছি?\"]"
+            Personality.COMIC ->
+                "[SYSTEM_EVENT: The voice session just started or switched to Lia (লিয়া). " +
+                    "Respond immediately in character as Liya—cheerful, energetic Bengali companion—and deliver this Bengali greeting once: " +
+                    "\"হাই $resolvedName! আমি লিয়া, চলে এসেছি। বলুন কী করা যায় এখন?\"]"
+            Personality.BERU -> {
+                val line = pickBeruGreetingDialogue()
+                "[SYSTEM_EVENT: The user just summoned Beru (বিরু, the Ant King & Shadow Marshal). " +
+                    "Speak at a slow, deliberate pace in a deep, low-pitched, gravelly, dramatic royal voice with brief pauses between sentences. " +
+                    "Deliver this exact entry dialogue naturally in character: \"$line\"]"
+            }
         }
     }
 }

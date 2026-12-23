@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:pathData="M0,0h120v120h-120z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#0F172A"
+                android:endX="110"
+                android:endY="112"
+                android:startColor="#0284C7"
+                android:startX="10"
+                android:startY="8"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <!-- Tactical HUD outer ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M60,16a44,44 0,1 1,0 88a44,44 0,1 1,0 -88z"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3" />
+    <!-- Arc reactor inner circle -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M60,28a32,32 0,1 1,0 64a32,32 0,1 1,0 -64z"
+        android:strokeColor="#7DD3FC"
+        android:strokeWidth="2.2" />
+    <!-- Core triangle -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M42,46h36l-18,32z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M50,51h20l-10,18z" />
+</vector>

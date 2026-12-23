@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#66FFFFFF">
+    <item>
+        <layer-list>
+            <!-- ক্লাসিক ১dp সায়ান-গোল্ডেন-ভায়োলেট মেটালিক বর্ডার -->
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="999dp" />
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#D9FDE68A"
+                        android:endColor="#CC8B5CF6"
+                        android:startColor="#CC38BDF8" />
+                </shape>
+            </item>
+            <!-- প্রিমিয়াম কসমিক-স্যাফায়ার গ্র্যাডিয়েন্ট ফিল -->
+            <item
+                android:bottom="1.2dp"
+                android:left="1.2dp"
+                android:right="1.2dp"
+                android:top="1.2dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="999dp" />
+                    <gradient
+                        android:angle="0"
+                        android:centerColor="#FF2563EB"
+                        android:endColor="#FF6D28D9"
+                        android:startColor="#FF0284C7" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</ripple>

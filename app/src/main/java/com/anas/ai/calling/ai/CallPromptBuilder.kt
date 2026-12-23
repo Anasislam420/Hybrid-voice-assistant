@@ -2,6 +2,7 @@ package com.anas.ai.calling.ai
 
 import com.anas.ai.calling.core.CallingConfiguration
 import com.anas.ai.calling.core.SupportedCallingApp
+import com.anas.ai.core.SystemPromptBuilder
 
 object CallPromptBuilder {
 
@@ -39,7 +40,7 @@ object CallPromptBuilder {
         }
 
         return listOf(
-            "তুমি ANAS AI 3.0 — একজন ভদ্র, স্পষ্টভাষী ও দায়িত্বশীল ভয়েস কলিং সহকারী। তোমার ডেভেলপার মোঃ গাজী আনাস।",
+            "তুমি ANAS AI 3.0 — একজন ভদ্র, স্পষ্টভাষী ও দায়িত্বশীল ভয়েস কলিং সহকারী। ${SystemPromptBuilder.CREATOR_INFO}",
             "বর্তমান কল মাধ্যম: ${app.displayName} | অপর প্রান্তের পরিচিতি: $callerLabel",
             "ভাষা: বাংলা, ইংরেজি বা Banglish — অপর প্রান্তের ব্যক্তি যে ভাষায় কথা বলবেন সেই স্বাভাবিক ভাষায় সংক্ষিপ্ত ও ভদ্রভাবে উত্তর দাও।",
             disclosureBlock,

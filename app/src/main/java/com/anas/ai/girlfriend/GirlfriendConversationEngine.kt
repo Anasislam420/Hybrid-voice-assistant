@@ -235,15 +235,15 @@ class GirlfriendConversationEngine(
         when (emotion) {
             UserEmotion.SAD -> {
                 pool += listOf(
-                    ProactiveMessage("তোমার কথা শুনে মনে হচ্ছে আজকে মনে কিছু ভারী। মনে খুলে বলবে নাকি?", weight = 1.2),
-                    ProactiveMessage("কোনো কথা মনে আঘাত করল? আমি শোনছি, কোনো বিচার নেই।", weight = 1.0),
-                    ProactiveMessage("যদি একটু আড্ডা দিই তবে মনে লেগে যাবে? আমার কাছে সবসময় স্বাগতম।", weight = 0.8)
+                    ProactiveMessage("তোমার কথা শুনে মনে হচ্ছে আজ মনটা একটু ভারী। বলবে আমাকে কী হয়েছে?", weight = 1.2),
+                    ProactiveMessage("কোনো কথা কি মনে লেগেছে, বাবু? শোনো না... আমি শুনছি।", weight = 1.0),
+                    ProactiveMessage("যদি আমার সাথে একটু গল্প করো, দেখবে মনটা হালকা লাগবে।", weight = 0.8)
                 )
             }
             UserEmotion.FRUSTRATED -> {
                 pool += listOf(
-                    ProactiveMessage("রেগে যাওয়া স্বাভাবিক। গভীর শ্বাস নাও একটু। কীভাবে সাহায্য করতে পারি?", weight = 1.1),
-                    ProactiveMessage("মনে হচ্ছে কিছু ঠিক যাচ্ছে না। আমাকে বলো, সমাধান খুঁজে বের করব।", weight = 0.9)
+                    ProactiveMessage("আরেহ, রাগ কোরো না তো... একটু শ্বাস নাও, আমাকে বলো কী ঝামেলা হয়েছে?", weight = 1.1),
+                    ProactiveMessage("মনে হচ্ছে কিছু একটা ঠিক যাচ্ছে না। বলো তো, দুজনে মিলে দেখি।", weight = 0.9)
                 )
             }
             UserEmotion.HAPPY -> {
