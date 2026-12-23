@@ -15,7 +15,7 @@ class SystemPromptBuilderTest {
         Personality.entries.forEach { personality ->
             val p = SystemPromptBuilder.build(personality, accessibilityOn = true, rootOn = false)
             if (personality == Personality.GIRLFRIEND) {
-                assertTrue(p.contains("চলতি বাংলা"))
+                assertTrue(p.contains("চলিত বাংলা"))
                 assertTrue(p.contains("তুমি"))
             } else {
                 assertTrue(p.contains("ডিফল্ট ভাষা বাংলা"))

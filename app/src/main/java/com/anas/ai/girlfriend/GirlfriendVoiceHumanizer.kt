@@ -37,7 +37,7 @@ object GirlfriendVoiceHumanizer {
      */
     fun sanitizeForVoice(raw: String): String {
         if (raw.isBlank()) return ""
-        var text = Normalizer.normalize(raw, Normalizer.Form.NFC)
+        var text = raw
         text = BULLET_LINE_REGEX.replace(text, "")
         text = MARKDOWN_REGEX.replace(text, "")
         text = text.replace("[", "").replace("]", "")
