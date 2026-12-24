@@ -33,6 +33,7 @@ class AutomationCoordinator(
     private val rootExecutor: RootCommandExecutor,
     private val store: SecureKeyStore,
     private val globalMemory: com.anas.ai.core.GlobalUserMemory = com.anas.ai.core.GlobalUserMemory(context),
+    private val httpClient: okhttp3.OkHttpClient = okhttp3.OkHttpClient(),
     private val confirm: suspend (String) -> Boolean,
 ) {
     private val _paused = MutableStateFlow(false)
@@ -67,12 +68,14 @@ class AutomationCoordinator(
         }
         "call_phone" -> callPhone(args)
         "whatsapp_conversation" -> handleWhatsAppConversation(args)
+        "run_phone_mission" -> handleRunPhoneMission(args)
         "play_song" -> playSong(args)
         "control_tab" -> controlTab(args)
         "set_volume" -> setVolume(args.optInt("level", -1))
         "open_url" -> openUrl(args.optString("url"))
         "open_app" -> openApp(args.optString("name"))
         "remember_note" -> rememberNote(args)
+        "recall_memory" -> recallMemory(args)
         "aurelia_finance" -> handleAureliaFinance(args)
         "aurelia_voice_command" -> handleAureliaVoiceCommand(args)
         in ToolDispatcher.ROOT_TOOLS -> rootTool(name, args)
@@ -99,6 +102,22 @@ class AutomationCoordinator(
             .put("ok", success)
             .put("message", message)
             .apply { if (!success) put("error", message) }
+    }
+
+    private suspend fun handleRunPhoneMission(args: JSONObject): JSONObject {
+        if (JarvisAccessibilityService.instance == null) {
+            return fail(context.getString(R.string.a11y_not_enabled))
+        }
+        val goal = args.optString("goal").trim()
+        if (goal.isEmpty()) return fail("মিশনের লক্ষ্য (goal) দেওয়া হয়নি।")
+        val targetApp = args.optString("target_app").trim().takeIf { it.isNotEmpty() }
+        val executor = MissionExecutor(
+            http = httpClient,
+            apiKeyProvider = { store.apiKey },
+            executePrimitive = { toolName, toolArgs -> dispatch(toolName, toolArgs) },
+            onProgress = { progressLabel -> _label.value = progressLabel }
+        )
+        return executor.runMission(goal = goal, targetApp = targetApp).toToolJson()
     }
 
     // ---------- মেমরি ও নোট সংরক্ষণ ----------
@@ -137,9 +156,30 @@ class AutomationCoordinator(
             com.anas.ai.girlfriend.GirlfriendMemoryStore.MemoryCategory.PLAN -> {
                 globalMemory.putFact(key, value)
             }
-            else -> {}
+            else -> globalMemory.putFact(key, value)
         }
         return ok("saved" to true, "key" to key, "category" to category.name)
+    }
+
+    private fun recallMemory(args: JSONObject): JSONObject {
+        val query = args.optString("query").trim()
+        if (query.isEmpty()) return fail("query দেওয়া হয়নি।")
+        val limit = args.optInt("limit", 6).coerceIn(1, 15)
+        val matches = globalMemory.recallSemanticContext(query, limit)
+        if (matches.isEmpty()) {
+            return ok("found" to false, "count" to 0, "memories" to JSONArray())
+        }
+        val arr = JSONArray()
+        matches.forEach { m ->
+            arr.put(
+                JSONObject()
+                    .put("key", m.key)
+                    .put("content", m.content)
+                    .put("category", m.category)
+                    .put("score", String.format(java.util.Locale.US, "%.2f", m.score))
+            )
+        }
+        return ok("found" to true, "count" to matches.size, "memories" to arr)
     }
 
     // ---------- ডিফল্ট ও ডিরেক্ট ফোন কল ----------
@@ -377,19 +417,79 @@ class AutomationCoordinator(
                 else {
                     val arr = JSONArray()
                     nodes.forEach {
-                        val o = JSONObject().put("text", it.text).put("desc", it.desc).put("type", it.cls)
-                            .put("clickable", it.clickable).put("editable", it.editable).put("scrollable", it.scrollable)
+                        val o = JSONObject()
+                            .put("index", it.index)
+                            .put("tag", "#${it.index}")
+                            .put("text", it.text)
+                            .put("desc", it.desc)
+                            .put("id", it.id)
+                            .put("type", it.cls)
+                            .put("clickable", it.clickable)
+                            .put("editable", it.editable)
+                            .put("scrollable", it.scrollable)
                         val b = it.bounds.split(',').mapNotNull { s -> s.toIntOrNull() }
                         if (b.size == 4) o.put("center", JSONArray().put((b[0] + b[2]) / 2).put((b[1] + b[3]) / 2))
                         arr.put(o)
                     }
-                    ok("nodes" to arr, "count" to nodes.size)
+                    ok(
+                        "nodes" to arr,
+                        "count" to nodes.size,
+                        "indexed_summary" to svc.formatIndexedScreen(nodes)
+                    )
+                }
+            }
+            "look_at_screen" -> {
+                val captured = svc.captureScreenJpeg(maxDim = 1024, quality = 70)
+                if (captured != null) {
+                    val (bmp, jpeg) = captured
+                    ok(
+                        "captured" to true,
+                        "width" to (bmp?.width ?: 0),
+                        "height" to (bmp?.height ?: 0),
+                        "size_bytes" to jpeg.size,
+                        "indexed_summary" to svc.formatIndexedScreen(svc.snapshot())
+                    )
+                } else {
+                    val summary = svc.buildVisibleScreenSummary()
+                    if (!summary.isNullOrBlank()) {
+                        ok("captured" to false, "fallback_text" to summary)
+                    } else {
+                        fail("স্ক্রিনশট নেওয়া যায়নি (API < 30 বা সুরক্ষিত স্ক্রিন হতে পারে)।")
+                    }
+                }
+            }
+            "tap_index" -> {
+                val index = args.optInt("index", -1)
+                if (index <= 0) return fail("বৈধ #N index দিন (১ বা তার বেশি)।")
+                val longPress = args.optBoolean("long_press", false)
+                verified(svc) { svc.tapByIndex(index, longPress) }
+            }
+            "wait_for_screen_text" -> {
+                val targetText = args.optString("text").trim()
+                if (targetText.isEmpty()) return fail("অপেক্ষা করার জন্য text দিন।")
+                val timeoutMs = (args.optDouble("timeout_seconds", 6.0) * 1000.0).toLong().coerceIn(500L, 15_000L)
+                val res = svc.waitForScreenText(targetText, timeoutMs)
+                if (res.found) {
+                    ok(
+                        "found" to true,
+                        "matched_index" to (res.matchedIndex ?: -1),
+                        "matched_tag" to (res.matchedIndex?.let { "#$it" } ?: ""),
+                        "matched_text" to (res.matchedText ?: ""),
+                        "elapsed_ms" to res.elapsedMs
+                    )
+                } else {
+                    fail("'${targetText}' ${res.elapsedMs}ms অপেক্ষার পরও স্ক্রিনে আসেনি।")
                 }
             }
             "tap_text", "long_press_text" -> {
-                val label = args.optString("text")
+                val label = args.optString("text").trim()
                 if (label.isBlank()) return fail("text দেওয়া হয়নি।")
-                verified(svc) { svc.tapByText(label, longPress = name == "long_press_text") }
+                val hashIndex = if (label.startsWith("#")) label.drop(1).toIntOrNull() else null
+                if (hashIndex != null && hashIndex > 0) {
+                    verified(svc) { svc.tapByIndex(hashIndex, longPress = name == "long_press_text") }
+                } else {
+                    verified(svc) { svc.tapByText(label, longPress = name == "long_press_text") }
+                }
             }
             "tap_xy" -> {
                 val x = args.optInt("x", -1)
@@ -432,18 +532,18 @@ class AutomationCoordinator(
         val submit = args.optBoolean("submit", false)
         val before = svc.signature()
         var allowPassword = false
-        var result = JarvisAccessibilityService.TypeResult.NO_FIELD
+        var verification = JarvisAccessibilityService.TypeVerification(JarvisAccessibilityService.TypeResult.NO_FIELD)
         for (attempt in 0 until 6) {
-            result = svc.typeText(text, allowPassword)
-            if (result == JarvisAccessibilityService.TypeResult.PASSWORD_BLOCKED) {
+            verification = svc.typeTextVerified(text, allowPassword)
+            if (verification.result == JarvisAccessibilityService.TypeResult.PASSWORD_BLOCKED) {
                 if (!confirm("একটি পাসওয়ার্ড ঘরে লেখা হবে। অনুমতি দেবেন?")) return fail("ব্যবহারকারী অনুমতি দেননি।")
                 allowPassword = true
-                result = svc.typeText(text, true)
+                verification = svc.typeTextVerified(text, true)
             }
-            if (result != JarvisAccessibilityService.TypeResult.NO_FIELD) break
+            if (verification.result != JarvisAccessibilityService.TypeResult.NO_FIELD) break
             delay(400)
         }
-        when (result) {
+        when (verification.result) {
             JarvisAccessibilityService.TypeResult.OK -> {}
             JarvisAccessibilityService.TypeResult.NO_FIELD -> return fail("কোনো লেখার ঘর পাওয়া যায়নি। আগে ঘরটিতে ট্যাপ করুন।")
             else -> return fail("লেখা যায়নি।")
@@ -468,7 +568,14 @@ class AutomationCoordinator(
             }
         }
         delay(700)
-        return ok("typed" to true, "submitted" to submitted, "send_verified" to sendVerified, "screen_changed" to (svc.signature() != before))
+        return ok(
+            "typed" to true,
+            "verified_text" to verification.currentFieldText,
+            "text_matched" to verification.textMatched,
+            "submitted" to submitted,
+            "send_verified" to sendVerified,
+            "screen_changed" to (svc.signature() != before)
+        )
     }
 
     // ---------- অ্যাপ/লিংক ----------
@@ -581,10 +688,14 @@ class AutomationCoordinator(
     private companion object {
         val LABELS = mapOf(
             "call_phone" to "কল করছি…",
+            "run_phone_mission" to "স্বয়ংক্রিয় মিশন চালাচ্ছি…",
             "play_song" to "গান বাজাচ্ছি…",
             "control_tab" to "ট্যাব বদলাচ্ছি…",
             "get_screen" to "স্ক্রিন দেখছি…",
-            "tap_text" to "ট্যাপ করছি…", "long_press_text" to "ট্যাপ করছি…", "tap_xy" to "ট্যাপ করছি…",
+            "look_at_screen" to "ভিশন দিয়ে স্ক্রিন দেখছি…",
+            "wait_for_screen_text" to "পেজ লোডের অপেক্ষায়…",
+            "tap_index" to "ট্যাপ করছি…", "tap_text" to "ট্যাপ করছি…", "long_press_text" to "ট্যাপ করছি…", "tap_xy" to "ট্যাপ করছি…",
+            "recall_memory" to "স্মৃতি খুঁজছি…",
             "scroll" to "স্ক্রল করছি…", "swipe" to "সোয়াইপ করছি…",
             "type_text" to "লিখছি…", "press_system" to "বোতাম চাপছি…",
             "open_app" to "অ্যাপ খুলছি…", "open_url" to "লিংক খুলছি…", "wait" to "অপেক্ষা করছি…",

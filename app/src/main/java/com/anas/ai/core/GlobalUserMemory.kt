@@ -34,7 +34,12 @@ class GlobalUserMemory(context: Context) : UserMemoryProvider {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val semanticStore = SemanticMemoryStore(context)
     private val lock = Any()
+
+    init {
+        migrateLegacyPrefsIfNeeded()
+    }
 
     override var userName: String
         get() = synchronized(lock) {
@@ -52,7 +57,11 @@ class GlobalUserMemory(context: Context) : UserMemoryProvider {
     override var dailyRoutine: String
         get() = synchronized(lock) { prefs.getString(KEY_DAILY_ROUTINE, "") ?: "" }
         set(value) = synchronized(lock) {
-            prefs.edit().putString(KEY_DAILY_ROUTINE, value.trim()).apply()
+            val clean = value.trim()
+            prefs.edit().putString(KEY_DAILY_ROUTINE, clean).apply()
+            if (clean.isNotEmpty()) {
+                semanticStore.upsertMemory("রুটিন", clean, "ROUTINE", importance = 1.2f)
+            }
         }
 
     override fun getLikes(): List<String> = synchronized(lock) { readStringList(KEY_LIKES) }
@@ -66,6 +75,7 @@ class GlobalUserMemory(context: Context) : UserMemoryProvider {
                 current.add(clean)
                 writeStringList(KEY_LIKES, current.takeLast(MAX_LIST_ITEMS))
             }
+            semanticStore.upsertMemory(clean, "পছন্দ: $clean", "LIKE", importance = 1.15f)
         }
     }
 
@@ -100,6 +110,7 @@ class GlobalUserMemory(context: Context) : UserMemoryProvider {
                 current.add(clean)
                 writeStringList(KEY_DISLIKES, current.takeLast(MAX_LIST_ITEMS))
             }
+            semanticStore.upsertMemory(clean, "অপছন্দ: $clean", "DISLIKE", importance = 1.15f)
         }
     }
 
@@ -131,6 +142,7 @@ class GlobalUserMemory(context: Context) : UserMemoryProvider {
             val obj = readFactsObject()
             obj.put(k, v)
             prefs.edit().putString(KEY_FACTS, obj.toString()).apply()
+            semanticStore.upsertMemory(k, "$k: $v", "FACT", importance = 1.25f)
         }
     }
 
@@ -260,9 +272,42 @@ class GlobalUserMemory(context: Context) : UserMemoryProvider {
         if (parts.isEmpty()) "No saved preferences yet." else parts.joinToString(" | ")
     }
 
+    /** কথোপকথনের গুরুত্বপূর্ণ বাক্য সিম্যান্টিক মেমরিতে সংরক্ষণ করে (মাসব্যাপী রিকলের জন্য)। */
+    fun recordSemanticUtterance(text: String) {
+        val clean = text.trim()
+        if (clean.length < 18) return
+        synchronized(lock) {
+            semanticStore.upsertMemory("conv_${clean.hashCode()}", clean.take(240), "CONVERSATION", importance = 0.9f)
+        }
+    }
+
+    /** বর্তমান প্রসঙ্গ বা প্রশ্নের সাথে প্রাসঙ্গিক পুরনো স্মৃতিগুলো হাইব্রিড FTS5 + ভেক্টর সার্চে খুঁজে আনে। */
+    fun recallSemanticContext(query: String, limit: Int = 6): List<MemoryMatch> = synchronized(lock) {
+        semanticStore.recallRelevant(query, limit = limit)
+    }
+
+    private fun migrateLegacyPrefsIfNeeded() {
+        if (prefs.getBoolean(KEY_SEMANTIC_MIGRATED, false)) return
+        synchronized(lock) {
+            if (prefs.getBoolean(KEY_SEMANTIC_MIGRATED, false)) return
+            runCatching {
+                getLikes().forEach { semanticStore.upsertMemory(it, "পছন্দ: $it", "LIKE", importance = 1.15f) }
+                getDislikes().forEach { semanticStore.upsertMemory(it, "অপছন্দ: $it", "DISLIKE", importance = 1.15f) }
+                dailyRoutine.takeIf { it.isNotBlank() }?.let {
+                    semanticStore.upsertMemory("রুটিন", it, "ROUTINE", importance = 1.2f)
+                }
+                getFacts().forEach { (k, v) ->
+                    semanticStore.upsertMemory(k, "$k: $v", "FACT", importance = 1.25f)
+                }
+                prefs.edit().putBoolean(KEY_SEMANTIC_MIGRATED, true).apply()
+            }
+        }
+    }
+
     override fun clear() {
         synchronized(lock) {
             prefs.edit().clear().apply()
+            semanticStore.clearAll()
         }
     }
 
@@ -292,6 +337,7 @@ class GlobalUserMemory(context: Context) : UserMemoryProvider {
         private const val KEY_DISLIKES = "dislikes"
         private const val KEY_DAILY_ROUTINE = "daily_routine"
         private const val KEY_FACTS = "extra_facts"
+        private const val KEY_SEMANTIC_MIGRATED = "semantic_db_migrated_v1"
         const val DEFAULT_USER_NAME = "বস"
         const val DEFAULT_USER_NAME_EN = "Boss"
         private const val MAX_LIST_ITEMS = 30

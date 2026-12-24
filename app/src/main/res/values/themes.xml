@@ -10,6 +10,12 @@
         <item name="android:textColor">@color/text</item>
         <item name="android:includeFontPadding">true</item>
     </style>
+
+    <style name="Theme.AnasAI.Launcher" parent="Theme.AnasAI">
+        <item name="android:windowBackground">@drawable/bg_splash_logo</item>
+        <item name="android:statusBarColor">#030816</item>
+        <item name="android:navigationBarColor">#030816</item>
+    </style>
     <style name="SectionTitle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

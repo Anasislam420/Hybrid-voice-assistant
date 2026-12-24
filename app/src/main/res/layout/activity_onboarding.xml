@@ -4,7 +4,7 @@
     android:id="@+id/onboardingRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="#030816">
 
     <!-- ১. ফুল-স্ক্রিন 9:16 Media3 PlayerView (কন্ট্রোল বার ছাড়াই ZOOM মোডে) -->
     <androidx.media3.ui.PlayerView
@@ -40,22 +40,24 @@
 
         <FrameLayout
             android:id="@+id/glowingOrbShell"
-            android:layout_width="210dp"
-            android:layout_height="210dp"
+            android:layout_width="230dp"
+            android:layout_height="230dp"
             android:gravity="center">
 
             <View
                 android:id="@+id/orbOuterAura"
-                android:layout_width="210dp"
-                android:layout_height="210dp"
+                android:layout_width="230dp"
+                android:layout_height="230dp"
                 android:background="@drawable/bg_cosmic_orb_glow" />
 
-            <View
+            <ImageView
                 android:id="@+id/orbInnerCore"
-                android:layout_width="96dp"
-                android:layout_height="96dp"
+                android:layout_width="168dp"
+                android:layout_height="168dp"
                 android:layout_gravity="center"
-                android:background="@drawable/bg_cosmic_orb_glow" />
+                android:contentDescription="@string/app_name"
+                android:scaleType="fitCenter"
+                android:src="@drawable/anas_logo" />
         </FrameLayout>
 
         <TextView
@@ -139,7 +141,41 @@
                 android:layout_width="176dp"
                 android:layout_height="176dp"
                 android:layout_marginTop="14dp"
-                android:layout_marginBottom="12dp" />
+                android:layout_marginBottom="10dp" />
+
+            <!-- হ্যাকিং টেলিমেট্রি ও লাইভ টার্মিনাল লগ কার্ড -->
+            <LinearLayout
+                android:id="@+id/cardHackerTerminal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_cine_hud_card"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/tvHexStreamHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="monospace"
+                    android:maxLines="1"
+                    android:text="0x7F4A • NEURAL_SYNC • BUS_INIT"
+                    android:textColor="#38BDF8"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvTerminalLog"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:fontFamily="monospace"
+                    android:lineSpacingMultiplier="1.22"
+                    android:text="[WAIT] INITIALIZING_NEURAL_MATRIX..."
+                    android:textColor="#A5F3FC"
+                    android:textSize="11sp" />
+            </LinearLayout>
 
             <!-- কার্ড ১: HUD ও অডিও সিঙ্ক (০% - ২০%) -->
             <LinearLayout
@@ -401,13 +437,7 @@
                 android:id="@+id/tvCalibrationNextHint"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:clickable="true"
-                android:focusable="true"
-                android:includeFontPadding="true"
-                android:padding="8dp"
-                android:text="ক্যালিব্রেশন শেষে পরবর্তী ধাপে যাওয়া হবে • এখনই এগিয়ে যান →"
-                android:textColor="#38BDF8"
-                android:textSize="12sp" />
+                android:visibility="gone" />
         </LinearLayout>
     </ScrollView>
 
@@ -471,25 +501,27 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:includeFontPadding="true"
-                    android:lineSpacingMultiplier="1.22"
-                    android:text="ভয়েস কমান্ড ও ব্যাকগ্রাউন্ড স্ট্যাটাসের জন্য নিচের ২টি অনুমতি সক্রিয় করুন।"
+                    android:lineSpacingMultiplier="1.2"
+                    android:text="সম্পূর্ণ এআই ও অটোমেশন অভিজ্ঞতার জন্য নিচের ৭টি অনুমতি সক্রিয় করুন।"
                     android:textColor="#CBD5E1"
-                    android:textSize="13sp" />
+                    android:textSize="12.5sp" />
 
-                <!-- কার্ড ১: মাইক্রোফোন (RECORD_AUDIO) -->
+                <!-- ১. মাইক্রোফোন (RECORD_AUDIO) -->
                 <LinearLayout
                     android:id="@+id/cardPermMic"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
+                    android:layout_marginTop="12dp"
                     android:background="@drawable/bg_cine_hud_card"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="13dp">
+                    android:padding="11dp">
 
                     <ImageView
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_glass_mic"
                         app:tint="#38BDF8" />
@@ -497,7 +529,8 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -506,46 +539,53 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:includeFontPadding="true"
-                            android:text="মাইক্রোফোন (RECORD_AUDIO)"
+                            android:text="মাইক্রোফোন"
                             android:textColor="#F1F5F9"
-                            android:textSize="14sp"
+                            android:textSize="13.5sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvPermMicDetail"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
                             android:includeFontPadding="true"
-                            android:text="ভয়েস কমান্ড ও কথোপকথনের জন্য"
+                            android:text="লাইভ ভয়েস ও ওয়েক-ওয়ার্ডের জন্য"
                             android:textColor="#94A3B8"
-                            android:textSize="12sp" />
+                            android:textSize="11.5sp" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/tvPermMicCheck"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="•••"
+                        android:background="@drawable/bg_perm_chip_pending"
+                        android:includeFontPadding="true"
+                        android:paddingStart="9dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="4dp"
+                        android:text="অপেক্ষমাণ"
                         android:textColor="#38BDF8"
-                        android:textSize="15sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- কার্ড ২: নোটিফিকেশন (POST_NOTIFICATIONS) -->
+                <!-- ২. নোটিফিকেশন (POST_NOTIFICATIONS) -->
                 <LinearLayout
                     android:id="@+id/cardPermNotif"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="8dp"
                     android:background="@drawable/bg_cine_hud_card"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="13dp">
+                    android:padding="11dp">
 
                     <ImageView
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_glass_bell"
                         app:tint="#A78BFA" />
@@ -553,7 +593,8 @@
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
@@ -562,29 +603,349 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:includeFontPadding="true"
-                            android:text="নোটিফিকেশন (Android 13+)"
+                            android:text="নোটিফিকেশন"
                             android:textColor="#F1F5F9"
-                            android:textSize="14sp"
+                            android:textSize="13.5sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/tvPermNotifDetail"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
                             android:includeFontPadding="true"
-                            android:text="রিমাইন্ডার ও ব্যাকগ্রাউন্ড স্ট্যাটাসের জন্য"
+                            android:text="ব্যাকগ্রাউন্ড সার্ভিস ও অ্যালার্টের জন্য"
                             android:textColor="#94A3B8"
-                            android:textSize="12sp" />
+                            android:textSize="11.5sp" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/tvPermNotifCheck"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="•••"
-                        android:textColor="#A78BFA"
-                        android:textSize="15sp"
+                        android:background="@drawable/bg_perm_chip_pending"
+                        android:includeFontPadding="true"
+                        android:paddingStart="9dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="4dp"
+                        android:text="অপেক্ষমাণ"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- ৩. ক্যামেরা ও ভিশন (CAMERA) -->
+                <LinearLayout
+                    android:id="@+id/cardPermCamera"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_cine_hud_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_camera"
+                        app:tint="#38BDF8" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="ক্যামেরা ও ভিশন"
+                            android:textColor="#F1F5F9"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPermCameraDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="লাইভ ক্যামেরা ভিশনের জন্য"
+                            android:textColor="#94A3B8"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPermCameraCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_perm_chip_pending"
+                        android:includeFontPadding="true"
+                        android:paddingStart="9dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="4dp"
+                        android:text="অপেক্ষমাণ"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- ৪. ফ্লোটিং ওভারলে (SYSTEM_ALERT_WINDOW) -->
+                <LinearLayout
+                    android:id="@+id/cardPermOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_cine_hud_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_apps"
+                        app:tint="#A78BFA" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="ফ্লোটিং ওভারলে"
+                            android:textColor="#F1F5F9"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPermOverlayDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="স্ক্রিনের ওপর HUD ও ভয়েস পিল দেখানোর জন্য"
+                            android:textColor="#94A3B8"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPermOverlayCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_perm_chip_pending"
+                        android:includeFontPadding="true"
+                        android:paddingStart="9dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="4dp"
+                        android:text="অপেক্ষমাণ"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- ৫. ডিফল্ট ভয়েস অ্যাসিস্ট্যান্ট (ROLE_ASSISTANT) -->
+                <LinearLayout
+                    android:id="@+id/cardPermAssistant"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_cine_hud_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_bolt"
+                        app:tint="#38BDF8" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="ডিফল্ট ভয়েস অ্যাসিস্ট্যান্ট"
+                            android:textColor="#F1F5F9"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPermAssistantDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="সিস্টেম অ্যাসিস্ট্যান্ট ও লক-স্ক্রিন ট্রিগারের জন্য"
+                            android:textColor="#94A3B8"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPermAssistantCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_perm_chip_pending"
+                        android:includeFontPadding="true"
+                        android:paddingStart="9dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="4dp"
+                        android:text="অপেক্ষমাণ"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- ৬. অ্যাক্সেসিবিলিটি সার্ভিস (JarvisAccessibilityService) -->
+                <LinearLayout
+                    android:id="@+id/cardPermA11y"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_cine_hud_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_settings"
+                        app:tint="#A78BFA" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="অ্যাক্সেসিবিলিটি সার্ভিস"
+                            android:textColor="#F1F5F9"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPermA11yDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="স্ক্রিন রিডিং ও স্মার্ট অটোমেশনের জন্য"
+                            android:textColor="#94A3B8"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPermA11yCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_perm_chip_pending"
+                        android:includeFontPadding="true"
+                        android:paddingStart="9dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="4dp"
+                        android:text="অপেক্ষমাণ"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- ৭. ব্যাটারি অপ্টিমাইজেশন ছাড় (REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) -->
+                <LinearLayout
+                    android:id="@+id/cardPermBattery"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_cine_hud_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="11dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_glass_shield"
+                        app:tint="#38BDF8" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="ব্যাটারি অপ্টিমাইজেশন ছাড়"
+                            android:textColor="#F1F5F9"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvPermBatteryDetail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="true"
+                            android:text="ব্যাকগ্রাউন্ডে কিল না হওয়ার জন্য"
+                            android:textColor="#94A3B8"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvPermBatteryCheck"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_perm_chip_pending"
+                        android:includeFontPadding="true"
+                        android:paddingStart="9dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="9dp"
+                        android:paddingBottom="4dp"
+                        android:text="অপেক্ষমাণ"
+                        android:textColor="#38BDF8"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
@@ -592,25 +953,16 @@
                     android:id="@+id/btnGrantPermissions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
+                    android:layout_marginTop="14dp"
                     app:gbIcon="@drawable/ic_glass_shield"
-                    app:gbText="অনুমতি দিন ও এগিয়ে যান"
+                    app:gbText="পারমিশন সক্রিয় করুন"
                     app:gbVariant="primaryBlue" />
 
                 <TextView
                     android:id="@+id/btnNextFromPermission"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:includeFontPadding="true"
-                    android:padding="10dp"
-                    android:text="পরে করব"
-                    android:textColor="#94A3B8"
-                    android:textSize="13.5sp"
-                    android:textStyle="bold" />
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
@@ -1178,46 +1530,23 @@
                     android:id="@+id/btnSkipApi"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:includeFontPadding="true"
-                    android:padding="10dp"
-                    android:text="পরে সেট করব"
-                    android:textColor="#94A3B8"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
-    <!-- ৯. ডানপাশে উপরে ছোট ও হালকা Skip বাটন -->
+    <!-- ৯. No-Skip Policy: Skip বাটন সম্পূর্ণ বন্ধ রাখা হয়েছে -->
     <FrameLayout
         android:id="@+id/skipContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="18dp"
-        android:paddingTop="14dp"
-        android:paddingEnd="18dp">
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/btnSkipOnboarding"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="end|top"
-            android:background="@drawable/bg_beru_glass_circle"
-            android:clickable="true"
-            android:focusable="true"
-            android:includeFontPadding="true"
-            android:paddingStart="14dp"
-            android:paddingTop="7dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="7dp"
-            android:text="Skip"
-            android:textColor="#E2E8F0"
-            android:textSize="12.5sp"
-            android:textStyle="bold" />
+            android:visibility="gone" />
     </FrameLayout>
 
 </FrameLayout>

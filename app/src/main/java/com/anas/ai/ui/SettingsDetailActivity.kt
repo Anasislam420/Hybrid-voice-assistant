@@ -511,8 +511,26 @@ class SettingsDetailActivity : AppCompatActivity() {
             }.onFailure { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         }
         addButton("ডিফল্ট ভয়েস অ্যাসিস্ট্যান্ট", false, card) {
-            runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
-                .onFailure { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+            var launched = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val rm = getSystemService(android.app.role.RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                    if (rm.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                        Toast.makeText(this, "ANAS AI ইতোমধ্যেই ডিফল্ট অ্যাসিস্ট্যান্ট হিসেবে সেট আছে ✓", Toast.LENGTH_SHORT).show()
+                        launched = true
+                    } else {
+                        runCatching {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT), 4091)
+                            launched = true
+                        }
+                    }
+                }
+            }
+            if (!launched) {
+                runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+                    .onFailure { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+            }
         }
 
         val ownerCard = addCard("মালিকের কণ্ঠ সুরক্ষা (Owner Voice Lock)")

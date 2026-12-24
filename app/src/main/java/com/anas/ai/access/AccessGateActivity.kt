@@ -36,6 +36,7 @@ class AccessGateActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityAccessGateBinding.inflate(layoutInflater)
         setContentView(b.root)
+        b.flSplashLogo.visibility = View.VISIBLE
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -43,19 +44,10 @@ class AccessGateActivity : AppCompatActivity() {
             }
         })
 
-        renderStepUi()
-
-        b.btnGateSecondary.setOnClickListener { showPrivacyPolicyDialog() }
-        b.btnGatePrimary.setOnClickListener {
-            if (stepConsentMode) {
-                access?.acceptConsent()
-                renderStepUi()
-                if (access?.authManager?.isSignedIn == true) {
-                    triggerVerifyAndProceed()
-                }
-            } else {
-                startGoogleSignIn()
-            }
+        // প্রথমবার ইনস্টলে পুরনো সম্মতি/লগইন স্ক্রিন বাদ দিয়ে সরাসরি সিনেমাটিক অনবোর্ডিং চালু
+        if (!OnboardingActivity.isOnboardingCompleted(this)) {
+            openCinematicOnboarding(startAtGoogleLogin = false)
+            return
         }
 
         val ac = access
@@ -68,10 +60,6 @@ class AccessGateActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ac.decision.collect { decision ->
-                    if (!ac.hasAcceptedConsent()) {
-                        renderStepUi()
-                        return@collect
-                    }
                     when (decision) {
                         is AccessDecision.Allow -> openMain()
                         is AccessDecision.AppDisabled,
@@ -79,10 +67,7 @@ class AccessGateActivity : AppCompatActivity() {
                         is AccessDecision.UpdateRequired,
                         is AccessDecision.OfflineVerificationRequired -> openBlocked()
                         is AccessDecision.RequireSignIn -> {
-                            renderStepUi()
-                            if (decision.reason.isNotBlank()) {
-                                showError(decision.reason)
-                            }
+                            openCinematicOnboarding(startAtGoogleLogin = true)
                         }
                     }
                 }
@@ -109,7 +94,7 @@ class AccessGateActivity : AppCompatActivity() {
         val consented = access?.hasAcceptedConsent() == true
         stepConsentMode = !consented
         if (stepConsentMode) {
-            b.ivGateIcon.setImageResource(R.drawable.ic_glass_shield)
+            b.ivGateIcon.setImageResource(R.drawable.anas_logo)
             b.tvGateTitle.text = "গোপনীয়তা ও সম্মতি"
             b.tvGateSubtitle.text = "ANAS AI ব্যবহারের আগে ডেটা নীতিমালা দেখে সম্মতি দিন।"
             b.tvConsentDetails.text =
@@ -120,7 +105,7 @@ class AccessGateActivity : AppCompatActivity() {
             b.btnGatePrimary.setText("সম্মতি দিন ও এগিয়ে যান")
             b.btnGatePrimary.setIcon(R.drawable.ic_glass_shield)
         } else {
-            b.ivGateIcon.setImageResource(R.drawable.ic_glass_user)
+            b.ivGateIcon.setImageResource(R.drawable.anas_logo)
             b.tvGateTitle.text = "ANAS AI-তে সাইন-ইন"
             b.tvGateSubtitle.text = "অ্যাকাউন্ট নিরাপত্তা ও অ্যাক্সেস যাচাইয়ের জন্য Google অ্যাকাউন্ট দিয়ে লগইন করুন।"
             b.tvConsentDetails.text =
@@ -189,6 +174,21 @@ class AccessGateActivity : AppCompatActivity() {
             .setMessage(PRIVACY_POLICY_BILINGUAL)
             .setPositiveButton("বুঝেছি", null)
             .show()
+    }
+
+    private fun openCinematicOnboarding(startAtGoogleLogin: Boolean) {
+        if (navigatingOut) return
+        navigatingOut = true
+        val forward = Intent(this, OnboardingActivity::class.java).apply {
+            action = intent?.action
+            intent?.extras?.let { putExtras(it) }
+            if (startAtGoogleLogin) {
+                putExtra(OnboardingActivity.EXTRA_START_STEP, OnboardingActivity.START_STEP_GOOGLE_LOGIN)
+            }
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(forward)
+        finish()
     }
 
     private fun openMain() {

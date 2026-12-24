@@ -39,10 +39,11 @@
 
                     <ImageView
                         android:id="@+id/ivGateIcon"
-                        android:layout_width="64dp"
-                        android:layout_height="64dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_shield" />
+                        android:layout_width="76dp"
+                        android:layout_height="76dp"
+                        android:contentDescription="@string/app_name"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/anas_logo" />
 
                     <TextView
                         android:id="@+id/tvGateTitle"
@@ -116,4 +117,21 @@
             </com.anas.ai.ui.design.GlassCardView>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+
+    <!-- অ্যাপ খোলার সময় ব্ল্যাক স্ক্রিনের বদলে লোগো স্প্ল্যাশ ওভারলে -->
+    <FrameLayout
+        android:id="@+id/flSplashLogo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#030816"
+        android:visibility="visible">
+
+        <ImageView
+            android:layout_width="220dp"
+            android:layout_height="220dp"
+            android:layout_gravity="center"
+            android:contentDescription="@string/app_name"
+            android:scaleType="fitCenter"
+            android:src="@drawable/anas_logo" />
+    </FrameLayout>
 </FrameLayout>

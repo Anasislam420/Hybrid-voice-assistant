@@ -17,9 +17,9 @@
         <item name="colorPrimary">#38BDF8</item>
         <item name="colorOnPrimary">#0B1324</item>
         <item name="colorSecondary">#F472B6</item>
-        <item name="android:windowBackground">#0B1324</item>
-        <item name="android:statusBarColor">#0B1324</item>
-        <item name="android:navigationBarColor">#24142E</item>
+        <item name="android:windowBackground">@drawable/bg_splash_logo</item>
+        <item name="android:statusBarColor">#030816</item>
+        <item name="android:navigationBarColor">#030816</item>
         <item name="android:textColor">#F1F5F9</item>
         <item name="android:includeFontPadding">true</item>
     </style>

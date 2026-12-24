@@ -4,6 +4,8 @@ import android.Manifest
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
+import android.app.ActivityManager
+import android.app.role.RoleManager
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -23,7 +25,10 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.StatFs
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -54,6 +59,7 @@ import com.anas.ai.R
 import com.anas.ai.access.AccessDecision
 import com.anas.ai.access.AuthManager
 import com.anas.ai.access.BlockedActivity
+import com.anas.ai.automation.AutomationCapabilityChecker
 import com.anas.ai.core.GlobalUserMemory
 import com.anas.ai.core.Personality
 import com.anas.ai.core.SecureKeyStore
@@ -89,6 +95,7 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var b: ActivityOnboardingBinding
     private var videoPlayer: ExoPlayer? = null
     private var voiceoverPlayer: ExoPlayer? = null
+    private var bgmPlayer: ExoPlayer? = null
     private var orbPulseAnimator: AnimatorSet? = null
     private var brightnessAnimator: ValueAnimator? = null
     private var shimmerAnimator: ValueAnimator? = null
@@ -104,6 +111,7 @@ class OnboardingActivity : AppCompatActivity() {
     private var hasStartedVideo = false
     private var videoCompleted = false
     private var navigatingOut = false
+    private var reLoginOnlyMode = false
 
     // ধাপ ২ ক্যালিব্রেশন সিঙ্ক স্টেট
     private val hudHandler = Handler(Looper.getMainLooper())
@@ -123,18 +131,36 @@ class OnboardingActivity : AppCompatActivity() {
     private var realTotalGb = 0.0
     private var realBatteryPct = 0
     private var realDeviceLabel = ""
+    private var realCpuCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+    private var realRamGb = 4.0
+    private var realRefreshHz = 60
+    private var lastGrantedPermCount = -1
 
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val before = lastGrantedPermCount
         refreshPermissionCards()
+        if (lastGrantedPermCount > before) {
+            triggerHapticPulse()
+        }
         if (areStep3PermissionsGranted()) {
-            b.step3HudView.progress = 1f
-            b.step3HudView.customCenterTitle = "✓"
-            b.step3HudView.customCenterTag = "GRANTED"
-            hudHandler.postDelayed({
-                if (!isFinishing && !isDestroyed && currentStep == Step.STEP3_PERMISSIONS) {
-                    enterStep(Step.STEP4_NAME)
-                }
-            }, 480L)
+            onAllStep3PermissionsReady()
+        } else {
+            // রানটাইম পারমিশন শেষ হলে বাকি সিস্টেম পারমিশনগুলোর পরবর্তীটি অটোমেটিক দেখানো
+            val runtimeMissing = missingRuntimePermissions()
+            if (runtimeMissing.isEmpty()) {
+                requestNextSpecialPermission()
+            }
+        }
+    }
+
+    private val specialPermLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val before = lastGrantedPermCount
+        refreshPermissionCards()
+        if (lastGrantedPermCount > before) {
+            triggerHapticPulse()
+        }
+        if (areStep3PermissionsGranted()) {
+            onAllStep3PermissionsReady()
         }
     }
 
@@ -281,23 +307,32 @@ class OnboardingActivity : AppCompatActivity() {
         })
 
         prepareVideoPlayer()
+        startOnboardingBgm()
 
         b.startOrbContainer.setOnClickListener { beginCosmicAwakeningPlayback() }
-        b.btnSkipOnboarding.setOnClickListener { completeAndOpenMain() }
-        b.tvCalibrationNextHint.setOnClickListener {
-            if (currentStep == Step.STEP2_CALIBRATION) {
-                finishCalibrationAndMoveToStep3(immediate = true)
+        b.btnGrantPermissions.setOnClickListener { requestEssentialPermissions() }
+        b.cardPermMic.setOnClickListener { permLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }
+        b.cardPermNotif.setOnClickListener {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
             }
         }
-        b.btnGrantPermissions.setOnClickListener { requestEssentialPermissions() }
-        b.btnNextFromPermission.setOnClickListener { enterStep(Step.STEP4_NAME) }
+        b.cardPermCamera.setOnClickListener { permLauncher.launch(arrayOf(Manifest.permission.CAMERA)) }
+        b.cardPermOverlay.setOnClickListener { launchOverlayPermissionScreen() }
+        b.cardPermAssistant.setOnClickListener { launchDefaultAssistantRequest() }
+        b.cardPermA11y.setOnClickListener { launchAccessibilitySettingsScreen() }
+        b.cardPermBattery.setOnClickListener { launchBatteryOptimizationRequest() }
         b.btnSaveName.setOnClickListener { onSaveNameClicked() }
         b.btnNextFromPersona.setOnClickListener { confirmSelectedPersonaAndContinue() }
         b.btnGoogleLogin.setOnClickListener { startOnboardingGoogleLogin() }
         b.btnGetApiKey.setOnClickListener { openGoogleAiStudioCustomTab() }
         b.btnPasteApiKey.setOnClickListener { pasteApiKeyFromClipboard(explicitUserTap = true) }
         b.btnSaveAndLaunch.setOnClickListener { saveApiKeyAndLaunchMain() }
-        b.btnSkipApi.setOnClickListener { completeAndOpenMain() }
+
+        if (intent?.getStringExtra(EXTRA_START_STEP) == START_STEP_GOOGLE_LOGIN) {
+            reLoginOnlyMode = isOnboardingCompleted(this)
+            enterStep(Step.STEP6_GOOGLE_LOGIN)
+        }
     }
 
     private fun applyCosmicSystemBars() {
@@ -439,9 +474,14 @@ class OnboardingActivity : AppCompatActivity() {
             val videoUri = Uri.parse("android.resource://$packageName/${R.raw.cosmic_awakening}")
             setMediaItem(MediaItem.fromUri(videoUri))
             addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    syncOnboardingBgmVolume()
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED && !videoCompleted) {
                         videoCompleted = true
+                        syncOnboardingBgmVolume()
                         enterStep(Step.STEP2_CALIBRATION)
                     }
                 }
@@ -449,6 +489,7 @@ class OnboardingActivity : AppCompatActivity() {
                 override fun onPlayerError(error: PlaybackException) {
                     if (!videoCompleted) {
                         videoCompleted = true
+                        syncOnboardingBgmVolume()
                         enterStep(Step.STEP2_CALIBRATION)
                     }
                 }
@@ -484,6 +525,7 @@ class OnboardingActivity : AppCompatActivity() {
 
         val exo = videoPlayer ?: run {
             prepareVideoPlayer()
+        startOnboardingBgm()
             videoPlayer
         }
         exo?.volume = 1.0f
@@ -587,6 +629,7 @@ class OnboardingActivity : AppCompatActivity() {
         calibrationFallbackElapsedMs = 0L
         calibrationDurationMs = FALLBACK_STEP2_DURATION_MS
 
+        b.calibrationHudView.hackerMode = true
         b.calibrationHudView.progress = 0f
         b.calibrationHudView.startHud()
 
@@ -611,6 +654,10 @@ class OnboardingActivity : AppCompatActivity() {
             repeatMode = Player.REPEAT_MODE_OFF
             setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://$packageName/$step2ResId")))
             addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    syncOnboardingBgmVolume()
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) {
                         val dur = duration
@@ -618,6 +665,7 @@ class OnboardingActivity : AppCompatActivity() {
                             calibrationDurationMs = dur
                         }
                     } else if (playbackState == Player.STATE_ENDED) {
+                        syncOnboardingBgmVolume()
                         applyStep2SyncedAnimations(1f)
                         finishCalibrationAndMoveToStep3()
                     }
@@ -625,6 +673,7 @@ class OnboardingActivity : AppCompatActivity() {
 
                 override fun onPlayerError(error: PlaybackException) {
                     useFallbackClock = true
+                    syncOnboardingBgmVolume()
                 }
             })
             prepare()
@@ -672,12 +721,71 @@ class OnboardingActivity : AppCompatActivity() {
         val model = Build.MODEL.orEmpty()
         val displayModel = if (model.startsWith(manu, ignoreCase = true)) model else "$manu $model".trim()
         realDeviceLabel = "$displayModel (Android ${Build.VERSION.RELEASE})"
+        realCpuCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        runCatching {
+            val am = getSystemService(ActivityManager::class.java)
+            val mi = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(mi)
+            if (mi.totalMem > 0L) {
+                realRamGb = mi.totalMem / (1024.0 * 1024.0 * 1024.0)
+            }
+        }
+        runCatching {
+            @Suppress("DEPRECATION")
+            val hz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.refreshRate?.toInt()
+            } else {
+                windowManager.defaultDisplay?.refreshRate?.toInt()
+            }
+            if (hz != null && hz > 0) realRefreshHz = hz
+        }
+    }
+
+    private fun triggerHapticPulse() {
+        runCatching {
+            b.onboardingRoot.performHapticFeedback(
+                HapticFeedbackConstants.CLOCK_TICK,
+                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+            )
+        }
+    }
+
+    private fun updateHackerTerminalDisplay(p: Float) {
+        val hexAddr = String.format(Locale.US, "0x%04X", (0x7F00 + (p * 255).toInt()))
+        b.tvHexStreamHeader.text = String.format(
+            Locale.US,
+            "%s • NEURAL_SYNC • %dC • %.1fGB RAM • API %d • %dHz",
+            hexAddr, realCpuCores, realRamGb, Build.VERSION.SDK_INT, realRefreshHz
+        )
+        val lines = listOf(
+            "[SCAN] HARDWARE_BUS & SOC_PROFILE .......... VERIFIED",
+            "[INIT] DUAL_ECHO_CANCELLER & NOISE_GATE ...... ARMED",
+            "[SYNC] GEMINI_LIVE_NEURAL_BRIDGE ............. READY",
+            "[LOCK] ANAS_CORE_ENCRYPTION_MATRIX ........... 100%"
+        )
+        val thresholds = floatArrayOf(0.05f, 0.28f, 0.55f, 0.84f)
+        val activeBuilder = StringBuilder()
+        lines.forEachIndexed { idx, fullLine ->
+            val startP = thresholds[idx]
+            if (p >= startP) {
+                val localProgress = ((p - startP) / 0.16f).coerceIn(0f, 1f)
+                val chars = (fullLine.length * localProgress).toInt().coerceIn(1, fullLine.length)
+                if (activeBuilder.isNotEmpty()) activeBuilder.append('\n')
+                activeBuilder.append(fullLine.substring(0, chars))
+                if (chars < fullLine.length) activeBuilder.append("▌")
+            }
+        }
+        if (activeBuilder.isEmpty()) {
+            activeBuilder.append("[BOOT] PROBING_SYSTEM_BUS_TELEMETRY...")
+        }
+        b.tvTerminalLog.text = activeBuilder.toString()
     }
 
     private fun applyStep2SyncedAnimations(p: Float) {
         b.calibrationHudView.progress = p
         val waveMod = 0.55f + 0.45f * kotlin.math.abs(sin((p * 26f).toDouble()).toFloat())
         b.calibrationHudView.pulseIntensity = if (p < 0.20f) 0.9f + waveMod * 0.45f else 0.55f + waveMod * 0.35f
+        updateHackerTerminalDisplay(p)
 
         // ১. ০% - ২০%: ডার্ক গ্লাস-HUD ও পালসিং এনার্জি রিং
         if (p < 0.20f) {
@@ -685,6 +793,7 @@ class OnboardingActivity : AppCompatActivity() {
             b.tvCoreCheck.text = "${((p / 0.20f) * 100).toInt()}%"
         } else if (!coreMarkedDone) {
             coreMarkedDone = true
+            triggerHapticPulse()
             markCardDone(b.cardScanCore, b.tvCoreCheck)
             b.tvCoreScanDetail.text = "নিউরাল HUD কোর সক্রিয় • অডিও সিঙ্ক প্রস্তুত"
         }
@@ -704,6 +813,7 @@ class OnboardingActivity : AppCompatActivity() {
             b.tvAppsStorageCheck.setTextColor(0xFF38BDF8.toInt())
         } else if (p > 0.45f && !appsMarkedDone) {
             appsMarkedDone = true
+            triggerHapticPulse()
             b.pbAppsStorage.progress = 100
             b.tvAppsStorageDetail.text = String.format(
                 Locale.US,
@@ -722,6 +832,7 @@ class OnboardingActivity : AppCompatActivity() {
             b.tvBatteryDeviceCheck.setTextColor(0xFFA78BFA.toInt())
         } else if (p > 0.65f && !batteryMarkedDone) {
             batteryMarkedDone = true
+            triggerHapticPulse()
             b.tvBatteryDeviceDetail.text = "ব্যাটারি: $realBatteryPct% • $realDeviceLabel"
             markCardDone(b.cardScanBatteryDevice, b.tvBatteryDeviceCheck)
         }
@@ -739,6 +850,7 @@ class OnboardingActivity : AppCompatActivity() {
             b.tvBrightnessCheck.setTextColor(0xFF38BDF8.toInt())
         } else if (p > 0.85f && !brightnessMarkedDone) {
             brightnessMarkedDone = true
+            triggerHapticPulse()
             b.pbBrightnessCalib.progress = 100
             b.tvBrightnessDetail.text = "স্ক্রিন ব্রাইটনেস ও Cine-HUD প্রোফাইল সমন্বিত"
             markCardDone(b.cardScanBrightness, b.tvBrightnessCheck)
@@ -849,13 +961,25 @@ class OnboardingActivity : AppCompatActivity() {
             repeatMode = Player.REPEAT_MODE_OFF
             setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://$packageName/$resId")))
             addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    syncOnboardingBgmVolume()
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        syncOnboardingBgmVolume()
+                    }
+                }
+
                 override fun onPlayerError(error: PlaybackException) {
                     // ঐচ্ছিক স্লট অডিও সমস্যায় কোনো ক্র্যাশ করবে না
+                    syncOnboardingBgmVolume()
                 }
             })
             prepare()
             playWhenReady = true
         }
+        voiceoverPlayer?.let { syncOnboardingBgmVolume() }
     }
 
     private fun resolveRawAudioResId(rawName: String): Int =
@@ -1052,6 +1176,7 @@ class OnboardingActivity : AppCompatActivity() {
         b.step6LoginHudView.pulseIntensity = 1.15f
 
         val ac = (application as? AnasApp)?.accessController
+        ac?.acceptConsent()
         lifecycleScope.launch {
             if (ac != null) {
                 val res = ac.completeGoogleSignIn(this@OnboardingActivity)
@@ -1121,7 +1246,11 @@ class OnboardingActivity : AppCompatActivity() {
         b.step6LoginHudView.customCenterTag = "LINKED"
         hudHandler.postDelayed({
             if (!isFinishing && !isDestroyed && currentStep == Step.STEP6_GOOGLE_LOGIN) {
-                enterStep(Step.STEP7_API)
+                if (reLoginOnlyMode) {
+                    completeAndOpenMain()
+                } else {
+                    enterStep(Step.STEP7_API)
+                }
             }
         }, 420L)
     }
@@ -1234,17 +1363,25 @@ class OnboardingActivity : AppCompatActivity() {
     }
 
     private fun startStep3Permissions() {
-        refreshPermissionCards()
-        b.step3HudView.customCenterTitle = if (areStep3PermissionsGranted()) "✓" else "VOICE"
-        b.step3HudView.customCenterTag = if (areStep3PermissionsGranted()) "GRANTED" else "ACCESS"
-        b.step3HudView.progress = if (areStep3PermissionsGranted()) 1f else 0.18f
+        val grantedCount = refreshPermissionCards()
+        b.step3HudView.customCenterTitle = if (grantedCount == 7) "✓" else "$grantedCount/7"
+        b.step3HudView.customCenterTag = if (grantedCount == 7) "READY" else "VAULT"
+        b.step3HudView.progress = (grantedCount / 7f).coerceAtLeast(0.14f)
         b.step3HudView.startHud()
         playOptionalVoiceoverSlot(SLOT_STEP3_PERMISSION)
         hudHandler.removeCallbacks(step3HudTickRunnable)
         hudHandler.post(step3HudTickRunnable)
     }
 
-    private fun requestEssentialPermissions() {
+    private fun onAllStep3PermissionsReady() {
+        b.step3HudView.progress = 1f
+        b.step3HudView.customCenterTitle = "✓"
+        b.step3HudView.customCenterTag = "READY"
+        b.btnGrantPermissions.setText("পরবর্তী ধাপে এগিয়ে যান ✓")
+        triggerHapticPulse()
+    }
+
+    private fun missingRuntimePermissions(): List<String> {
         val needed = mutableListOf<String>()
         if (!hasPerm(Manifest.permission.RECORD_AUDIO)) needed += Manifest.permission.RECORD_AUDIO
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -1252,56 +1389,142 @@ class OnboardingActivity : AppCompatActivity() {
         ) {
             needed += Manifest.permission.POST_NOTIFICATIONS
         }
-        if (needed.isEmpty()) {
-            refreshPermissionCards()
-            b.step3HudView.progress = 1f
-            b.step3HudView.customCenterTitle = "✓"
-            b.step3HudView.customCenterTag = "GRANTED"
-            Toast.makeText(this, "প্রয়োজনীয় অনুমতিগুলো আগেই সক্রিয় রয়েছে ✓", Toast.LENGTH_SHORT).show()
-            hudHandler.postDelayed({
-                if (!isFinishing && !isDestroyed && currentStep == Step.STEP3_PERMISSIONS) {
-                    enterStep(Step.STEP4_NAME)
-                }
-            }, 400L)
-        } else {
-            permLauncher.launch(needed.toTypedArray())
-        }
+        if (!hasPerm(Manifest.permission.CAMERA)) needed += Manifest.permission.CAMERA
+        return needed
     }
 
-    private fun areStep3PermissionsGranted(): Boolean {
-        val micGranted = hasPerm(Manifest.permission.RECORD_AUDIO)
-        val notifGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            hasPerm(Manifest.permission.POST_NOTIFICATIONS)
-        return micGranted && notifGranted
+    private fun requestEssentialPermissions() {
+        if (areStep3PermissionsGranted()) {
+            enterStep(Step.STEP4_NAME)
+            return
+        }
+        val runtimeNeeded = missingRuntimePermissions()
+        if (runtimeNeeded.isNotEmpty()) {
+            permLauncher.launch(runtimeNeeded.toTypedArray())
+            return
+        }
+        requestNextSpecialPermission()
     }
 
-    private fun refreshPermissionCards() {
-        val micGranted = hasPerm(Manifest.permission.RECORD_AUDIO)
-        if (micGranted) {
-            markCardDone(b.cardPermMic, b.tvPermMicCheck)
-            b.tvPermMicDetail.text = "ভয়েস কমান্ড ও কথোপকথনের জন্য অনুমোদিত"
-        } else {
-            b.cardPermMic.setBackgroundResource(R.drawable.bg_cine_hud_card)
-            b.tvPermMicCheck.text = "•••"
-            b.tvPermMicCheck.setTextColor(0xFF38BDF8.toInt())
-            b.tvPermMicDetail.text = "ভয়েস কমান্ড ও কথোপকথনের জন্য"
-        }
-
-        val notifGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            hasPerm(Manifest.permission.POST_NOTIFICATIONS)
-        if (notifGranted) {
-            markCardDone(b.cardPermNotif, b.tvPermNotifCheck)
-            b.tvPermNotifDetail.text = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                "সিস্টেম দ্বারা সক্রিয় (Android 13-এর নিচে)"
-            } else {
-                "রিমাইন্ডার ও ব্যাকগ্রাউন্ড স্ট্যাটাসের জন্য অনুমোদিত"
+    private fun requestNextSpecialPermission() {
+        when {
+            !hasOverlayPerm() -> launchOverlayPermissionScreen()
+            !hasAssistantRole() -> launchDefaultAssistantRequest()
+            !AutomationCapabilityChecker.isAccessibilityConnected() -> launchAccessibilitySettingsScreen()
+            !hasBatteryIgnorePerm() -> launchBatteryOptimizationRequest()
+            else -> {
+                refreshPermissionCards()
+                onAllStep3PermissionsReady()
             }
-        } else {
-            b.cardPermNotif.setBackgroundResource(R.drawable.bg_cine_hud_card)
-            b.tvPermNotifCheck.text = "•••"
-            b.tvPermNotifCheck.setTextColor(0xFFA78BFA.toInt())
-            b.tvPermNotifDetail.text = "রিমাইন্ডার ও ব্যাকগ্রাউন্ড স্ট্যাটাসের জন্য"
         }
+    }
+
+    private fun launchOverlayPermissionScreen() {
+        runCatching {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            specialPermLauncher.launch(intent)
+        }.onFailure {
+            Toast.makeText(this, "সেটিংস থেকে ফ্লোটিং ওভারলে অনুমতি দিন", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun launchDefaultAssistantRequest() {
+        var launched = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = getSystemService(RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                runCatching {
+                    specialPermLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                    launched = true
+                }
+            }
+        }
+        if (!launched) {
+            runCatching { specialPermLauncher.launch(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+                .onFailure {
+                    runCatching { specialPermLauncher.launch(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                }
+        }
+    }
+
+    private fun launchAccessibilitySettingsScreen() {
+        Toast.makeText(this, "তালিকা থেকে ANAS AI Accessibility চালু করুন", Toast.LENGTH_LONG).show()
+        runCatching { specialPermLauncher.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    }
+
+    private fun launchBatteryOptimizationRequest() {
+        runCatching {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+            specialPermLauncher.launch(intent)
+        }.onFailure {
+            runCatching { specialPermLauncher.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+    }
+
+    private fun hasOverlayPerm(): Boolean = Settings.canDrawOverlays(this)
+
+    private fun hasAssistantRole(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = getSystemService(RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                return rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+            }
+        }
+        return false
+    }
+
+    private fun hasBatteryIgnorePerm(): Boolean {
+        val pm = getSystemService(PowerManager::class.java)
+        return pm?.isIgnoringBatteryOptimizations(packageName) == true
+    }
+
+    private fun areStep3PermissionsGranted(): Boolean =
+        hasPerm(Manifest.permission.RECORD_AUDIO) &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || hasPerm(Manifest.permission.POST_NOTIFICATIONS)) &&
+            hasPerm(Manifest.permission.CAMERA) &&
+            hasOverlayPerm() &&
+            hasAssistantRole() &&
+            AutomationCapabilityChecker.isAccessibilityConnected() &&
+            hasBatteryIgnorePerm()
+
+    private fun refreshPermissionCards(): Int {
+        val states = listOf(
+            Triple(b.cardPermMic, b.tvPermMicCheck, hasPerm(Manifest.permission.RECORD_AUDIO)),
+            Triple(
+                b.cardPermNotif,
+                b.tvPermNotifCheck,
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || hasPerm(Manifest.permission.POST_NOTIFICATIONS)
+            ),
+            Triple(b.cardPermCamera, b.tvPermCameraCheck, hasPerm(Manifest.permission.CAMERA)),
+            Triple(b.cardPermOverlay, b.tvPermOverlayCheck, hasOverlayPerm()),
+            Triple(b.cardPermAssistant, b.tvPermAssistantCheck, hasAssistantRole()),
+            Triple(b.cardPermA11y, b.tvPermA11yCheck, AutomationCapabilityChecker.isAccessibilityConnected()),
+            Triple(b.cardPermBattery, b.tvPermBatteryCheck, hasBatteryIgnorePerm())
+        )
+
+        var grantedCount = 0
+        states.forEach { (card, chip, granted) ->
+            if (granted) {
+                grantedCount++
+                card.setBackgroundResource(R.drawable.bg_cine_hud_card_done)
+                chip.setBackgroundResource(R.drawable.bg_perm_chip_active)
+                chip.text = "✓ সক্রিয়"
+                chip.setTextColor(0xFF10B981.toInt())
+            } else {
+                card.setBackgroundResource(R.drawable.bg_cine_hud_card)
+                chip.setBackgroundResource(R.drawable.bg_perm_chip_pending)
+                chip.text = "অপেক্ষমাণ"
+                chip.setTextColor(0xFF38BDF8.toInt())
+            }
+        }
+
+        lastGrantedPermCount = grantedCount
+        if (grantedCount == 7) {
+            b.btnGrantPermissions.setText("পরবর্তী ধাপে এগিয়ে যান ✓")
+        } else {
+            b.btnGrantPermissions.setText("পারমিশন সক্রিয় করুন ($grantedCount/7)")
+        }
+        return grantedCount
     }
 
     private fun hasPerm(permission: String): Boolean =
@@ -1315,6 +1538,17 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun completeAndOpenMain() {
         if (navigatingOut) return
+        val ac = (application as? AnasApp)?.accessController
+        if (ac != null) {
+            ac.acceptConsent()
+            if (!ac.authManager.isSignedIn) {
+                Toast.makeText(this, "চালিয়ে যেতে Google অ্যাকাউন্ট দিয়ে সাইন-ইন করুন", Toast.LENGTH_SHORT).show()
+                if (currentStep != Step.STEP6_GOOGLE_LOGIN) {
+                    enterStep(Step.STEP6_GOOGLE_LOGIN)
+                }
+                return
+            }
+        }
         navigatingOut = true
 
         stopCalibrationSyncAndRestoreBrightness()
@@ -1322,6 +1556,7 @@ class OnboardingActivity : AppCompatActivity() {
 
         runCatching { videoPlayer?.stop() }
         runCatching { voiceoverPlayer?.stop() }
+        releaseOnboardingBgm()
 
         val forward = Intent(this, MainActivity::class.java).apply {
             action = intent?.action
@@ -1338,11 +1573,63 @@ class OnboardingActivity : AppCompatActivity() {
         runCatching { voiceoverPlayer?.stop() }
         runCatching { voiceoverPlayer?.release() }
         voiceoverPlayer = null
+        syncOnboardingBgmVolume()
+    }
+
+    /** সিনেমাটিক অনবোর্ডিং শুরু থেকেই ব্যাকগ্রাউন্ড মিউজিক লুপে চালায়; ভয়েসওভার চলাকালে স্বয়ংক্রিয়ভাবে ভলিউম ডাকার করে। */
+    private fun startOnboardingBgm() {
+        if (bgmPlayer != null || navigatingOut) return
+        val bgmResId = resolveRawAudioResId(SLOT_ONBOARDING_BGM)
+        if (bgmResId == 0) return
+
+        val bgmAttrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        runCatching {
+            bgmPlayer = ExoPlayer.Builder(this).build().apply {
+                setAudioAttributes(bgmAttrs, false)
+                repeatMode = Player.REPEAT_MODE_ONE
+                volume = BGM_VOLUME_AMBIENT
+                setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://$packageName/$bgmResId")))
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        releaseOnboardingBgm()
+                    }
+                })
+                prepare()
+                playWhenReady = true
+                play()
+            }
+            syncOnboardingBgmVolume()
+        }
+    }
+
+    private fun syncOnboardingBgmVolume() {
+        val bgm = bgmPlayer ?: return
+        val speechActive = (videoPlayer?.isPlaying == true) ||
+            (voiceoverPlayer?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED && it.playbackState != Player.STATE_IDLE } == true)
+        bgm.volume = if (speechActive) BGM_VOLUME_DUCKED else BGM_VOLUME_AMBIENT
+    }
+
+    private fun releaseOnboardingBgm() {
+        runCatching { bgmPlayer?.stop() }
+        runCatching { bgmPlayer?.release() }
+        bgmPlayer = null
     }
 
     override fun onResume() {
         super.onResume()
         applyCosmicSystemBars()
+        if (!navigatingOut) {
+            if (bgmPlayer == null) startOnboardingBgm()
+            bgmPlayer?.let {
+                it.playWhenReady = true
+                it.play()
+            }
+            syncOnboardingBgmVolume()
+        }
         if (currentStep == Step.VIDEO_AWAKENING && hasStartedVideo && !videoCompleted) {
             videoPlayer?.volume = 1.0f
             videoPlayer?.playWhenReady = true
@@ -1357,7 +1644,19 @@ class OnboardingActivity : AppCompatActivity() {
             hudHandler.removeCallbacks(calibrationTickRunnable)
             hudHandler.post(calibrationTickRunnable)
         } else if (currentStep == Step.STEP3_PERMISSIONS) {
-            refreshPermissionCards()
+            val before = lastGrantedPermCount
+            val count = refreshPermissionCards()
+            if (before >= 0 && count > before) {
+                triggerHapticPulse()
+            }
+            if (count == 7) {
+                b.step3HudView.progress = 1f
+                b.step3HudView.customCenterTitle = "✓"
+                b.step3HudView.customCenterTag = "READY"
+            } else {
+                b.step3HudView.customCenterTitle = "$count/7"
+                b.step3HudView.customCenterTag = "VAULT"
+            }
             b.step3HudView.startHud()
             voiceoverPlayer?.let {
                 if (it.playbackState != Player.STATE_ENDED) {
@@ -1423,6 +1722,7 @@ class OnboardingActivity : AppCompatActivity() {
         super.onPause()
         videoPlayer?.pause()
         voiceoverPlayer?.pause()
+        bgmPlayer?.pause()
         b.calibrationHudView.pauseHud()
         b.step3HudView.pauseHud()
         hudHandler.removeCallbacks(step3HudTickRunnable)
@@ -1438,6 +1738,7 @@ class OnboardingActivity : AppCompatActivity() {
         super.onStop()
         videoPlayer?.pause()
         voiceoverPlayer?.pause()
+        bgmPlayer?.pause()
         b.calibrationHudView.pauseHud()
         b.step3HudView.pauseHud()
         hudHandler.removeCallbacks(step3HudTickRunnable)
@@ -1462,12 +1763,15 @@ class OnboardingActivity : AppCompatActivity() {
         runCatching { videoPlayer?.release() }
         videoPlayer = null
         releaseVoiceoverPlayer()
+        releaseOnboardingBgm()
         super.onDestroy()
     }
 
     companion object {
         private const val PREFS_NAME = "anas_onboarding_prefs"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        const val EXTRA_START_STEP = "extra_start_step"
+        const val START_STEP_GOOGLE_LOGIN = "STEP6_GOOGLE_LOGIN"
         private const val KEY_GOOGLE_UID = "google_uid"
         private const val KEY_GOOGLE_EMAIL = "google_email"
 
@@ -1481,6 +1785,9 @@ class OnboardingActivity : AppCompatActivity() {
         private const val FALLBACK_STEP6_LOGIN_DURATION_MS = 8_420L
         private const val FALLBACK_STEP7_API_DURATION_MS = 15_290L
 
+        private const val BGM_VOLUME_AMBIENT = 0.16f
+        private const val BGM_VOLUME_DUCKED = 0.075f
+        const val SLOT_ONBOARDING_BGM = "onboarding_bgm"
         const val SLOT_STEP2_CALIBRATION = "step2_calibration"
         const val SLOT_STEP3_PERMISSION = "step3_permission"
         const val SLOT_STEP4_NAME = "step4_name"

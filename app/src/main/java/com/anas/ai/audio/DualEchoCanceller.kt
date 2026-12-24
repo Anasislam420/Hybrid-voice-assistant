@@ -21,7 +21,9 @@ data class DualAecResult(
  * - ডাবল-টক ডিটেক্টর (Double-Talk) আসল ব্যবহারকারীর কণ্ঠ বনাম স্পিকারের ইকো আলাদা করে
  *   যাতে হেডফোন ছাড়াও তাৎক্ষণিক Full-Duplex Barge-in সম্ভব হয়।
  */
-class DualEchoCanceller {
+class DualEchoCanceller(
+    private val neuralAec: DtlnAecRunner? = null
+) {
 
     private val refLock = Any()
     private val aecLock = Any()
@@ -31,12 +33,14 @@ class DualEchoCanceller {
     private var refWritePos = 0L
     @Volatile private var lastPlaybackMs = 0L
 
-    // ৩২-ট্যাপ NLMS ফিল্টার ও প্রি-অ্যালোকেটেড স্ক্র্যাচ বাফার
+    // ৯৬-ট্যাপ (6ms) NLMS ফিল্টার + ডিসি/হাম হাই-পাস ফিল্টার স্টেট
     private val weights = FloatArray(FILTER_TAPS)
     private val micScratch = FloatArray(MAX_FRAME_SAMPLES)
     private val cleanScratch = FloatArray(MAX_FRAME_SAMPLES)
     private val outBytes = ByteArray(MAX_FRAME_SAMPLES * 2)
     private val lagWindowScratch = FloatArray(MAX_FRAME_SAMPLES + FILTER_TAPS)
+    private var hpPrevIn = 0f
+    private var hpPrevOut = 0f
 
     @Volatile
     private var smoothedFarEndRms = 0f
@@ -50,7 +54,14 @@ class DualEchoCanceller {
         synchronized(aecLock) {
             weights.fill(0f)
             smoothedFarEndRms = 0f
+            hpPrevIn = 0f
+            hpPrevOut = 0f
         }
+        neuralAec?.reset()
+    }
+
+    fun close() {
+        neuralAec?.close()
     }
 
     /** AudioPlayer থেকে প্রতিটি ২৪ kHz PCM16 চাঙ্ক রেফারেন্স বাফারে যোগ করে (২৪→১৬ kHz লিনিয়ার রিস্যাম্পল)। */
@@ -82,7 +93,10 @@ class DualEchoCanceller {
         synchronized(aecLock) {
             weights.fill(0f)
             smoothedFarEndRms = 0f
+            hpPrevIn = 0f
+            hpPrevOut = 0f
         }
+        neuralAec?.reset()
     }
 
     /**
@@ -125,8 +139,13 @@ class DualEchoCanceller {
         }
 
         synchronized(aecLock) {
+            // ডিসি ও লো-ফ্রিকোয়েন্সি রুম হাম (৯০ Hz হাই-পাস) রিমুভাল
             for (i in 0 until n) {
-                micScratch[i] = readPcmSample(micPcm16k, i)
+                val x = readPcmSample(micPcm16k, i)
+                val y = 0.965f * (hpPrevOut + x - hpPrevIn)
+                hpPrevIn = x
+                hpPrevOut = y
+                micScratch[i] = y
             }
 
             // রেফারেন্স বাফার থেকে সাম্প্রতিক ২৩০ms ইকো উইন্ডো পড়া ও সেরা কো-রিলেশন ল্যাগ খোঁজা
@@ -214,37 +233,52 @@ class DualEchoCanceller {
             val likelyDoubleTalk = (rawRms > echoFloor * 1.95f && bestCorr < 0.58f) ||
                 (rawRms > echoFloor * 2.40f)
 
-            // ৩২-ট্যাপ NLMS ফিল্টার চালানো
             var cleanSumSq = 0.0
-            for (i in 0 until n) {
-                var echoEst = 0.0
-                var refNorm = 1e-4
-                val base = i + FILTER_TAPS
-                for (k in 0 until FILTER_TAPS) {
-                    val r = lagWindowScratch[base - k]
-                    echoEst += weights[k] * r
-                    refNorm += r * r
+            val useNeural = neuralAec?.isAvailable == true
+            if (useNeural) {
+                val micFrame = FloatArray(n) { micScratch[it] }
+                val farFrame = FloatArray(n) { lagWindowScratch[FILTER_TAPS + it] }
+                val neuralOut = neuralAec!!.process(micFrame, farFrame)
+                for (i in 0 until n) {
+                    val v = neuralOut[i]
+                    cleanScratch[i] = v
+                    cleanSumSq += v * v
                 }
-                val err = (micScratch[i] - echoEst).toFloat()
-                cleanScratch[i] = err
-                cleanSumSq += err * err
-
-                // শুধু পরিষ্কার সিঙ্গেল-টক ইকোর সময় ওয়েট আপডেট (ডাবল-টকে ফ্রিজ)
-                if (!likelyDoubleTalk && bestCorr > 0.20f) {
-                    val mu = NLMS_STEP_SIZE / refNorm.toFloat()
+            } else {
+                // ৯৬-ট্যাপ (6ms) NLMS ফিল্টার চালানো (DTLN-AEC না থাকলে ফ্যালব্যাক)
+                for (i in 0 until n) {
+                    var echoEst = 0.0
+                    var refNorm = 1e-4
+                    val base = i + FILTER_TAPS
                     for (k in 0 until FILTER_TAPS) {
                         val r = lagWindowScratch[base - k]
-                        weights[k] = (weights[k] + mu * err * r).coerceIn(-1.5f, 1.5f)
+                        echoEst += weights[k] * r
+                        refNorm += r * r
+                    }
+                    val err = (micScratch[i] - echoEst).toFloat()
+                    cleanScratch[i] = err
+                    cleanSumSq += err * err
+
+                    // শুধু পরিষ্কার সিঙ্গেল-টক ইকোর সময় ওয়েট আপডেট (ডাবল-টকে ফ্রিজ)
+                    if (!likelyDoubleTalk && bestCorr > 0.18f) {
+                        val mu = NLMS_STEP_SIZE / refNorm.toFloat()
+                        for (k in 0 until FILTER_TAPS) {
+                            val r = lagWindowScratch[base - k]
+                            weights[k] = (weights[k] + mu * err * r).coerceIn(-1.5f, 1.5f)
+                        }
                     }
                 }
             }
 
             var cleanRms = sqrt(cleanSumSq / n).toFloat()
+            val erle = if (cleanRms > 1e-5f) rawRms / cleanRms else 1f
 
-            // ডাবল-টক না থাকলে রেসিডিউয়াল ইকো আরও নরমভাবে সাপ্রেস করা
-            val postDoubleTalk = likelyDoubleTalk || (cleanRms > max(MIN_NEAR_END_DOUBLE_TALK_RMS, echoFloor * 1.40f))
+            // উচ্চ ভলিউমে স্পিকার ইকো থাকলেও ভুল Barge-in রোধে ERLE + কোরিলেশন-ভিত্তিক ডাবল-টক যাচাই
+            val postDoubleTalk = likelyDoubleTalk ||
+                (cleanRms > max(MIN_NEAR_END_DOUBLE_TALK_RMS, echoFloor * 1.45f) &&
+                    (bestCorr < 0.62f || erle < 2.2f))
             if (!postDoubleTalk) {
-                val gain = RESIDUAL_ECHO_ATTENUATION
+                val gain = if (bestCorr > 0.55f) STRONG_RESIDUAL_ECHO_ATTENUATION else RESIDUAL_ECHO_ATTENUATION
                 for (i in 0 until n) {
                     cleanScratch[i] *= gain
                 }
@@ -285,14 +319,15 @@ class DualEchoCanceller {
         private const val SAMPLE_RATE_16K = 16_000
         private const val REF_CAPACITY_SAMPLES = SAMPLE_RATE_16K // 1 second reference @ 16 kHz
         private const val MAX_FRAME_SAMPLES = 1024
-        private const val FILTER_TAPS = 32
-        private const val MAX_ECHO_LAG_SAMPLES = 2560 // 160ms
-        private const val ECHO_TAIL_WINDOW_MS = 220L
+        private const val FILTER_TAPS = 96
+        private const val MAX_ECHO_LAG_SAMPLES = 4000 // 250ms
+        private const val ECHO_TAIL_WINDOW_MS = 260L
         private const val MIN_FAR_END_ACTIVE_RMS = 0.008f
         private const val MIN_NEAR_END_DOUBLE_TALK_RMS = 0.052f
         private const val HEADSET_BARGE_IN_RMS = 0.038f
         private const val SPEAKER_FALLBACK_BARGE_IN_RMS = 0.115f
-        private const val NLMS_STEP_SIZE = 0.28f
-        private const val RESIDUAL_ECHO_ATTENUATION = 0.22f
+        private const val NLMS_STEP_SIZE = 0.30f
+        private const val RESIDUAL_ECHO_ATTENUATION = 0.20f
+        private const val STRONG_RESIDUAL_ECHO_ATTENUATION = 0.12f
     }
 }

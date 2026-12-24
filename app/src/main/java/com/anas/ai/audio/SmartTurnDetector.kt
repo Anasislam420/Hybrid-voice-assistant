@@ -25,7 +25,9 @@ data class SmartTurnDecision(
  * - কথার দৈর্ঘ্য ও শেষের এনার্জি পতনের ভিত্তিতে ২৬০–৪৮০ms-এর মধ্যে স্মার্টভাবে টার্ন শেষ শনাক্ত করে
  *   (পুরনো স্থির ৬৫০ms টাইমারের তুলনায় ~২০০–৩৯০ms দ্রুত রেসপন্স দেয়)।
  */
-class SmartTurnDetector {
+class SmartTurnDetector(
+    private val sileroVad: SileroVadRunner? = null
+) {
 
     private val lock = Any()
 
@@ -50,7 +52,12 @@ class SmartTurnDetector {
             activeVoiceFrames = 0
             consecutiveVoiceFrames = 0
             turnTriggeredForCurrentSpeech = false
+            sileroVad?.resetState()
         }
+    }
+
+    fun close() {
+        sileroVad?.close()
     }
 
     fun onNewTurnListening() {
@@ -97,11 +104,18 @@ class SmartTurnDetector {
         val avgRms = 0.5f * (rms1 + rms2)
         val zcr = zc.toFloat() / sampleCount.toFloat()
 
+        val sileroProb = if (sileroVad?.isAvailable == true) sileroVad.processPcm16(pcm16k) else -1f
+
         synchronized(lock) {
             val dynamicGate = max(MIN_VOICE_RMS, noiseFloorRms * SNR_MULTIPLIER)
             val voiceLikeZcr = zcr in MIN_VOICE_ZCR..MAX_VOICE_ZCR
             val strongSignal = rms >= dynamicGate * 1.45f
-            val isSpeech = (rms >= dynamicGate && (voiceLikeZcr || strongSignal)) || avgRms >= HIGH_CONFIDENCE_RMS
+            val isSpeech = if (sileroProb >= 0f) {
+                (sileroProb >= SILERO_SPEECH_THRESHOLD && rms >= max(MIN_SILERO_FLOOR_RMS, noiseFloorRms * 1.45f)) ||
+                    (sileroProb >= SILERO_HIGH_CONFIDENCE && rms >= MIN_SILERO_FLOOR_RMS)
+            } else {
+                (rms >= dynamicGate && (voiceLikeZcr || strongSignal)) || avgRms >= HIGH_CONFIDENCE_RMS
+            }
 
             if (isSpeech) {
                 consecutiveVoiceFrames++
@@ -121,8 +135,12 @@ class SmartTurnDetector {
                     .coerceIn(MIN_NOISE_FLOOR, MAX_NOISE_FLOOR)
             }
 
-            val confidence = ((rms / max(dynamicGate, 1e-4f)) * if (voiceLikeZcr) 0.65f else 0.45f)
-                .coerceIn(0f, 1f)
+            val confidence = if (sileroProb >= 0f) {
+                sileroProb.coerceIn(0f, 1f)
+            } else {
+                ((rms / max(dynamicGate, 1e-4f)) * if (voiceLikeZcr) 0.65f else 0.45f)
+                    .coerceIn(0f, 1f)
+            }
             return VadFrameResult(
                 isSpeech = isSpeech,
                 rms = rms,
@@ -175,6 +193,9 @@ class SmartTurnDetector {
         private const val SNR_MULTIPLIER = 2.35f
         private const val MIN_VOICE_ZCR = 0.012f
         private const val MAX_VOICE_ZCR = 0.48f
+        const val SILERO_SPEECH_THRESHOLD = 0.45f
+        private const val SILERO_HIGH_CONFIDENCE = 0.72f
+        private const val MIN_SILERO_FLOOR_RMS = 0.008f
 
         const val FAST_TURN_SILENCE_MS = 280L
         const val BALANCED_TURN_SILENCE_MS = 360L

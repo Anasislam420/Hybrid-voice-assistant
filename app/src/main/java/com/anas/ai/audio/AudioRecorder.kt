@@ -99,6 +99,7 @@ class AudioRecorder {
         ringBuffer.clear()
         deadMicNotified = false
         lastNonZeroRmsMs = SystemClock.elapsedRealtime()
+        var consecutiveZeroFrames = 0
 
         record = rec
         rec.startRecording()
@@ -129,11 +130,15 @@ class AudioRecorder {
 
                     if (rms > 0.0f) {
                         lastNonZeroRmsMs = now
+                        consecutiveZeroFrames = 0
                         deadMicNotified = false
-                    } else if (!deadMicNotified && now - lastNonZeroRmsMs >= DEAD_MIC_SILENCE_MS) {
-                        deadMicNotified = true
-                        Log.w("AudioRecorder", "[SharedMicHub] Dead mic detected: continuous 0.0f RMS for ${DEAD_MIC_SILENCE_MS / 1000}s")
-                        onDeadMic()
+                    } else {
+                        consecutiveZeroFrames++
+                        if (!deadMicNotified && (consecutiveZeroFrames >= DEAD_MIC_ZERO_FRAMES_40MS || now - lastNonZeroRmsMs >= DEAD_MIC_SILENCE_MS)) {
+                            deadMicNotified = true
+                            Log.w("AudioRecorder", "[SharedMicHub] Dead mic detected: 0.0f RMS frames=$consecutiveZeroFrames (${DEAD_MIC_SILENCE_MS / 1000}s)")
+                            onDeadMic()
+                        }
                     }
 
                     onFrame(
@@ -172,6 +177,7 @@ class AudioRecorder {
         const val MIN_BUFFER_BYTES = 12_800
         const val ENERGY_GATE_RMS = 0.02f
         const val DEAD_MIC_SILENCE_MS = 5 * 60 * 1000L // 5 minutes
+        const val DEAD_MIC_ZERO_FRAMES_40MS = 7_500 // 7,500 x 40ms (= 3,750 x 80ms) = 5 minutes
 
         /** 0..1 কাঁচা RMS মান (energy gate ও dead-mic ডিটেকশনের জন্য)। */
         fun rawRms(pcm: ByteArray): Float {

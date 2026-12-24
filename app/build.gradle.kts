@@ -97,7 +97,7 @@ android {
         aidl = true
     }
     androidResources {
-        noCompress += listOf("mp4", "mp3", "wav", "json", "tflite", "bin")
+        noCompress += listOf("mp4", "mp3", "m4a", "wav", "json", "tflite", "bin")
     }
     packaging {
         jniLibs {

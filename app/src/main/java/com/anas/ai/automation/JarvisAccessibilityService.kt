@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -33,9 +34,24 @@ class JarvisAccessibilityService : AccessibilityService() {
         val editable: Boolean,
         val scrollable: Boolean,
         val bounds: String,
+        val index: Int = 0,
+    )
+
+    data class WaitTextResult(
+        val found: Boolean,
+        val matchedIndex: Int?,
+        val matchedText: String?,
+        val elapsedMs: Long,
+        val nodes: List<UiNode>,
     )
 
     enum class TypeResult { OK, NO_FIELD, PASSWORD_BLOCKED, FAILED }
+
+    data class TypeVerification(
+        val result: TypeResult,
+        val currentFieldText: String = "",
+        val textMatched: Boolean = false
+    )
 
     enum class SendStatus {
         VERIFIED_SUCCESS,
@@ -62,6 +78,8 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     // WhatsApp Continuous Conversation Agent UI Observer (Step 2)
     @Volatile var chatObserver: com.anas.ai.messaging.agent.WhatsAppChatUiObserver? = null
+
+    private val indexedBounds = java.util.concurrent.ConcurrentHashMap<Int, Rect>()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -132,6 +150,13 @@ class JarvisAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return emptyList()
         val out = ArrayList<UiNode>()
         walk(root, out, max)
+        indexedBounds.clear()
+        out.forEach { n ->
+            val parts = n.bounds.split(',').mapNotNull { it.toIntOrNull() }
+            if (parts.size == 4) {
+                indexedBounds[n.index] = Rect(parts[0], parts[1], parts[2], parts[3])
+            }
+        }
         return out
     }
 
@@ -145,12 +170,14 @@ class JarvisAccessibilityService : AccessibilityService() {
             if (interesting) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
+                val nextIdx = out.size + 1
                 out.add(
                     UiNode(
                         (text.ifBlank { hint }).take(120), desc.take(120), node.viewIdResourceName.orEmpty(),
                         node.className?.toString()?.substringAfterLast('.').orEmpty(),
                         node.isClickable, node.isEditable, node.isScrollable,
                         "${r.left},${r.top},${r.right},${r.bottom}",
+                        index = nextIdx,
                     ),
                 )
             }
@@ -249,6 +276,51 @@ class JarvisAccessibilityService : AccessibilityService() {
         )
     }
 
+    /** `#N` ইনডেক্স দিয়ে স্ক্রিনের নির্দিষ্ট এলিমেন্টে ট্যাপ বা লং-প্রেস করে। */
+    suspend fun tapByIndex(index: Int, longPress: Boolean = false): Boolean {
+        if (index <= 0) return false
+        var rect = indexedBounds[index]
+        if (rect == null) {
+            snapshot()
+            rect = indexedBounds[index]
+        }
+        rect ?: return false
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        if (cx < 0 || cy < 0) return false
+        if (!longPress) {
+            return tapAt(cx, cy)
+        }
+        val p = Path().apply { moveTo(cx.toFloat(), cy.toFloat()) }
+        return dispatch(p, 650)
+    }
+
+    /** নির্দিষ্ট লেখা স্ক্রিনে আসা পর্যন্ত ডায়নামিক পোলিং ওয়েট করে। */
+    suspend fun waitForScreenText(
+        query: String,
+        timeoutMs: Long = 6_000L,
+        pollIntervalMs: Long = 350L
+    ): WaitTextResult {
+        val clean = query.trim()
+        val t0 = SystemClock.elapsedRealtime()
+        val deadline = t0 + timeoutMs.coerceIn(500L, 15_000L)
+        while (true) {
+            val nodes = snapshot(100)
+            val hit = nodes.firstOrNull { n ->
+                n.text.contains(clean, ignoreCase = true) || n.desc.contains(clean, ignoreCase = true)
+            }
+            val elapsed = SystemClock.elapsedRealtime() - t0
+            if (hit != null) {
+                val matchedLabel = hit.text.ifBlank { hit.desc }
+                return WaitTextResult(true, hit.index, matchedLabel, elapsed, nodes)
+            }
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                return WaitTextResult(false, null, null, elapsed, nodes)
+            }
+            delay(pollIntervalMs)
+        }
+    }
+
     fun scroll(forward: Boolean): Boolean {
         val node = rootInActiveWindow?.let { findScrollable(it) } ?: return false
         return node.performAction(
@@ -299,27 +371,54 @@ class JarvisAccessibilityService : AccessibilityService() {
     // ---------- টাইপ ----------
 
     /** পাসওয়ার্ড ফিল্ডে লিখতে [allowPassword] true লাগে; কল করার আগে ব্যবহারকারীর সম্মতি নিতে হবে। */
-    fun typeText(text: String, allowPassword: Boolean): TypeResult {
-        val root = rootInActiveWindow ?: return TypeResult.NO_FIELD
+    fun typeText(text: String, allowPassword: Boolean): TypeResult =
+        typeTextVerified(text, allowPassword).result
+
+    /** ইনপুট ফিল্ড খুঁজে ফোকাস করে টাইপ করে এবং ফিল্ডের টেক্সট আপডেট হয়েছে কি না যাচাই করে। */
+    fun typeTextVerified(text: String, allowPassword: Boolean): TypeVerification {
+        val root = rootInActiveWindow ?: return TypeVerification(TypeResult.NO_FIELD)
         val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
             ?: findEditable(root)
-            ?: return TypeResult.NO_FIELD
-        if (field.isPassword && !allowPassword) return TypeResult.PASSWORD_BLOCKED
+            ?: return TypeVerification(TypeResult.NO_FIELD)
+        if (field.isPassword && !allowPassword) return TypeVerification(TypeResult.PASSWORD_BLOCKED)
+        field.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        return if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) TypeResult.OK else TypeResult.FAILED
+        if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            return TypeVerification(TypeResult.FAILED)
+        }
+        val readBack = field.text?.toString().orEmpty()
+        val matched = readBack == text || readBack.contains(text)
+        return TypeVerification(TypeResult.OK, currentFieldText = readBack, textMatched = matched)
     }
 
     private fun findEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isEditable && node.isVisibleToUser) return node
+        if ((node.isEditable || node.className?.toString()?.contains("EditText", true) == true) && node.isVisibleToUser) {
+            return node
+        }
         for (i in 0 until node.childCount) {
             val c = node.getChild(i) ?: continue
             findEditable(c)?.let { return it }
         }
         return null
     }
+
+    /** `#N` ইনডেক্স, রোল ট্যাগ (`[editable]`, `[clickable]`, `[scrollable]`), `text`, `desc` ও `resourceId` সহ পাঠযোগ্য সারাংশ। */
+    fun formatIndexedScreen(nodes: List<UiNode>): String =
+        nodes.take(45).joinToString("\n") { n ->
+            val tags = buildList {
+                if (n.editable) add("editable")
+                if (n.clickable) add("clickable")
+                if (n.scrollable) add("scrollable")
+            }.joinToString(",")
+            val tagPart = if (tags.isNotEmpty()) " [$tags]" else ""
+            val resId = n.id.substringAfterLast('/').takeIf { it.isNotBlank() }?.let { " id=\"$it\"" }.orEmpty()
+            val tPart = if (n.text.isNotBlank()) " text=\"${n.text}\"" else ""
+            val dPart = if (n.desc.isNotBlank()) " desc=\"${n.desc}\"" else ""
+            "#${n.index} [${n.cls}]$tagPart$tPart$dPart$resId (${n.bounds})"
+        }
 
     /** কীবোর্ডের Enter/Search (Android 11+)। */
     fun imeEnter(): Boolean {

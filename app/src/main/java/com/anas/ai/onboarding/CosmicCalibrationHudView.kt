@@ -9,6 +9,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
+import android.graphics.Typeface
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Choreographer
@@ -19,8 +20,8 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * ধাপ ২ (সিস্টেম স্ক্যান ও ক্যালিব্রেশন)-এর জন্য সূক্ষ্ম Cine-HUD এনার্জি রিং ও রাডার ভিজ্যুয়ালাইজার।
- * সায়ান-ভায়োলেট হেয়ারলাইন রিং, পালসিং ওয়েভ হারমোনিক্স ও রিয়েল প্রগ্রেস ইন্ডিকেটর আঁকে।
+ * ধাপ ২–৭-এর জন্য হাই-টেক Cine-HUD এনার্জি রিং, মাল্টি-লেয়ার রাডার সুইপ ও নিউরাল কোর ভিজ্যুয়ালাইজার।
+ * `hackerMode = true` হলে ৩ স্তরের বিপরীতমুখী রিং ও হালকা হেক্স টেলিমেট্রি মার্কার আঁকে।
  */
 class CosmicCalibrationHudView @JvmOverloads constructor(
     context: Context,
@@ -40,6 +41,7 @@ class CosmicCalibrationHudView @JvmOverloads constructor(
 
     var customCenterTitle: String? = null
     var customCenterTag: String? = null
+    var hackerMode: Boolean = false
 
     private var phase = 0f
     private var sweepDeg = 0f
@@ -65,20 +67,37 @@ class CosmicCalibrationHudView @JvmOverloads constructor(
         color = 0x708B5CF6
         pathEffect = DashPathEffect(floatArrayOf(6f * density, 6f * density), 0f)
     }
+    private val innerDashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+        color = 0x6622D3EE
+        pathEffect = DashPathEffect(floatArrayOf(3f * density, 5f * density), 0f)
+    }
+    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.0f * density
+        color = 0x5522D3EE
+    }
     private val sweepPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.2f * density
+        strokeWidth = 2.4f * density
         strokeCap = Paint.Cap.ROUND
     }
     private val progressArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.6f * density
+        strokeWidth = 2.8f * density
         strokeCap = Paint.Cap.ROUND
     }
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
         strokeCap = Paint.Cap.ROUND
+    }
+    private val hexTagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x5538BDF8
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.MONOSPACE
+        textSize = 7.5f * resources.displayMetrics.scaledDensity
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFE2E8F0.toInt()
@@ -159,9 +178,9 @@ class CosmicCalibrationHudView @JvmOverloads constructor(
         val cy = h * 0.5f
         val maxR = (min(w, h) * 0.46f).coerceAtLeast(16f)
 
-        // ১. সূক্ষ্ম সায়ান-ভায়োলেট অ্যাম্বিয়েন্ট গ্লো
+        // ১. সূক্ষ্ম সায়ান-ভায়োলেট অ্যাম্বিয়েন্ট নিউরাল কোর গ্লো
         val pulse = 0.5f + 0.5f * sin(phase)
-        val auraAlpha = (48 + pulse * 36 * pulseIntensity).toInt().coerceIn(30, 125)
+        val auraAlpha = (48 + pulse * 36 * pulseIntensity).toInt().coerceIn(30, 130)
         glowPaint.shader = RadialGradient(
             cx, cy, maxR,
             intArrayOf(
@@ -175,14 +194,50 @@ class CosmicCalibrationHudView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, maxR, glowPaint)
         glowPaint.shader = null
 
-        // ২. কনসেন্ট্রিক হেয়ারলাইন রিং ও ড্যাশড অরবিট
+        // ২. স্তর ১ (আউটার টিক/হেয়ারলাইন রিং - ঘড়ির কাঁটার দিকে ধীর গতিতে)
         canvas.drawCircle(cx, cy, maxR * 0.94f, hairlinePaint)
+        if (hackerMode) {
+            val tickCount = 48
+            val tickOuter = maxR * 0.99f
+            val tickInner = maxR * 0.955f
+            canvas.save()
+            canvas.rotate(sweepDeg * 0.2f, cx, cy)
+            for (i in 0 until tickCount) {
+                val a = (i.toFloat() / tickCount) * 2f * PI.toFloat()
+                val major = i % 6 == 0
+                val inner = if (major) maxR * 0.93f else tickInner
+                tickPaint.color = if (major) 0x8838BDF8.toInt() else 0x3822D3EE
+                canvas.drawLine(
+                    cx + cos(a) * inner,
+                    cy + sin(a) * inner,
+                    cx + cos(a) * tickOuter,
+                    cy + sin(a) * tickOuter,
+                    tickPaint
+                )
+            }
+            canvas.restore()
+
+            val hexTags = arrayOf("0x7F", "SYNC", "0xA4", "CORE")
+            for (k in hexTags.indices) {
+                val a = ((k * 90f) + sweepDeg * 0.15f) * (PI.toFloat() / 180f)
+                val tr = maxR * 0.85f
+                canvas.drawText(hexTags[k], cx + cos(a) * tr, cy + sin(a) * tr + 3f * density, hexTagPaint)
+            }
+        }
+
+        // ৩. স্তর ২ (মিডল ভায়োলেট ড্যাশড রিং - বিপরীতমুখী ঘূর্ণন)
         canvas.save()
-        canvas.rotate(sweepDeg * 0.4f, cx, cy)
+        canvas.rotate(-sweepDeg * 0.55f, cx, cy)
         canvas.drawCircle(cx, cy, maxR * 0.80f, dashRingPaint)
         canvas.restore()
 
-        // ৩. অডিও-সিঙ্কড ওয়েভ হারমোনিক্স রিং (৩৬টি সূক্ষ্ম টেলিমেট্রি বার)
+        // ৪. স্তর ৩ (ইনার সায়ান ড্যাশড রিং - ঘড়ির কাঁটার দিকে)
+        canvas.save()
+        canvas.rotate(sweepDeg * 0.95f, cx, cy)
+        canvas.drawCircle(cx, cy, maxR * 0.54f, innerDashPaint)
+        canvas.restore()
+
+        // ৫. অডিও-সিঙ্কড ওয়েভ হারমোনিক্স রিং (৩৬টি সূক্ষ্ম টেলিমেট্রি বার)
         val waveInnerR = maxR * 0.61f
         val barCount = 36
         for (i in 0 until barCount) {
@@ -203,7 +258,7 @@ class CosmicCalibrationHudView @JvmOverloads constructor(
             canvas.drawLine(x1, y1, x2, y2, barPaint)
         }
 
-        // ৪. ঘূর্ণায়মান রাডার সুইপ আর্ক
+        // ৬. ঘূর্ণায়মান রাডার সুইপ বিম
         val rSweep = maxR * 0.88f
         arcRect.set(cx - rSweep, cy - rSweep, cx + rSweep, cy + rSweep)
         sweepPaint.shader = SweepGradient(
@@ -217,13 +272,13 @@ class CosmicCalibrationHudView @JvmOverloads constructor(
         canvas.restore()
         sweepPaint.shader = null
 
-        // ৫. মূল প্রগ্রেস আর্ক (0% -> 100%)
+        // ৭. মূল প্রগ্রেস আর্ক (0% -> 100%)
         val rProg = maxR * 0.94f
         arcRect.set(cx - rProg, cy - rProg, cx + rProg, cy + rProg)
         progressArcPaint.color = if (progress >= 0.85f) emerald else cyan
         canvas.drawArc(arcRect, -90f, 360f * progress, false, progressArcPaint)
 
-        // ৬. কেন্দ্রে শতাংশ ও HUD লেবেল
+        // ৮. কেন্দ্রে শতাংশ ও HUD লেবেল
         val pct = (progress * 100f).toInt().coerceIn(0, 100)
         val centerMain = customCenterTitle ?: "$pct%"
         canvas.drawText(centerMain, cx, cy + (4f * density), textPaint)

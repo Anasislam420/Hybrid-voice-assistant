@@ -41,6 +41,13 @@ object ToolDispatcher {
                     "max_turns" to p("INTEGER", "সর্বোচ্চ কতটি AI রিপ্লাই দেবে (ডিফল্ট: 5)"),
                     "timeout_minutes" to p("INTEGER", "কত মিনিট নিষ্ক্রিয় থাকলে থামবে (ডিফল্ট: 10)")
                 ), listOf("action")))
+            .put(fn("run_phone_mission", "যেকোনো মাল্টি-স্টেপ ফোন/অ্যাপ কাজ (যেমন WhatsApp-এ গিয়ে মেসেজ পাঠানো, অ্যাপ খুলে সার্চ করে বাটন ট্যাপ করা) স্বয়ংক্রিয় Observe->Act->Verify লুপে সম্পন্ন করে সত্য ফলাফল দেয়।",
+                mapOf(
+                    "goal" to p("STRING", "কাজটির সম্পূর্ণ বিবরণ (যেমন: 'WhatsApp-এ রহিমকে লিখো আমি আসছি এবং Send করো')"),
+                    "target_app" to p("STRING", "ঐচ্ছিক অ্যাপের নাম (যেমন: WhatsApp, YouTube, Settings)")
+                ), listOf("goal")))
+            .put(fn("look_at_screen", "বর্তমান স্ক্রিনের আসল স্ক্রিনশট/ছবি ভিশন দিয়ে দেখে বিশ্লেষণ করে (আইকন-ভিত্তিক বাটনের জন্য)।",
+                mapOf("question" to p("STRING", "স্ক্রিনে কী দেখতে হবে")), listOf("question")))
             .put(fn("play_song", "যেকোনো গান ইউটিউব বা মিউজিক অ্যাপে সরাসরি সার্চ করে অটো-প্লে করে।",
                 mapOf(
                     "query" to p("STRING", "গানের নাম বা শিল্পীর নাম"),
@@ -50,8 +57,18 @@ object ToolDispatcher {
                 mapOf(
                     "action" to p("STRING", "switch_last_app (আগের অ্যাপে যাওয়া), recents (ট্যাব/রিসেন্ট অ্যাপ তালিকা), next_tab, prev_tab, new_tab, close_tab, অথবা split_screen")
                 ), listOf("action")))
-            .put(fn("get_screen", "বর্তমান স্ক্রিনের দৃশ্যমান লেখা, বোতাম ও তাদের center স্থানাঙ্ক পড়ে। প্রতিটি কাজের পর ফল যাচাইয়ে ব্যবহার করো।"))
-            .put(fn("tap_text", "স্ক্রিনে দেখা লেখা/লেবেল অনুযায়ী ট্যাপ করে।", mapOf("text" to p("STRING", "বোতাম বা লেখার লেবেল")), listOf("text")))
+            .put(fn("get_screen", "বর্তমান স্ক্রিনের দৃশ্যমান লেখা, বোতাম (#1, #2 ইনডেক্সসহ) ও তাদের center স্থানাঙ্ক পড়ে। প্রতিটি কাজের পর ফল যাচাইয়ে ব্যবহার করো।"))
+            .put(fn("tap_index", "get_screen থেকে পাওয়া #N এলিমেন্ট ইনডেক্সে সরাসরি ট্যাপ করে (যেমন index=3)। লেখা অস্পষ্ট বা আইকন-ভিত্তিক বোতামে সবচেয়ে নির্ভরযোগ্য।",
+                mapOf(
+                    "index" to p("INTEGER", "এলিমেন্টের ১-ভিত্তিক ইনডেক্স নম্বর (যেমন 1, 2, 3)"),
+                    "long_press" to p("BOOLEAN", "লং-প্রেস করতে চাইলে true (ডিফল্ট false)")
+                ), listOf("index")))
+            .put(fn("wait_for_screen_text", "কোনো অ্যাপ বা পেজ লোড হওয়া পর্যন্ত ডায়নামিকভাবে অপেক্ষা করে যতক্ষণ না নির্দিষ্ট লেখা স্ক্রিনে আসে।",
+                mapOf(
+                    "text" to p("STRING", "যে লেখাটি স্ক্রিনে আসার জন্য অপেক্ষা করতে হবে"),
+                    "timeout_seconds" to p("NUMBER", "সর্বোচ্চ অপেক্ষার সময় সেকেন্ডে (১ থেকে ১৫, ডিফল্ট ৬)")
+                ), listOf("text")))
+            .put(fn("tap_text", "স্ক্রিনে দেখা লেখা/লেবেল বা '#N' ইনডেক্স অনুযায়ী ট্যাপ করে।", mapOf("text" to p("STRING", "বোতাম/লেখার লেবেল অথবা '#3'")), listOf("text")))
             .put(fn("long_press_text", "লেবেল অনুযায়ী লং-প্রেস করে।", mapOf("text" to p("STRING", "লেবেল")), listOf("text")))
             .put(fn("tap_xy", "স্ক্রিনের নির্দিষ্ট পিক্সেল স্থানাঙ্কে ট্যাপ করে (get_screen-এর center থেকে)। tap_text কাজ না করলে ব্যবহার করো।",
                 mapOf("x" to p("INTEGER", "x"), "y" to p("INTEGER", "y")), listOf("x", "y")))
@@ -71,6 +88,11 @@ object ToolDispatcher {
                     "value" to p("STRING", "সংরক্ষণযোগ্য বিস্তারিত তথ্য"),
                     "category" to p("STRING", "ক্যাটাগরি: INTEREST, PLAN, PREFERENCE, PROJECT, TOPIC, PERSONAL_INFO")
                 ), listOf("key", "value")))
+            .put(fn("recall_memory", "ব্যবহারকারীর কয়েক সপ্তাহ বা মাস আগের পুরনো স্মৃতি, পছন্দ, প্রজেক্ট বা কথোপকথনের তথ্য সিম্যান্টিক সার্চে খুঁজে বের করে।",
+                mapOf(
+                    "query" to p("STRING", "যে বিষয়ের স্মৃতি খুঁজতে হবে (যেমন: প্রিয় খাবার, অফিসের প্রজেক্ট, বন্ধুর নাম)"),
+                    "limit" to p("INTEGER", "সর্বোচ্চ কয়টি স্মৃতি ফেরত দেবে (ডিফল্ট ৬)")
+                ), listOf("query")))
             .put(fn("aurelia_finance", "AURELIA Finance অ্যাপের সাথে সংযুক্ত হয়ে খরচ/আয় যোগ, ওয়ালেট ব্যালেন্স দেখা, সেভিংস গোল/ডিপোজিট, বাজেট ও মাসিক হিসাব পরিচালনা করে।",
                 mapOf(
                     "action" to p("STRING", "অ্যাকশন: add_expense, add_income, get_transactions, get_transaction_details, update_transaction, delete_transaction, get_wallets, get_wallet_balance, get_total_balance, get_wallet_details, get_savings_goals, create_savings_goal, add_savings_deposit, get_savings_progress, get_deposit_history, get_budgets, create_budget, update_budget, get_budget_status, get_budget_warnings, get_monthly_summary, get_yearly_summary, get_monthly_income, get_monthly_expense, get_financial_summary, get_connection_status, get_app_status, get_user_profile, get_sync_status, get_supported_actions, get_api_version"),

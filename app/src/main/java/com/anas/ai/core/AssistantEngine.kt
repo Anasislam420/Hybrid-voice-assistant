@@ -19,8 +19,10 @@ import com.anas.ai.audio.AudioPlayer
 import com.anas.ai.audio.AudioRecorder
 import com.anas.ai.audio.BeruBgmController
 import com.anas.ai.audio.BeruSfxController
+import com.anas.ai.audio.DtlnAecRunner
 import com.anas.ai.audio.DualEchoCanceller
 import com.anas.ai.audio.MicNoiseGateLevel
+import com.anas.ai.audio.SileroVadRunner
 import com.anas.ai.audio.SmartTurnDetector
 import com.anas.ai.automation.AutomationCapabilityChecker
 import com.anas.ai.automation.AutomationCoordinator
@@ -87,12 +89,12 @@ class AssistantEngine(private val app: Application) {
     val repo = ConversationRepository(app, initialModeId = store.personality.key)
     val rootChecker = RootCapabilityChecker()
     private val rootExecutor = RootCommandExecutor()
-    val coordinator = AutomationCoordinator(app, rootChecker, rootExecutor, store, globalMemory) { requestConfirmation(it) }
+    val coordinator = AutomationCoordinator(app, rootChecker, rootExecutor, store, globalMemory, http) { requestConfirmation(it) }
 
     private val client = GeminiLiveClient(http)
     private val recorder = AudioRecorder()
-    private val dualEchoCanceller = DualEchoCanceller()
-    private val smartTurnDetector = SmartTurnDetector()
+    private val dualEchoCanceller = DualEchoCanceller(DtlnAecRunner(app))
+    private val smartTurnDetector = SmartTurnDetector(SileroVadRunner(app))
     val micNoiseGate = AdaptiveMicNoiseGate(store.micNoiseGateLevel)
     private val player = AudioPlayer(
         onLevel = { lvl -> if (_state.value == AssistantState.SPEAKING) _level.value = lvl },
@@ -635,6 +637,11 @@ class AssistantEngine(private val app: Application) {
             if (!wakeWordEnabled) VoiceService.stop(app)
         }
         if (message != null) _error.value = message
+    }
+
+    fun closeAudioProcessors() {
+        smartTurnDetector.close()
+        dualEchoCanceller.close()
     }
 
     /** টেক্সট বার্তা পাঠানো ও সক্রিয় থাকলে লাইভ সেশনে ফরওয়ার্ড করা। */
@@ -1189,6 +1196,7 @@ class AssistantEngine(private val app: Application) {
         scope.launch(Dispatchers.IO) {
             runCatching {
                 globalMemory.extractAndStoreFromUtterance(userText)
+                globalMemory.recordSemanticUtterance(userText)
                 if (store.personality == Personality.GIRLFRIEND) {
                     val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
                     val gfStore = pm?.getOrCreateGirlfriendEngine()?.memory ?: com.anas.ai.girlfriend.GirlfriendMemoryStore(app)
