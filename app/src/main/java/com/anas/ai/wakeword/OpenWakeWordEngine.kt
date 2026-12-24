@@ -149,8 +149,8 @@ class OpenWakeWordEngine(
                 break
             }
             try {
-                if (computeNormalizedRms(frame) < MIN_WAKE_INFERENCE_RMS) {
-                    // ঘর শান্ত থাকলে TFLite ইনফারেন্স স্কিপ করে CPU ও ব্যাটারি সাশ্রয়
+                if (config.minInferenceRms > 0f && computeNormalizedRms(frame) < config.minInferenceRms) {
+                    // ঐচ্ছিক RMS গেট চালু থাকলে অতি নীরব ফ্রেমে TFLite স্কিপ করে CPU সাশ্রয়
                     continue
                 }
                 val score = runInferenceOnFrame(frame)
@@ -221,7 +221,7 @@ class OpenWakeWordEngine(
         private const val TAG = "OpenWakeWordEngine"
         // 64 * 80ms = 5.12s capacity: accommodates ~2s pre-roll bursts (25 frames) with zero drops
         const val POOL_CAPACITY = 64
-        const val MIN_WAKE_INFERENCE_RMS = 0.02f
+        const val MIN_WAKE_INFERENCE_RMS = 0.002f
 
         fun computeNormalizedRms(frame: FloatArray): Float {
             if (frame.isEmpty()) return 0f

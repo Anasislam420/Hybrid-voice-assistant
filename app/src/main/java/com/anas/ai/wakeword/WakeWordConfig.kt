@@ -19,11 +19,13 @@ data class WakeWordConfig(
     val classifierInputFrames: Int = 16,
     val warmupFrames: Int = 5,
     val numThreads: Int = 2,
+    val minInferenceRms: Float = 0f,
 ) {
     init {
         require(threshold in 0f..1f) { "threshold must be in [0, 1]" }
         require(consecutiveFrames >= 1) { "consecutiveFrames must be >= 1" }
         require(cooldownMs >= 0L) { "cooldownMs must be >= 0" }
         require(frameSamples == 1280) { "openWakeWord requires 1280 samples (80ms) per frame" }
+        require(minInferenceRms >= 0f) { "minInferenceRms must be >= 0" }
     }
 }

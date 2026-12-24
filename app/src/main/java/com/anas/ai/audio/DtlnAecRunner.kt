@@ -371,6 +371,21 @@ class DtlnAecRunner(context: Context? = null) {
         }
     }
 
+    internal class TensorSpec(
+        val index: Int,
+        val name: String,
+        val shape: IntArray,
+        val numElements: Int
+    )
+
+    internal data class ModelIoMapping(
+        val micInIdx: Int,
+        val lpbInIdx: Int,
+        val stateInIdx: Int,
+        val signalOutIdx: Int,
+        val stateOutIdx: Int
+    )
+
     companion object {
         private const val TAG = "DtlnAecRunner"
         const val ASSET_DIR = "aec"
@@ -382,21 +397,6 @@ class DtlnAecRunner(context: Context? = null) {
         const val CONTEXT_SAMPLES = BLOCK_LEN - BLOCK_HOP // 384
         const val FFT_BINS = BLOCK_LEN / 2 + 1 // 257
         const val LSTM_STATE_SIZE = 512 // [1, 2, 128, 2]
-
-        internal data class TensorSpec(
-            val index: Int,
-            val name: String,
-            val shape: IntArray,
-            val numElements: Int
-        )
-
-        internal data class ModelIoMapping(
-            val micInIdx: Int,
-            val lpbInIdx: Int,
-            val stateInIdx: Int,
-            val signalOutIdx: Int,
-            val stateOutIdx: Int
-        )
 
         /**
          * dtln_aec_128_2-এ টাইম সিগন্যাল ([1,1,512]) এবং LSTM স্টেট ([1,2,128,2]) দুটোরই
