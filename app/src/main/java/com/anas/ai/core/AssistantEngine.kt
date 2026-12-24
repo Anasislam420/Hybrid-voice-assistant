@@ -19,7 +19,6 @@ import com.anas.ai.audio.AudioPlayer
 import com.anas.ai.audio.AudioRecorder
 import com.anas.ai.audio.BeruBgmController
 import com.anas.ai.audio.BeruSfxController
-import com.anas.ai.audio.DtlnAecRunner
 import com.anas.ai.audio.DualEchoCanceller
 import com.anas.ai.audio.MicNoiseGateLevel
 import com.anas.ai.audio.SileroVadRunner
@@ -93,7 +92,7 @@ class AssistantEngine(private val app: Application) {
 
     private val client = GeminiLiveClient(http)
     private val recorder = AudioRecorder()
-    private val dualEchoCanceller = DualEchoCanceller(DtlnAecRunner(app))
+    private val dualEchoCanceller = DualEchoCanceller()
     private val smartTurnDetector = SmartTurnDetector(SileroVadRunner(app))
     val micNoiseGate = AdaptiveMicNoiseGate(store.micNoiseGateLevel, hangoverMs = LIVE_NOISE_GATE_HANGOVER_MS)
     private val player = AudioPlayer(
@@ -937,8 +936,8 @@ class AssistantEngine(private val app: Application) {
                 }
                 turnCompleteJob?.cancel()
                 turnCompleteJob = scope.launch {
-                    player.awaitDrain()
-                    delay(90)
+                    player.awaitDrain(maxWaitMs = 280L)
+                    delay(40)
                     dualEchoCanceller.onPlaybackFlushed()
                     smartTurnDetector.onNewTurnListening()
                     micNoiseGate.resetTurn()
@@ -963,8 +962,9 @@ class AssistantEngine(private val app: Application) {
             }
             is LiveEvent.InputText -> {
                 val nowMs = SystemClock.elapsedRealtime()
-                val recentVadSpeech = spoke || (nowMs - lastVoice <= 2_500L)
-                if (!micNoiseGate.shouldAcceptUtterance("input_transcript") && !recentVadSpeech) return
+                val allowSoftLive = store.micNoiseGateLevel == MicNoiseGateLevel.LOW ||
+                    spoke || (nowMs - lastVoice <= 2_500L)
+                if (!allowSoftLive && !micNoiseGate.shouldAcceptUtterance("input_transcript")) return
                 beruIdleCountInSession = 0
                 lastUserActivityMs = nowMs
                 repo.stream(Role.USER, e.text)
@@ -1093,10 +1093,14 @@ class AssistantEngine(private val app: Application) {
             }
         }
 
-        // দূরের মানুষের কথা ও ব্যাকগ্রাউন্ড নয়েজ (ফ্যান/টিভি) বাদ দেওয়ার জন্য Peak RMS + Silero VAD সমন্বিত গেট
+        // মাইক নয়েজ গেট: LOW-তে নিরবচ্ছিন্ন ১৬ kHz অডিও চাঙ্ক Gemini Live-এ স্ট্রিম হবে যেন কথা বলা মাত্রই লাইভ রেসপন্স আসে
         val noiseDecision = micNoiseGate.evaluatePcmFrame(aecRes.cleanRms, now)
-        val vadPasses = store.micNoiseGateLevel != MicNoiseGateLevel.HIGH && vad.isSpeech
-        if (!noiseDecision.gateOpen && !vadPasses && handoffManager.state != WakeWordSessionState.CONNECTING) {
+        val shouldStreamLive = when (store.micNoiseGateLevel) {
+            MicNoiseGateLevel.LOW -> true
+            MicNoiseGateLevel.MEDIUM -> noiseDecision.gateOpen || vad.isSpeech || aecRes.cleanRms >= 0.012f
+            MicNoiseGateLevel.HIGH -> noiseDecision.gateOpen
+        }
+        if (!shouldStreamLive && handoffManager.state != WakeWordSessionState.CONNECTING) {
             if (noiseDecision.justClosed && spoke) {
                 client.sendSilenceChunk()
                 spoke = false

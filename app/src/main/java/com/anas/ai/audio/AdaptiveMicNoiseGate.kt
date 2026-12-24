@@ -13,9 +13,9 @@ enum class MicNoiseGateLevel(
     val staticThresholdDb: Float,
     val dynamicMarginDb: Float
 ) {
-    LOW("LOW", "কম ফিল্টার (সব ভয়েস সহজে নেবে)", 4.2f, 2.0f),
-    MEDIUM("MEDIUM", "মাঝারি ফিল্টার (ডিফল্ট • দূরের নয়েজ বাদ)", 5.5f, 2.8f),
-    HIGH("HIGH", "কঠোর ফিল্টার (শুধু কাছের স্পষ্ট কণ্ঠ)", 6.8f, 3.5f);
+    LOW("LOW", "হালকা ফিল্টার (ডিফল্ট • নিরবচ্ছিন্ন লাইভ ভয়েস)", 1.6f, 1.2f),
+    MEDIUM("MEDIUM", "মাঝারি ফিল্টার (দূরের নয়েজ কমাবে)", 5.5f, 2.8f),
+    HIGH("HIGH", "কঠোর ফিল্টার (শুধু খুব কাছের কণ্ঠ)", 6.8f, 3.5f);
 
     companion object {
         fun fromKey(key: String?): MicNoiseGateLevel =

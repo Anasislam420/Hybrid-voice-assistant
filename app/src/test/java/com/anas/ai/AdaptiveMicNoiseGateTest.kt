@@ -69,5 +69,7 @@ class AdaptiveMicNoiseGateTest {
         assertTrue(silenceDb < distantDb)
         assertTrue(distantDb < 5.5f)
         assertTrue(closeDb >= 5.5f)
+        // LOW নয়েজ গেট লেভেল স্বাভাবিক কণ্ঠের জন্য কম রাখা হয়েছে
+        assertTrue(MicNoiseGateLevel.LOW.staticThresholdDb <= 2.0f)
     }
 }

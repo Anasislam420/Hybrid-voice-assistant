@@ -118,9 +118,9 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         get() = prefs.getFloat(KEY_WAKE_WORD_GATE_THRESHOLD, 0.0025f)
         set(v) = prefs.edit().putFloat(KEY_WAKE_WORD_GATE_THRESHOLD, v.coerceIn(0.0005f, 0.1f)).apply()
 
-    // ---- মাইক নয়েজ ফিল্টার সেন্সিটিভিটি (দূরের আওয়াজ ও ব্যাকগ্রাউন্ড নয়েজ ইগনোর) ----
+    // ---- মাইক নয়েজ ফিল্টার সেন্সিটিভিটি (ডিফল্ট LOW: নিরবচ্ছিন্ন ১৬ kHz লাইভ স্ট্রিমিং) ----
     var micNoiseGateLevel: MicNoiseGateLevel
-        get() = MicNoiseGateLevel.fromKey(prefs.getString(KEY_MIC_NOISE_GATE_LEVEL, null))
+        get() = MicNoiseGateLevel.fromKey(prefs.getString(KEY_MIC_NOISE_GATE_LEVEL, MicNoiseGateLevel.LOW.key))
         set(v) = prefs.edit().putString(KEY_MIC_NOISE_GATE_LEVEL, v.key).apply()
 
     // ---- রিয়েল-টাইম Google Search Grounding (Gemini Live) ----
