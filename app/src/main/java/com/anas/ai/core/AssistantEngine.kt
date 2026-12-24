@@ -739,7 +739,8 @@ class AssistantEngine(private val app: Application) {
     private suspend fun connect() {
         val key = store.apiKey ?: return stopSession(app.getString(R.string.err_no_key))
         _state.value = AssistantState.CONNECTING
-        val a11y = AutomationCapabilityChecker.isAccessibilityEnabled(app)
+        val a11y = AutomationCapabilityChecker.isAccessibilityConnected() ||
+            AutomationCapabilityChecker.isAccessibilityEnabled(app)
         val rootOn = store.rootEnabled && rootChecker.status == RootStatus.GRANTED
         val currentMode = store.personality
         val lastTs = repo.getLastInteractionTimestamp(currentMode.key)
@@ -1225,9 +1226,28 @@ class AssistantEngine(private val app: Application) {
     private fun handleTools(e: LiveEvent.ToolCall) {
         _state.value = AssistantState.THINKING
         scope.launch(Dispatchers.IO) {
+            var pendingPersonaSwitch: Personality? = null
             val responses = e.calls.map { c ->
                 val r = try {
-                    coordinator.execute(c.name, c.args)
+                    if (c.name == "switch_persona") {
+                        val rawTarget = c.args.optString("persona")
+                        val target = VoiceModeSwitcher.resolvePersonality(rawTarget)
+                        if (target == null) {
+                            JSONObject().put("ok", false).put(
+                                "error",
+                                "অজানা পারসোনা '$rawTarget'। assistant, girlfriend, root_pro, comic অথবা beru ব্যবহার করুন।"
+                            )
+                        } else if (target == store.personality) {
+                            JSONObject().put("ok", true).put("already_active", true).put("persona", target.key)
+                        } else {
+                            pendingPersonaSwitch = target
+                            JSONObject().put("ok", true)
+                                .put("switching_to", target.key)
+                                .put("label", target.labelBn)
+                        }
+                    } else {
+                        coordinator.execute(c.name, c.args)
+                    }
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (ex: Exception) {
@@ -1237,6 +1257,12 @@ class AssistantEngine(private val app: Application) {
                 FunctionResponse(c.id, c.name, r)
             }
             client.sendToolResponses(responses)
+            val nextMode = pendingPersonaSwitch
+            if (nextMode != null && nextMode != store.personality) {
+                repo.addSystem("🔄 ভয়েস কমান্ডে মোড পরিবর্তন: ${nextMode.labelBn}")
+                delay(120)
+                switchMode(nextMode, greetAfterSwitch = true)
+            }
         }
     }
 

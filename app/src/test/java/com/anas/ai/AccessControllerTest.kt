@@ -6,6 +6,7 @@ import com.anas.ai.access.AppConfig
 import com.anas.ai.access.CacheValidity
 import com.anas.ai.access.CachedAccessSnapshot
 import com.anas.ai.access.UserAccessState
+import com.anas.ai.automation.AutomationCoordinator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -207,5 +208,25 @@ class AccessControllerTest {
             nowElapsedMs = t0Elapsed + 1_000L
         )
         assertEquals(CacheValidity.Missing, wrongUid)
+    }
+
+    @Test
+    fun accessLockDoesNotLeaveAutomationStuckPausedAfterAllow() {
+        assertFalse(AutomationCoordinator.computeEffectivePaused(userPaused = false, accessLocked = false))
+        assertTrue(AutomationCoordinator.computeEffectivePaused(userPaused = false, accessLocked = true))
+        // AccessDecision.Allow ফিরে এলে accessLocked=false হলেই অটোমেশন আবার সচল হবে
+        assertFalse(AutomationCoordinator.computeEffectivePaused(userPaused = false, accessLocked = false))
+        // ইউজার নিজে বিরতিতে রাখলে access unlock হলেও paused থাকবে
+        assertTrue(AutomationCoordinator.computeEffectivePaused(userPaused = true, accessLocked = false))
+    }
+
+    @Test
+    fun openAppExpandsBengaliAliasesForSettingsAndWhatsApp() {
+        val settingsAliases = AutomationCoordinator.expandAppQueryAliases("সেটিংস")
+        assertTrue(settingsAliases.contains("Settings"))
+        assertTrue(AutomationCoordinator.isSettingsAlias("সেটিং ওপেন"))
+
+        val waAliases = AutomationCoordinator.expandAppQueryAliases("হোয়াটসঅ্যাপ")
+        assertTrue(waAliases.contains("WhatsApp"))
     }
 }

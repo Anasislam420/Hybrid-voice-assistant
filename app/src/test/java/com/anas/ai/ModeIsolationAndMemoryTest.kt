@@ -5,6 +5,7 @@ import com.anas.ai.core.InMemoryChatMessageStore
 import com.anas.ai.core.Personality
 import com.anas.ai.core.Role
 import com.anas.ai.core.SystemPromptBuilder
+import com.anas.ai.core.VoiceModeSwitcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -102,5 +103,21 @@ class ModeIsolationAndMemoryTest {
         val now = 5_000L + 3 * 60 * 60 * 1000L // 3 hours later
         assertEquals("3 hours ago", SystemPromptBuilder.formatLastSeenDuration(5_000L, now))
         assertEquals("First conversation in this mode", SystemPromptBuilder.formatLastSeenDuration(null, now))
+    }
+
+    @Test fun voiceModeSwitcherDetectsAllPersonasAndResolvesToolArgs() {
+        assertEquals(Personality.ROOT_PRO, VoiceModeSwitcher.detectTargetMode("জার্ভিসকে ডাকো"))
+        assertEquals(Personality.ROOT_PRO, VoiceModeSwitcher.detectTargetMode("জার্বিসকে আনো তো"))
+        assertEquals(Personality.ASSISTANT, VoiceModeSwitcher.detectTargetMode("আলিয়াকে ডাকো"))
+        assertEquals(Personality.GIRLFRIEND, VoiceModeSwitcher.detectTargetMode("মারিকে ডেকে দাও"))
+        assertEquals(Personality.COMIC, VoiceModeSwitcher.detectTargetMode("লিয়াকে পাঠাও"))
+        assertEquals(Personality.BERU, VoiceModeSwitcher.detectTargetMode("বিরুকে ডাকো"))
+
+        // আলিয়ার ভেতর "লিয়া" সাবস্ট্রিং থাকা সত্ত্বেও কখনো COMIC-এ ভুল ম্যাচ হবে না
+        assertEquals(Personality.ASSISTANT, VoiceModeSwitcher.resolvePersonality("আলিয়া"))
+        assertEquals(Personality.ROOT_PRO, VoiceModeSwitcher.resolvePersonality("jarvis"))
+        assertEquals(Personality.GIRLFRIEND, VoiceModeSwitcher.resolvePersonality("মারিয়া"))
+        assertEquals(Personality.COMIC, VoiceModeSwitcher.resolvePersonality("liya"))
+        assertEquals(Personality.BERU, VoiceModeSwitcher.resolvePersonality("beru"))
     }
 }

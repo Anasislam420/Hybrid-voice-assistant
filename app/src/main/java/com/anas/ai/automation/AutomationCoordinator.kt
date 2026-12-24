@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.anas.ai.R
 import com.anas.ai.core.RootStatus
@@ -36,6 +37,8 @@ class AutomationCoordinator(
     private val httpClient: okhttp3.OkHttpClient = okhttp3.OkHttpClient(),
     private val confirm: suspend (String) -> Boolean,
 ) {
+    private val _userPaused = MutableStateFlow(false)
+    private val _accessLocked = MutableStateFlow(false)
     private val _paused = MutableStateFlow(false)
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
@@ -44,15 +47,28 @@ class AutomationCoordinator(
     val actionLabel: StateFlow<String?> = _label.asStateFlow()
 
     fun setPaused(value: Boolean) {
-        _paused.value = value
-        if (value) _label.value = null
+        _userPaused.value = value
+        _paused.value = computeEffectivePaused(_userPaused.value, _accessLocked.value)
+        if (_paused.value) _label.value = null
+    }
+
+    fun setAccessLocked(locked: Boolean) {
+        _accessLocked.value = locked
+        _paused.value = computeEffectivePaused(_userPaused.value, _accessLocked.value)
+        if (_paused.value) _label.value = null
     }
 
     private fun ok(vararg kv: Pair<String, Any?>) = JSONObject().put("ok", true).also { o -> kv.forEach { o.put(it.first, it.second) } }
     private fun fail(msg: String) = JSONObject().put("ok", false).put("error", msg)
 
     suspend fun execute(name: String, args: JSONObject): JSONObject {
-        if (_paused.value) return fail("ব্যবহারকারী অটোমেশন বন্ধ রেখেছেন।")
+        if (_paused.value) {
+            return if (_accessLocked.value) {
+                fail("অ্যাক্সেস যাচাই পূর্ণ না হওয়ায় অটোমেশন সাময়িকভাবে লক আছে।")
+            } else {
+                fail("ব্যবহারকারী অটোমেশন বন্ধ রেখেছেন।")
+            }
+        }
         _label.value = LABELS[name] ?: "কাজ করছি…"
         try {
             return dispatch(name, args)
@@ -602,18 +618,38 @@ class AutomationCoordinator(
 
     private suspend fun openApp(query: String): JSONObject {
         if (query.isBlank()) return fail("অ্যাপের নাম দেওয়া হয়নি।")
+        val aliases = expandAppQueryAliases(query)
         val pm = context.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val match = pm.queryIntentActivities(launcher, 0)
+        val resolvedList = pm.queryIntentActivities(launcher, 0)
             .map { it to it.loadLabel(pm).toString() }
-            .let { list -> list.firstOrNull { it.second.equals(query, true) } ?: list.firstOrNull { it.second.contains(query, true) } }
-            ?: return fail("\"$query\" নামের অ্যাপ পাওয়া যায়নি।")
+
+        val match = aliases.firstNotNullOfOrNull { alias ->
+            resolvedList.firstOrNull { it.second.equals(alias, true) }
+                ?: resolvedList.firstOrNull { it.second.startsWith(alias, true) }
+                ?: resolvedList.firstOrNull { it.second.contains(alias, true) }
+        }
+
+        val svc = JarvisAccessibilityService.instance
+        val before = svc?.signature()
+
+        if (match == null) {
+            if (isSettingsAlias(query)) {
+                val settingsIntent = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val opened = try { (svc ?: context).startActivity(settingsIntent); true } catch (_: Throwable) { false }
+                if (opened) {
+                    delay(1200)
+                    val changed = svc?.let { it.signature() != before } ?: true
+                    return ok("opened" to "Settings", "screen_changed" to changed)
+                }
+            }
+            return fail("\"$query\" নামের অ্যাপ পাওয়া যায়নি।")
+        }
+
         val pkg = match.first.activityInfo.packageName
         val intent = pm.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?: return fail("অ্যাপটি খোলা যায়নি।")
-        val svc = JarvisAccessibilityService.instance
-        val before = svc?.signature()
-        var started = try { (svc ?: context).startActivity(intent); true } catch (e: Exception) { false }
+        var started = try { (svc ?: context).startActivity(intent); true } catch (_: Throwable) { false }
         delay(1500)
         var changed = svc?.let { it.signature() != before } ?: started
         if ((!started || !changed) && rootReady()) {
@@ -685,8 +721,54 @@ class AutomationCoordinator(
         }
     }
 
-    private companion object {
-        val LABELS = mapOf(
+    companion object {
+        internal fun computeEffectivePaused(userPaused: Boolean, accessLocked: Boolean): Boolean =
+            userPaused || accessLocked
+
+        private val APP_ALIASES: Map<String, List<String>> = mapOf(
+            "সেটিং" to listOf("Settings", "সেটিংস"),
+            "সেটিংস" to listOf("Settings", "সেটিংস"),
+            "setting" to listOf("Settings"),
+            "settings" to listOf("Settings"),
+            "হোয়াটসঅ্যাপ" to listOf("WhatsApp"),
+            "হোয়াটসঅ্যাপ" to listOf("WhatsApp"),
+            "হোয়াটস অ্যাপ" to listOf("WhatsApp"),
+            "whatsapp" to listOf("WhatsApp"),
+            "ইউটিউব" to listOf("YouTube"),
+            "ফেসবুক" to listOf("Facebook"),
+            "ক্রোম" to listOf("Chrome"),
+            "ক্যামেরা" to listOf("Camera"),
+            "ফোন" to listOf("Phone", "Dialer"),
+            "ডায়ালার" to listOf("Phone", "Dialer"),
+            "ডায়ালার" to listOf("Phone", "Dialer"),
+            "মেসেজ" to listOf("Messages"),
+            "গ্যালারি" to listOf("Gallery", "Photos"),
+            "ফাইল" to listOf("Files", "File Manager"),
+            "প্লে স্টোর" to listOf("Play Store", "Google Play Store"),
+            "ক্যালকুলেটর" to listOf("Calculator"),
+            "ঘড়ি" to listOf("Clock"),
+            "ঘড়ি" to listOf("Clock")
+        )
+
+        internal fun expandAppQueryAliases(rawQuery: String): List<String> {
+            val q = rawQuery.trim()
+            if (q.isEmpty()) return emptyList()
+            val out = LinkedHashSet<String>()
+            out += q
+            val lower = q.lowercase(java.util.Locale.ROOT)
+            APP_ALIASES[lower]?.let { out.addAll(it) }
+            APP_ALIASES.forEach { (k, vals) ->
+                if (lower.contains(k)) out.addAll(vals)
+            }
+            return out.toList()
+        }
+
+        internal fun isSettingsAlias(rawQuery: String): Boolean {
+            val lower = rawQuery.trim().lowercase(java.util.Locale.ROOT)
+            return lower.contains("সেটিং") || lower == "setting" || lower == "settings"
+        }
+
+        private val LABELS = mapOf(
             "call_phone" to "কল করছি…",
             "run_phone_mission" to "স্বয়ংক্রিয় মিশন চালাচ্ছি…",
             "play_song" to "গান বাজাচ্ছি…",

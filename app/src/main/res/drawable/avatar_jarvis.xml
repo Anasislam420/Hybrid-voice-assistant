@@ -1,39 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="120dp"
-    android:height="120dp"
-    android:viewportWidth="120"
-    android:viewportHeight="120">
-    <path android:pathData="M0,0h120v120h-120z">
+    android:width="240dp"
+    android:height="320dp"
+    android:viewportWidth="240"
+    android:viewportHeight="320">
+    <!-- Deep cinematic navy backdrop -->
+    <path android:pathData="M0,0h240v320h-240z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endColor="#0F172A"
-                android:endX="110"
-                android:endY="112"
-                android:startColor="#0284C7"
-                android:startX="10"
-                android:startY="8"
+                android:endColor="#020617"
+                android:endX="120"
+                android:endY="320"
+                android:startColor="#0C192F"
+                android:startX="120"
+                android:startY="0"
                 android:type="linear" />
         </aapt:attr>
     </path>
-    <!-- Tactical HUD outer ring -->
+    <!-- Ambient holographic cyan glow -->
+    <path android:pathData="M120,132m-96,0a96,96 0,1 1,192 0a96,96 0,1 1,-192 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="120"
+                android:centerY="132"
+                android:endColor="#000284C7"
+                android:gradientRadius="96"
+                android:startColor="#5538BDF8"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+    <!-- Outer segmented HUD rings -->
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M60,16a44,44 0,1 1,0 88a44,44 0,1 1,0 -88z"
-        android:strokeColor="#38BDF8"
+        android:pathData="M120,44a88,88 0,1 1,0 176a88,88 0,1 1,0 -176z"
+        android:strokeColor="#2238BDF8"
+        android:strokeWidth="1.5" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M48,78a82,82 0,0 1,144 0"
+        android:strokeColor="#AA38BDF8"
+        android:strokeLineCap="round"
         android:strokeWidth="3" />
-    <!-- Arc reactor inner circle -->
     <path
         android:fillColor="@android:color/transparent"
-        android:pathData="M60,28a32,32 0,1 1,0 64a32,32 0,1 1,0 -64z"
-        android:strokeColor="#7DD3FC"
-        android:strokeWidth="2.2" />
-    <!-- Core triangle -->
+        android:pathData="M56,192a82,82 0,0 0,128 0"
+        android:strokeColor="#88F59E0B"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.5" />
+    <!-- Precision tactical reticle -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M120,68a64,64 0,1 1,0 128a64,64 0,1 1,0 -128z"
+        android:strokeColor="#CC7DD3FC"
+        android:strokeWidth="2" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M120,84a48,48 0,1 1,0 96a48,48 0,1 1,0 -96z"
+        android:strokeColor="#99FBBF24"
+        android:strokeWidth="1.5" />
+    <!-- Volumetric J.A.R.V.I.S. AI Core Silhouette -->
+    <path android:pathData="M78,108 L120,84 L162,108 L162,156 L120,180 L78,156 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#990EA5E9"
+                android:endX="162"
+                android:endY="180"
+                android:startColor="#CC38BDF8"
+                android:startX="78"
+                android:startY="84"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <!-- Glowing Neural Core & Optical Matrix -->
     <path
         android:fillColor="#E0F2FE"
-        android:pathData="M42,46h36l-18,32z" />
+        android:pathData="M120,104 L144,118 L144,146 L120,160 L96,146 L96,118 Z" />
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M50,51h20l-10,18z" />
+        android:fillColor="#0284C7"
+        android:pathData="M120,114 L136,123 L136,141 L120,150 L104,141 L104,123 Z" />
+    <path
+        android:fillColor="#FEF3C7"
+        android:pathData="M120,124m-7,0a7,7 0,1 1,14 0a7,7 0,1 1,-14 0" />
+    <!-- Subtle neural crosshairs -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M34,132h22M184,132h22M120,38v22M120,204v22"
+        android:strokeColor="#AA7DD3FC"
+        android:strokeLineCap="round"
+        android:strokeWidth="2" />
 </vector>

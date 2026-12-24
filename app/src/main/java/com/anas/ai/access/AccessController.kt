@@ -324,7 +324,11 @@ class AccessController(private val app: AnasApp) {
 
     private fun publishDecision(next: AccessDecision) {
         _decision.value = next
-        if (next !is AccessDecision.Allow) {
+        if (next is AccessDecision.Allow) {
+            try {
+                app.engine.coordinator.setAccessLocked(false)
+            } catch (_: Throwable) {}
+        } else {
             enforceServiceShutdown()
         }
     }
@@ -335,7 +339,7 @@ class AccessController(private val app: AnasApp) {
             val eng = app.engine
             eng.disableWakeWordListening(persist = false)
             eng.stopSession()
-            eng.coordinator.setPaused(true)
+            eng.coordinator.setAccessLocked(true)
         } catch (_: Throwable) {}
         try { VoiceService.stop(app) } catch (_: Throwable) {}
         try { CallingAgentService.stop(app) } catch (_: Throwable) {}

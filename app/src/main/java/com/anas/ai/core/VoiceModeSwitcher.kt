@@ -10,27 +10,49 @@ object VoiceModeSwitcher {
 
     private val ALIA_EXACT = listOf(
         "আলিয়াকে ডাকো", "আলিয়া কোথায়", "আলিয়া আসো", "আলিয়া কে ডাকো", "আলিয়াকে আনো",
-        "call alia", "hey alia", "switch to assistant", "assistant mode", "switch to alia"
+        "আলিয়াকে ডাকো", "আলিয়া কোথায়", "আলিয়া আসো", "আলিয়াকে আনো", "আলিয়া মোড",
+        "call alia", "hey alia", "switch to assistant", "assistant mode", "switch to alia",
+        "talk to alia", "speak to alia", "bring alia", "summon alia"
     )
     private val MARI_EXACT = listOf(
         "মারিকে ডাকো", "মারি কোথায়", "মারি আসো", "মারি কে ডাকো", "মারিকে আনো",
-        "call mari", "hey mari", "switch to girlfriend", "girlfriend mode", "switch to mari"
+        "মারিয়াকে ডাকো", "মারিয়া কোথায়", "মারিয়া আসো", "মারিয়াকে আনো", "মারি মোড", "মারিয়া মোড",
+        "call mari", "hey mari", "call maria", "hey maria", "switch to girlfriend",
+        "girlfriend mode", "switch to mari", "switch to maria", "talk to mari", "talk to maria"
     )
     private val JARVIS_EXACT = listOf(
         "জার্ভিসকে ডাকো", "জার্ভিস কোথায়", "জার্ভিস তুমি কোথায়", "জার্ভিস আসো", "জার্ভিস কে ডাকো",
-        "call jarvis", "hey jarvis", "switch to jarvis", "jarvis mode"
+        "জার্ভিসকে আনো", "জার্ভিসকে পাঠাও", "জার্ভিস মোড", "জার্বিসকে ডাকো", "জার্ভিজকে ডাকো",
+        "call jarvis", "hey jarvis", "switch to jarvis", "jarvis mode", "talk to jarvis",
+        "speak to jarvis", "bring jarvis", "summon jarvis", "switch to root"
     )
     private val LIYA_EXACT = listOf(
         "লিয়াকে ডাকো", "লিয়া কোথায়", "লিয়া আসো", "লিয়া কে ডাকো", "লিয়াকে আনো",
-        "call liya", "hey liya", "switch to comic", "comic mode", "switch to liya"
+        "লিয়া মোড", "কমিক মোড",
+        "call liya", "hey liya", "call lia", "hey lia", "switch to comic", "comic mode",
+        "switch to liya", "switch to lia", "talk to liya", "talk to lia"
     )
     private val BERU_EXACT = listOf(
         "বিরুকে ডাকো", "বিরু কোথায়", "বিরু আসো", "শ্যাডো বের করো", "অ্যারাইজ বিরু",
-        "বিরু মোড", "বিডুকে ডাকো", "বিরু কে ডাকো",
-        "call beru", "hey beru", "arise beru", "summon beru", "switch to beru", "beru mode"
+        "বিরু মোড", "বিডুকে ডাকো", "বিরু কে ডাকো", "বিরুকে আনো", "ভিরুকে ডাকো", "মিরুকে ডাকো",
+        "call beru", "hey beru", "arise beru", "summon beru", "switch to beru", "beru mode",
+        "talk to beru", "speak to beru", "shadow marshal"
     )
 
-    private val ACTION_VERBS_BN = listOf("ডাকো", "ডাক", "কোথায়", "আসো", "আস", "আনো", "শোনো", "কথা বল", "বের করো")
+    private val ACTION_VERBS = listOf(
+        "ডাক", "ডাকো", "ডেক", "ডেকে", "ডাকুন", "কোথায়", "কোথায়", "আসো", "আস", "আসুক",
+        "আনো", "আন", "আনুন", "পাঠা", "পাঠাও", "পাঠান", "দাও", "দিন", "শোনো", "কথা বল",
+        "সাথে কথা", "হয়ে যাও", "হয়ে যাও", "বের কর", "সুইচ", "চেঞ্জ", "পাল্টা", "বদলা",
+        "পরিবর্তন", "চালু", "চালাও", "মোড",
+        "call", "hey", "summon", "arise", "bring", "switch", "change", "swap", "talk", "speak",
+        "hand over", "pass to", "connect", "mode", "activate"
+    )
+
+    private val ALIA_NAMES = listOf("আলিয়া", "আলীয়া", "alia", "aliya")
+    private val MARI_NAMES = listOf("মারিয়া", "মারি", "maria", "mari", "girlfriend")
+    private val JARVIS_NAMES = listOf("জার্ভিস", "জার্ভিজ", "জার্বিস", "জারভিস", "jarvis")
+    private val LIYA_NAMES = listOf("লিয়া", "লীয়া", "লিআ", "liya", "lia", "comic")
+    private val BERU_NAMES = listOf("বিরু", "ভিরু", "বিডু", "মিরু", "বিরূ", "beru", "শ্যাডো মার্শাল")
 
     val BERU_ENTRY_DIALOGUES: List<String> = listOf(
         "কিয়েক...! আদেশ করুন, আমার রাজা! কার অস্তিত্ব আজ মুছে ফেলতে হবে—বলুন বস, বিরু প্রস্তুত!",
@@ -65,18 +87,49 @@ object VoiceModeSwitcher {
             .trim()
 
         return when {
-            BERU_EXACT.any { norm.contains(it) } || hasNameWithAction(norm, "বিরু") || hasNameWithAction(norm, "বিডু") -> Personality.BERU
-            ALIA_EXACT.any { norm.contains(it) } || hasNameWithAction(norm, "আলিয়া") -> Personality.ASSISTANT
-            MARI_EXACT.any { norm.contains(it) } || hasNameWithAction(norm, "মারি") -> Personality.GIRLFRIEND
-            JARVIS_EXACT.any { norm.contains(it) } || hasNameWithAction(norm, "জার্ভিস") -> Personality.ROOT_PRO
-            LIYA_EXACT.any { norm.contains(it) } || hasNameWithAction(norm, "লিয়া") -> Personality.COMIC
+            BERU_EXACT.any { norm.contains(it) } || hasAnyNameWithAction(norm, BERU_NAMES) -> Personality.BERU
+            ALIA_EXACT.any { norm.contains(it) } || hasAnyNameWithAction(norm, ALIA_NAMES) -> Personality.ASSISTANT
+            MARI_EXACT.any { norm.contains(it) } || hasAnyNameWithAction(norm, MARI_NAMES) -> Personality.GIRLFRIEND
+            JARVIS_EXACT.any { norm.contains(it) } || hasAnyNameWithAction(norm, JARVIS_NAMES) -> Personality.ROOT_PRO
+            LIYA_EXACT.any { norm.contains(it) } || hasLiyaWithoutAlia(norm) -> Personality.COMIC
             else -> null
         }
     }
 
-    private fun hasNameWithAction(text: String, nameBn: String): Boolean {
-        if (!text.contains(nameBn)) return false
-        return ACTION_VERBS_BN.any { text.contains(it) }
+    /** টুল কল (`switch_persona`) থেকে আসা নাম বা মোড কী-কে সরাসরি `Personality`-তে ম্যাপ করে। */
+    fun resolvePersonality(raw: String?): Personality? {
+        if (raw.isNullOrBlank()) return null
+        val norm = Normalizer.normalize(raw, Normalizer.Form.NFC)
+            .lowercase()
+            .replace("য়", "য়")
+            .trim()
+        Personality.entries.firstOrNull { it.key.equals(norm, ignoreCase = true) || it.name.equals(norm, ignoreCase = true) }
+            ?.let { return it }
+
+        return when {
+            BERU_NAMES.any { norm.contains(it) } || norm.contains("ant king") -> Personality.BERU
+            ALIA_NAMES.any { norm.contains(it) } || norm.contains("assistant") -> Personality.ASSISTANT
+            MARI_NAMES.any { norm.contains(it) } -> Personality.GIRLFRIEND
+            JARVIS_NAMES.any { norm.contains(it) } || norm.contains("root") -> Personality.ROOT_PRO
+            LIYA_NAMES.any { containsTokenOrPrefix(norm, it) } -> Personality.COMIC
+            else -> null
+        }
+    }
+
+    private fun hasAnyNameWithAction(text: String, names: List<String>): Boolean {
+        if (names.none { text.contains(it) }) return false
+        return ACTION_VERBS.any { text.contains(it) }
+    }
+
+    private fun hasLiyaWithoutAlia(text: String): Boolean {
+        // "আলিয়া"-র ভেতরে "লিয়া" সাবস্ট্রিং থাকায় আলিয়া বাদ দিয়ে আলাদা লিয়া চেক করা হয়
+        val stripped = text.replace("আলিয়া", "").replace("আলীয়া", "").replace("alia", "").replace("aliya", "")
+        return hasAnyNameWithAction(stripped, LIYA_NAMES)
+    }
+
+    private fun containsTokenOrPrefix(text: String, token: String): Boolean {
+        val stripped = text.replace("আলিয়া", "").replace("আলীয়া", "").replace("alia", "").replace("aliya", "")
+        return stripped.contains(token)
     }
 
     fun switchGreetingPrompt(

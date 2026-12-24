@@ -1,37 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="120dp"
-    android:height="120dp"
-    android:viewportWidth="120"
-    android:viewportHeight="120">
-    <path android:pathData="M0,0h120v120h-120z">
+    android:width="240dp"
+    android:height="320dp"
+    android:viewportWidth="240"
+    android:viewportHeight="320">
+    <!-- Shadow domain midnight gradient -->
+    <path android:pathData="M0,0h240v320h-240z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endColor="#1E1B4B"
-                android:endX="110"
-                android:endY="112"
-                android:startColor="#7C3AED"
-                android:startX="10"
-                android:startY="8"
+                android:endColor="#06040F"
+                android:endX="120"
+                android:endY="320"
+                android:startColor="#1E103C"
+                android:startX="120"
+                android:startY="0"
                 android:type="linear" />
         </aapt:attr>
     </path>
-    <!-- Shadow aura ring -->
+    <!-- Violet Shadow Monarch aura glow -->
+    <path android:pathData="M120,124m-102,0a102,102 0,1 1,204 0a102,102 0,1 1,-204 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="120"
+                android:centerY="124"
+                android:endColor="#004C1D95"
+                android:gradientRadius="102"
+                android:startColor="#889333EA"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+    <!-- Shadow flame wisps -->
     <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M60,15a45,45 0,1 1,0 90a45,45 0,1 1,0 -90z"
-        android:strokeColor="#A855F7"
-        android:strokeWidth="3" />
-    <!-- Shadow Marshal Crest / Silhouette -->
+        android:fillColor="#447C3AED"
+        android:pathData="M44,175 Q30,115 74,64 Q66,112 88,136 Z" />
     <path
-        android:fillColor="#090D1F"
-        android:pathData="M34,26l14,16l12,-14l12,14l14,-16l-6,36l14,42h-68l14,-42z" />
-    <!-- Glowing Violet Ant-King Eyes -->
+        android:fillColor="#447C3AED"
+        android:pathData="M196,175 Q210,115 166,64 Q174,112 152,136 Z" />
+    <!-- Armored Pauldrons & Obsidian Chitin Torso -->
+    <path android:pathData="M24,290 L48,184 L86,158 L154,158 L192,184 L216,290 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#05030A"
+                android:endX="120"
+                android:endY="290"
+                android:startColor="#2E1065"
+                android:startX="120"
+                android:startY="158"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <!-- Ant King Mandibles & Crown Helm -->
+    <path
+        android:fillColor="#0F0720"
+        android:pathData="M78,86 L96,42 L120,66 L144,42 L162,86 L154,150 L120,174 L86,150 Z"
+        android:strokeColor="#8B5CF6"
+        android:strokeWidth="1.5" />
+    <path
+        android:fillColor="#1E1B4B"
+        android:pathData="M96,138 L108,168 L120,156 L132,168 L144,138 Z" />
+    <!-- Glowing Violet-Crimson Ant King Eyes -->
+    <path
+        android:fillColor="#E9D5FF"
+        android:pathData="M88,108 L113,119 L95,126 Z" />
     <path
         android:fillColor="#C084FC"
-        android:pathData="M43,54l12,5l-10,4z" />
+        android:pathData="M90,110 L111,118 L96,123 Z" />
+    <path
+        android:fillColor="#E9D5FF"
+        android:pathData="M152,108 L127,119 L145,126 Z" />
     <path
         android:fillColor="#C084FC"
-        android:pathData="M77,54l-12,5l10,4z" />
+        android:pathData="M150,110 L129,118 L144,123 Z" />
+    <!-- Shadow Core Crest -->
+    <path
+        android:fillColor="#A855F7"
+        android:pathData="M120,186 L132,208 L120,232 L108,208 Z" />
 </vector>

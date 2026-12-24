@@ -78,6 +78,11 @@ object ToolDispatcher {
                 mapOf("text" to p("STRING", "যা লিখতে হবে"), "submit" to p("BOOLEAN", "লেখার পর Enter/Search চাপবে কি না")), listOf("text")))
             .put(fn("press_system", "সিস্টেম বোতাম।", mapOf("button" to p("STRING", "back, home, recents, notifications, অথবা quick_settings")), listOf("button")))
             .put(fn("open_app", "নাম দিয়ে অ্যাপ খোলে।", mapOf("name" to p("STRING", "অ্যাপের নাম")), listOf("name")))
+            .put(fn("switch_persona", "অ্যাপের বর্তমান AI সঙ্গী/পারসোনা মোড পরিবর্তন করে অন্য চরিত্রকে ডাকে (যেমন আলিয়া, মারি, জার্ভিস, লিয়া বা বিরু)। ব্যবহারকারী অন্য কাউকে ডাকতে বা কথা বলতে বললে সাথে সাথেই এটি কল করবে।",
+                mapOf(
+                    "persona" to p("STRING", "টার্গেট মোড: assistant (আলিয়া), girlfriend (মারি), root_pro (জার্ভিস/JARVIS), comic (লিয়া), অথবা beru (বিরু)"),
+                    "reason" to p("STRING", "পরিবর্তনের সংক্ষিপ্ত কারণ (ঐচ্ছিক)")
+                ), listOf("persona")))
             .put(fn("open_url", "একটি http/https লিংক খোলে (যেমন ইউটিউব সার্চ: https://www.youtube.com/results?search_query=শব্দ)।",
                 mapOf("url" to p("STRING", "সম্পূর্ণ লিংক")), listOf("url")))
             .put(fn("wait", "কিছুক্ষণ অপেক্ষা করে (পেজ লোডের জন্য)।", mapOf("seconds" to p("NUMBER", "০.৫ থেকে ৫ সেকেন্ড")), listOf("seconds")))
