@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlin.math.max
 
 /** Gemini Live আউটপুট: 24 kHz, mono, PCM 16-bit। লো-লেটেন্সি স্ট্রিমিং ও তাৎক্ষণিক flush() সাপোর্টসহ। */
@@ -215,6 +216,11 @@ class AudioPlayer(
         try {
             val speed = if (girlfriendHumanizationEnabled) targetSpeedRatio else 1.0f
             val pitch = if (girlfriendHumanizationEnabled) targetPitchRatio else 1.0f
+            // স্ট্রিমিং লো-লেটেন্সি AudioTrack-এ ১.০x স্বাভাবিক স্পিডে অযথা PlaybackParams রিসেট করলে
+            // Android AudioFlinger বাফার রিবিল্ড করে কথা কাটা কাটা বা আটকে যাওয়া তৈরি করে।
+            if (abs(speed - 1.0f) <= 0.005f && abs(pitch - 1.0f) <= 0.005f) {
+                return
+            }
             val params = PlaybackParams()
                 .setSpeed(speed)
                 .setPitch(pitch)

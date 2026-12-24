@@ -206,6 +206,8 @@ class SystemPromptBuilderTest {
             userMoodContext = "গভীর রাত — আদর ও ঘুমানোর খোঁজ"
         )
         assertTrue(latePrompt.contains("বাবু"))
+        assertTrue(latePrompt.contains("জান"))
+        assertTrue(latePrompt.contains("পাগল"))
         assertTrue(latePrompt.contains("তানভীর"))
         assertTrue(latePrompt.contains("গভীর রাত"))
         assertTrue(latePrompt.contains("আপনার প্রশ্নটি বলুন"))

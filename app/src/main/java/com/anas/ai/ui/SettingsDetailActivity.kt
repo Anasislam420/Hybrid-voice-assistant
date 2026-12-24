@@ -47,8 +47,6 @@ import com.anas.ai.gemini.GeminiKeyValidator
 import com.anas.ai.gemini.KeyValidation
 import com.anas.ai.girlfriend.GirlfriendMemoryStore
 import com.anas.ai.girlfriend.GirlfriendPreferencesRepository
-import com.anas.ai.girlfriend.InitiativeLevel
-import com.anas.ai.girlfriend.QuietTimeBehavior
 import com.anas.ai.messaging.AutomationMode
 import com.anas.ai.ui.design.AnasTheme
 import com.anas.ai.ui.design.AnasThemeMode
@@ -671,39 +669,15 @@ class SettingsDetailActivity : AppCompatActivity() {
         val gfPrefs = GirlfriendPreferencesRepository(this)
         val gfStore = GirlfriendMemoryStore(this)
 
-        val swPro = addSwitch("উপজে কথা বলা (Proactive)", gfPrefs.proactiveConversationEnabled, card)
-        swPro.setOnCheckedChangeListener { _, checked ->
-            gfPrefs.proactiveConversationEnabled = checked
-            engine.store.girlfriendProactiveEnabled = checked
-            app.proactiveManager?.prefs?.allowGirlfriendConversation = checked
-        }
+        addInfoText(
+            "গার্লফ্রেন্ড মোডের (মারি) আবেগ, হাসি-খুনসুটি, অভিমান ও কথোপকথনের মাত্রা সিস্টেমের ভেতর ইনবিল্ট হিসেবে অপ্টিমাইজ করা আছে (আলাদা কমানো/বাড়ানোর প্রয়োজন নেই)।",
+            card
+        )
 
         val swMem = addSwitch("পার্সোনাল মেমরি সক্রিয়", gfPrefs.memoryEnabled, card)
         swMem.setOnCheckedChangeListener { _, checked ->
             gfPrefs.memoryEnabled = checked
             engine.store.girlfriendMemoryEnabled = checked
-        }
-
-        val initLabels = listOf("কম (LOW)", "মাঝারি (MEDIUM)", "বেশি (HIGH)")
-        val initVals = listOf(InitiativeLevel.LOW, InitiativeLevel.MEDIUM, InitiativeLevel.HIGH)
-        val spInit = addSpinner(initLabels, initVals.indexOf(gfPrefs.initiativeLevel).coerceAtLeast(0), card)
-        spInit.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                gfPrefs.initiativeLevel = initVals[pos]
-                engine.store.girlfriendInitiativeLevel = initVals[pos].name
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-
-        val qLabels = listOf("নীরব থাকা (STAY_SILENT)", "হালকা খোঁজখবর (GENTLE_FOLLOWUP)")
-        val qVals = listOf(QuietTimeBehavior.STAY_SILENT, QuietTimeBehavior.GENTLE_FOLLOWUP)
-        val spQuiet = addSpinner(qLabels, qVals.indexOf(gfPrefs.quietTimeBehavior).coerceAtLeast(0), card)
-        spQuiet.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                gfPrefs.quietTimeBehavior = qVals[pos]
-                engine.store.girlfriendQuietTimeBehavior = qVals[pos].name
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
         }
 
         val tvCount = addInfoText(getString(R.string.girlfriend_memory_status_fmt, gfStore.getAllRecent(200).size), card)

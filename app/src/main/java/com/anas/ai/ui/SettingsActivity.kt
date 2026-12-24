@@ -139,10 +139,10 @@ class SettingsActivity : AppCompatActivity() {
                         keywords = "voice wake word wakeword hey anas mic battery owner speaker lock ভয়েস ওয়েক ওয়ার্ড মালিক কণ্ঠ লক"
                     ) { openSection(SettingsDetailActivity.SEC_VOICE) },
                     SettingsItem(
-                        title = "মোড ও সিক্রেট সেটিংস",
-                        subtitle = "গার্লফ্রেন্ড মোড, ইনিশিয়েটিভ, মেমরি ও নীরব সময়",
+                        title = "মোড ও পার্সোনাল মেমরি",
+                        subtitle = "গার্লফ্রেন্ড মোড (ইনবিল্ট কোড) ও পার্সোনাল মেমরি",
                         iconRes = R.drawable.ic_glass_lock,
-                        keywords = "girlfriend secret mode romantic comic মোড গার্লফ্রেন্ড সিক্রেট"
+                        keywords = "girlfriend secret mode romantic comic মোড গার্লফ্রেন্ড মেমরি"
                     ) { openSection(SettingsDetailActivity.SEC_MODES) },
                     SettingsItem(
                         title = "স্কিল ও সাব-এজেন্ট",

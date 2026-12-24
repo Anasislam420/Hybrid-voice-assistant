@@ -95,7 +95,7 @@ class AssistantEngine(private val app: Application) {
     private val recorder = AudioRecorder()
     private val dualEchoCanceller = DualEchoCanceller(DtlnAecRunner(app))
     private val smartTurnDetector = SmartTurnDetector(SileroVadRunner(app))
-    val micNoiseGate = AdaptiveMicNoiseGate(store.micNoiseGateLevel)
+    val micNoiseGate = AdaptiveMicNoiseGate(store.micNoiseGateLevel, hangoverMs = LIVE_NOISE_GATE_HANGOVER_MS)
     private val player = AudioPlayer(
         onLevel = { lvl -> if (_state.value == AssistantState.SPEAKING) _level.value = lvl },
         onRenderPcm24k = { pcm24k -> dualEchoCanceller.onPlaybackChunk24k(pcm24k, SystemClock.elapsedRealtime()) }
@@ -749,7 +749,14 @@ class AssistantEngine(private val app: Application) {
         val userPreferences = globalMemory.formatForPrompt()
         val memorySummary = if (currentMode == Personality.GIRLFRIEND) {
             val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
-            val gfStore = pm?.getOrCreateGirlfriendEngine()?.memory ?: com.anas.ai.girlfriend.GirlfriendMemoryStore(app)
+            val gfEngine = pm?.getOrCreateGirlfriendEngine()
+            // গার্লফ্রেন্ড মোডের আচরণ ও প্রোঅ্যাক্টিভ লেভেল ইনবিল্ট কোডে অপ্টিমাইজড থাকে (সেটিংস থেকে কমানো/বাড়ানোর ঝামেলা ছাড়াই)
+            gfEngine?.prefs?.let { gp ->
+                gp.proactiveConversationEnabled = true
+                gp.initiativeLevel = com.anas.ai.girlfriend.InitiativeLevel.HIGH
+                gp.quietTimeBehavior = com.anas.ai.girlfriend.QuietTimeBehavior.GENTLE_FOLLOWUP
+            }
+            val gfStore = gfEngine?.memory ?: com.anas.ai.girlfriend.GirlfriendMemoryStore(app)
             gfStore.getContextSummary(8)
         } else null
         val deviceSnapshot = DeviceStatusProvider.capture(app)
@@ -955,16 +962,14 @@ class AssistantEngine(private val app: Application) {
                 }
             }
             is LiveEvent.InputText -> {
-                if (!micNoiseGate.shouldAcceptUtterance("input_transcript")) return
+                val nowMs = SystemClock.elapsedRealtime()
+                val recentVadSpeech = spoke || (nowMs - lastVoice <= 2_500L)
+                if (!micNoiseGate.shouldAcceptUtterance("input_transcript") && !recentVadSpeech) return
                 beruIdleCountInSession = 0
-                lastUserActivityMs = SystemClock.elapsedRealtime()
+                lastUserActivityMs = nowMs
                 repo.stream(Role.USER, e.text)
                 voiceUtteranceBuffer.append(e.text)
                 autoMemoryBuffer.append(' ').append(e.text)
-                if (store.personality == Personality.GIRLFRIEND) {
-                    tuneGirlfriendProsodyFromText(e.text)
-                }
-                val nowMs = SystemClock.elapsedRealtime()
                 if (nowMs - lastVoiceSwitchMs >= 2_000L) {
                     val targetMode = VoiceModeSwitcher.detectTargetMode(voiceUtteranceBuffer.toString())
                     if (targetMode != null && targetMode != store.personality) {
@@ -978,10 +983,8 @@ class AssistantEngine(private val app: Application) {
             is LiveEvent.OutputText -> {
                 if (store.personality == Personality.GIRLFRIEND) {
                     girlfriendOutputTurnBuffer.append(e.text)
-                    val cleanChunk = e.text.replace("*", "").replace("`", "")
+                    val cleanChunk = GirlfriendVoiceHumanizer.sanitizeForVoice(e.text)
                     if (cleanChunk.isNotEmpty()) repo.stream(Role.AI, cleanChunk)
-                    val fullSpeechText = GirlfriendVoiceHumanizer.sanitizeForVoice(girlfriendOutputTurnBuffer.toString())
-                    tuneGirlfriendProsodyFromText(fullSpeechText)
                 } else {
                     repo.stream(Role.AI, e.text)
                 }
@@ -1090,9 +1093,10 @@ class AssistantEngine(private val app: Application) {
             }
         }
 
-        // দূরের মানুষের কথা ও ব্যাকগ্রাউন্ড নয়েজ (ফ্যান/টিভি) বাদ দেওয়ার জন্য Peak RMS + Adaptive Noise Floor গেট
+        // দূরের মানুষের কথা ও ব্যাকগ্রাউন্ড নয়েজ (ফ্যান/টিভি) বাদ দেওয়ার জন্য Peak RMS + Silero VAD সমন্বিত গেট
         val noiseDecision = micNoiseGate.evaluatePcmFrame(aecRes.cleanRms, now)
-        if (!noiseDecision.gateOpen && handoffManager.state != WakeWordSessionState.CONNECTING) {
+        val vadPasses = store.micNoiseGateLevel != MicNoiseGateLevel.HIGH && vad.isSpeech
+        if (!noiseDecision.gateOpen && !vadPasses && handoffManager.state != WakeWordSessionState.CONNECTING) {
             if (noiseDecision.justClosed && spoke) {
                 client.sendSilenceChunk()
                 spoke = false
@@ -1210,17 +1214,9 @@ class AssistantEngine(private val app: Application) {
     private fun configureGirlfriendVoiceHumanization(enabled: Boolean) {
         player.setGirlfriendVoiceHumanization(enabled)
         if (enabled) {
-            val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-            val baseline = GirlfriendVoiceHumanizer.resolveProsody("", hour24)
-            player.updateGirlfriendProsody(baseline.speedRatio, baseline.pitchRatio)
+            // স্বাভাবিক ১.০x রেটে নির্বিঘ্ন স্ট্রিমিং: কথার মাঝে PlaybackParams রিসেট করলে বাফার কাটা পড়ে না
+            player.updateGirlfriendProsody(1.0f, 1.0f)
         }
-    }
-
-    private fun tuneGirlfriendProsodyFromText(text: String) {
-        if (store.personality != Personality.GIRLFRIEND) return
-        val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val prosody = GirlfriendVoiceHumanizer.resolveProsody(text, hour24)
-        player.updateGirlfriendProsody(prosody.speedRatio, prosody.pitchRatio)
     }
 
     private fun handleTools(e: LiveEvent.ToolCall) {
@@ -1285,6 +1281,7 @@ class AssistantEngine(private val app: Application) {
         const val MAX_BERU_IDLE_STREAK = 4
         const val LONG_GAP_MS = 30 * 60_000L
         const val POST_SPEECH_ECHO_SUPPRESS_MS = 800L
+        const val LIVE_NOISE_GATE_HANGOVER_MS = 480L
         const val MANUAL_PREROLL_BYTES = 12_800 // ~400ms lookback when mic already warm
         const val CLOSE_SPEECH_PREROLL_BYTES = 10_240 // ~320ms pre-roll when noise gate opens
         const val HEADSET_BARGE_IN_FRAMES = 3 // 120ms clean barge-in with headset
