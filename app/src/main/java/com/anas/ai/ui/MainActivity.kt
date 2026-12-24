@@ -727,6 +727,7 @@ class MainActivity : AppCompatActivity() {
         b.cardSidebarSearch.applyTokens(t)
         b.bottomNav.applyTokens(t)
         b.bottomNav.setSelectedTab(0)
+        renderState(vm.state.value)
 
         b.tvGreeting.setTextColor(t.textSecondary)
         b.tvUserName.setTextColor(t.textPrimary)

@@ -314,7 +314,7 @@ class AssistantEngine(private val app: Application) {
         if (!sessionActive) {
             handoffManager.startListening()
         }
-        if (!startMicHub(MediaRecorder.AudioSource.VOICE_RECOGNITION)) {
+        if (!startMicHub(MediaRecorder.AudioSource.VOICE_COMMUNICATION)) {
             wakeWordEnabled = false
             handoffManager.stopAll()
             _error.value = app.getString(R.string.err_mic_init)
@@ -509,14 +509,13 @@ class AssistantEngine(private val app: Application) {
             return
         }
         recorder.stop()
-        val src = if (wakeWordEnabled) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.VOICE_COMMUNICATION
-        if (!startMicHub(src)) {
+        if (!startMicHub(MediaRecorder.AudioSource.VOICE_COMMUNICATION)) {
             stopSession(app.getString(R.string.err_mic_init))
         }
     }
 
     private fun startMicHub(
-        audioSource: Int = if (wakeWordEnabled) MediaRecorder.AudioSource.VOICE_RECOGNITION else MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        audioSource: Int = MediaRecorder.AudioSource.VOICE_COMMUNICATION
     ): Boolean = recorder.startHub(
         scope = scope,
         audioSource = audioSource,

@@ -144,8 +144,8 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                             .put("disabled", false)
                             .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                             .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
-                            .put("prefixPaddingMs", 100)
-                            .put("silenceDurationMs", 280),
+                            .put("prefixPaddingMs", 150)
+                            .put("silenceDurationMs", 250),
                     )
                     .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
                     .put("turnCoverage", "TURN_INCLUDES_ONLY_ACTIVITY"),
@@ -187,7 +187,10 @@ class GeminiLiveClient(private val http: OkHttpClient) {
             sc.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }
                 ?.let { _events.tryEmit(LiveEvent.InputText(it)) }
             sc.optJSONObject("outputTranscription")?.optString("text")?.takeIf { it.isNotEmpty() }
-                ?.let { _events.tryEmit(LiveEvent.OutputText(it)) }
+                ?.let {
+                    VoiceLatencyTracker.onServerFirstChunkReceived()
+                    _events.tryEmit(LiveEvent.OutputText(it))
+                }
             sc.optJSONObject("groundingMetadata")?.optJSONArray("webSearchQueries")?.let { q ->
                 if (q.length() > 0) {
                     Log.d("GeminiLiveClient", "[SearchGrounding] queries=$q")

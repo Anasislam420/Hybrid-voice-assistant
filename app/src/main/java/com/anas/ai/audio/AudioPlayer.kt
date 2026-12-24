@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.media.PlaybackParams
 import android.media.audiofx.BassBoost
 import android.media.audiofx.PresetReverb
+import android.os.Build
 import android.os.Process
 import android.util.Log
 import com.anas.ai.core.VoiceLatencyTracker
@@ -59,7 +60,11 @@ class AudioPlayer(
                     )
                     .setBufferSizeInBytes(lowLatencyBuf)
                     .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                    .apply {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                        }
+                    }
                     .build()
             } catch (_: Throwable) {
                 // Safe fallback to legacy buffer size if device HAL rejects low-latency buffer
@@ -106,7 +111,7 @@ class AudioPlayer(
                     }
                     val head = try { t.playbackHeadPosition } catch (_: Exception) { 0 }
                     VoiceLatencyTracker.onAudioTrackFirstWriteDone(offset.takeIf { it > 0 } ?: lastWritten, head)
-                    if (head > 0) {
+                    if (head > 0 || (offset > 0 && t.playState == AudioTrack.PLAYSTATE_PLAYING)) {
                         VoiceLatencyTracker.onPlaybackObserved(head)
                     }
                     onLevel(AudioRecorder.level(chunk))

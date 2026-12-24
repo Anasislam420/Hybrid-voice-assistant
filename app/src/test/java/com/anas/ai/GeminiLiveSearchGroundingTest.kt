@@ -58,5 +58,12 @@ class GeminiLiveSearchGroundingTest {
         assertEquals(2, tools.length())
         assertTrue(tools.getJSONObject(0).has("googleSearch"))
         assertTrue(tools.getJSONObject(1).has("functionDeclarations"))
+
+        val vad = setup.getJSONObject("realtimeInputConfig").getJSONObject("automaticActivityDetection")
+        assertFalse(vad.getBoolean("disabled"))
+        assertEquals("START_SENSITIVITY_HIGH", vad.getString("startOfSpeechSensitivity"))
+        assertEquals("END_SENSITIVITY_HIGH", vad.getString("endOfSpeechSensitivity"))
+        assertEquals(150, vad.getInt("prefixPaddingMs"))
+        assertEquals(250, vad.getInt("silenceDurationMs"))
     }
 }

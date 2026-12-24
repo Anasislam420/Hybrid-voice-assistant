@@ -12,6 +12,7 @@ import android.util.Log
  */
 object VoiceLatencyTracker {
     private const val TAG = "VoiceLatency"
+    private const val LATENCY_TAG = "LatencyTracker"
 
     /** ক্লক প্রোভাইডার (ডিফল্ট: SystemClock.elapsedRealtime, টেস্টে কাস্টমাইজযোগ্য) */
     var clock: () -> Long = { SystemClock.elapsedRealtime() }
@@ -29,6 +30,7 @@ object VoiceLatencyTracker {
     @Volatile private var tUserLastVoice: Long = 0L
     @Volatile private var tClientSilenceDetected: Long = 0L
     @Volatile private var tServerFirstAudioWs: Long = 0L
+    @Volatile private var tFirstServerChunk: Long = 0L
     @Volatile private var tAudioTrackWriteStart: Long = 0L
     @Volatile private var tAudioTrackWriteDone: Long = 0L
     @Volatile private var tFirstAudioPlaybackObserved: Long = 0L
@@ -38,6 +40,7 @@ object VoiceLatencyTracker {
     @Volatile private var audioChunksReceivedInTurn: Int = 0
     @Volatile private var totalAudioBytesInTurn: Int = 0
     @Volatile private var firstAudioTrackChunkWritten: Boolean = false
+    @Volatile private var latencyLoggedForTurn: Boolean = false
 
     /** ইউজার কথা বলা শুরু করলে (প্রথম ভয়েস অ্যাক্টিভ ফ্রেম) কল হয় */
     fun onUserSpeechStart() {
@@ -53,11 +56,13 @@ object VoiceLatencyTracker {
             tUserLastVoice = now
             tClientSilenceDetected = 0L
             tServerFirstAudioWs = 0L
+            tFirstServerChunk = 0L
             tAudioTrackWriteStart = 0L
             tAudioTrackWriteDone = 0L
             tFirstAudioPlaybackObserved = 0L
             tServerTurnComplete = 0L
             tPlaybackComplete = 0L
+            latencyLoggedForTurn = false
 
             Log.i(TAG, "[Turn #$currentTurnId] [1. SPEECH_START] t=${now}ms")
         }
@@ -81,9 +86,20 @@ object VoiceLatencyTracker {
         }
     }
 
+    /** সার্ভার থেকে প্রথম অডিও বা টেক্সট চাঙ্ক পৌঁছালে প্রথম চাঙ্ক টাইমস্ট্যাম্প রেকর্ড করে */
+    fun onServerFirstChunkReceived(chunkBytes: Int = 0) {
+        val now = clock()
+        if (isTurnInProgress && tFirstServerChunk == 0L) {
+            tFirstServerChunk = now
+        }
+    }
+
     /** সার্ভার থেকে প্রথম অডিও চাঙ্ক WebSocket-এ পৌঁছালে কল হয় */
     fun onServerFirstAudioReceivedWs(chunkBytes: Int) {
         val now = clock()
+        if (isTurnInProgress && tFirstServerChunk == 0L) {
+            tFirstServerChunk = now
+        }
         if (isTurnInProgress && tServerFirstAudioWs == 0L) {
             tServerFirstAudioWs = now
             val serverResponseTimeFromLastVoice = if (tUserLastVoice > 0) now - tUserLastVoice else -1L
@@ -148,6 +164,27 @@ object VoiceLatencyTracker {
                 "[Turn #$currentTurnId] [6. PLAYBACK_STARTED] t=${now}ms | headPos=$headPosition | " +
                     "hwDrainEst=${hwBufferDrainDelay}ms | TOTAL_AUDIBLE_LATENCY=${totalAudibleLatency}ms"
             )
+            emitLatencyBreakdownLog()
+        }
+    }
+
+    private fun emitLatencyBreakdownLog() {
+        if (latencyLoggedForTurn) return
+        latencyLoggedForTurn = true
+        val userSpeechEndMs = if (tClientSilenceDetected > 0L) tClientSilenceDetected else tUserLastVoice
+        val firstServerChunkMs = if (tFirstServerChunk > 0L) tFirstServerChunk else tServerFirstAudioWs
+        val speakerPlayStartMs = if (tFirstAudioPlaybackObserved > 0L) tFirstAudioPlaybackObserved else tAudioTrackWriteDone
+        val ttfa = if (userSpeechEndMs > 0L && firstServerChunkMs >= userSpeechEndMs) firstServerChunkMs - userSpeechEndMs else -1L
+        val playDelay = if (firstServerChunkMs > 0L && speakerPlayStartMs >= firstServerChunkMs) speakerPlayStartMs - firstServerChunkMs else -1L
+        val totalLatencyMs = if (userSpeechEndMs > 0L && speakerPlayStartMs >= userSpeechEndMs) speakerPlayStartMs - userSpeechEndMs else -1L
+        runCatching {
+            Log.d(
+                LATENCY_TAG,
+                "turn=#$currentTurnId userSpeechEndMs=$userSpeechEndMs " +
+                    "firstServerChunkMs=$firstServerChunkMs (TTFA=${ttfa}ms) " +
+                    "speakerPlayStartMs=$speakerPlayStartMs (PlayDelay=${playDelay}ms) " +
+                    "totalLatencyMs=$totalLatencyMs"
+            )
         }
     }
 
@@ -169,6 +206,7 @@ object VoiceLatencyTracker {
     fun onPlaybackComplete() {
         val now = clock()
         if (isTurnInProgress) {
+            emitLatencyBreakdownLog()
             tPlaybackComplete = now
             val totalTurnDuration = if (tUserSpeechStart > 0) now - tUserSpeechStart else 0L
             val totalTimeToSpeech = if (tUserLastVoice > 0 && tFirstAudioPlaybackObserved > 0) {
@@ -210,11 +248,13 @@ object VoiceLatencyTracker {
         tUserLastVoice = 0L
         tClientSilenceDetected = 0L
         tServerFirstAudioWs = 0L
+        tFirstServerChunk = 0L
         tAudioTrackWriteStart = 0L
         tAudioTrackWriteDone = 0L
         tFirstAudioPlaybackObserved = 0L
         tServerTurnComplete = 0L
         tPlaybackComplete = 0L
+        latencyLoggedForTurn = false
     }
 
     // গেটার মেথড টেস্টের জন্য

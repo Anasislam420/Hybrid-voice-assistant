@@ -87,13 +87,13 @@ class AudioRecorder {
         }
 
         if (AcousticEchoCanceler.isAvailable()) {
-            aec = AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.enabled = true }
+            aec = runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.enabled = true } }.getOrNull()
         }
         if (NoiseSuppressor.isAvailable()) {
-            ns = NoiseSuppressor.create(rec.audioSessionId)?.also { it.enabled = true }
+            ns = runCatching { NoiseSuppressor.create(rec.audioSessionId)?.also { it.enabled = true } }.getOrNull()
         }
         if (AutomaticGainControl.isAvailable()) {
-            agc = AutomaticGainControl.create(rec.audioSessionId)?.also { it.enabled = true }
+            agc = runCatching { AutomaticGainControl.create(rec.audioSessionId)?.also { it.enabled = true } }.getOrNull()
         }
 
         ringBuffer.clear()
@@ -166,9 +166,15 @@ class AudioRecorder {
             it.release()
         }
         record = null
-        aec?.release(); aec = null
-        ns?.release(); ns = null
-        agc?.release(); agc = null
+        runCatching { aec?.enabled = false }
+        runCatching { aec?.release() }
+        aec = null
+        runCatching { ns?.enabled = false }
+        runCatching { ns?.release() }
+        ns = null
+        runCatching { agc?.enabled = false }
+        runCatching { agc?.release() }
+        agc = null
         ringBuffer.clear()
     }
 
