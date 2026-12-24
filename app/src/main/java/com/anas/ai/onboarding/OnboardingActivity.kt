@@ -18,6 +18,7 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -95,7 +96,7 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var b: ActivityOnboardingBinding
     private var videoPlayer: ExoPlayer? = null
     private var voiceoverPlayer: ExoPlayer? = null
-    private var bgmPlayer: ExoPlayer? = null
+    private var bgmPlayer: MediaPlayer? = null
     private var orbPulseAnimator: AnimatorSet? = null
     private var brightnessAnimator: ValueAnimator? = null
     private var shimmerAnimator: ValueAnimator? = null
@@ -1364,9 +1365,9 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun startStep3Permissions() {
         val grantedCount = refreshPermissionCards()
-        b.step3HudView.customCenterTitle = if (grantedCount == 7) "✓" else "$grantedCount/7"
-        b.step3HudView.customCenterTag = if (grantedCount == 7) "READY" else "VAULT"
-        b.step3HudView.progress = (grantedCount / 7f).coerceAtLeast(0.14f)
+        b.step3HudView.customCenterTitle = if (grantedCount == REQUIRED_STEP3_PERM_COUNT) "✓" else "$grantedCount/$REQUIRED_STEP3_PERM_COUNT"
+        b.step3HudView.customCenterTag = if (grantedCount == REQUIRED_STEP3_PERM_COUNT) "READY" else "VAULT"
+        b.step3HudView.progress = (grantedCount / REQUIRED_STEP3_PERM_COUNT.toFloat()).coerceAtLeast(0.14f)
         b.step3HudView.startHud()
         playOptionalVoiceoverSlot(SLOT_STEP3_PERMISSION)
         hudHandler.removeCallbacks(step3HudTickRunnable)
@@ -1409,8 +1410,6 @@ class OnboardingActivity : AppCompatActivity() {
     private fun requestNextSpecialPermission() {
         when {
             !hasOverlayPerm() -> launchOverlayPermissionScreen()
-            !hasAssistantRole() -> launchDefaultAssistantRequest()
-            !AutomationCapabilityChecker.isAccessibilityConnected() -> launchAccessibilitySettingsScreen()
             !hasBatteryIgnorePerm() -> launchBatteryOptimizationRequest()
             else -> {
                 refreshPermissionCards()
@@ -1483,12 +1482,10 @@ class OnboardingActivity : AppCompatActivity() {
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || hasPerm(Manifest.permission.POST_NOTIFICATIONS)) &&
             hasPerm(Manifest.permission.CAMERA) &&
             hasOverlayPerm() &&
-            hasAssistantRole() &&
-            AutomationCapabilityChecker.isAccessibilityConnected() &&
             hasBatteryIgnorePerm()
 
     private fun refreshPermissionCards(): Int {
-        val states = listOf(
+        val requiredStates = listOf(
             Triple(b.cardPermMic, b.tvPermMicCheck, hasPerm(Manifest.permission.RECORD_AUDIO)),
             Triple(
                 b.cardPermNotif,
@@ -1497,13 +1494,11 @@ class OnboardingActivity : AppCompatActivity() {
             ),
             Triple(b.cardPermCamera, b.tvPermCameraCheck, hasPerm(Manifest.permission.CAMERA)),
             Triple(b.cardPermOverlay, b.tvPermOverlayCheck, hasOverlayPerm()),
-            Triple(b.cardPermAssistant, b.tvPermAssistantCheck, hasAssistantRole()),
-            Triple(b.cardPermA11y, b.tvPermA11yCheck, AutomationCapabilityChecker.isAccessibilityConnected()),
             Triple(b.cardPermBattery, b.tvPermBatteryCheck, hasBatteryIgnorePerm())
         )
 
         var grantedCount = 0
-        states.forEach { (card, chip, granted) ->
+        requiredStates.forEach { (card, chip, granted) ->
             if (granted) {
                 grantedCount++
                 card.setBackgroundResource(R.drawable.bg_cine_hud_card_done)
@@ -1518,11 +1513,29 @@ class OnboardingActivity : AppCompatActivity() {
             }
         }
 
+        val optionalStates = listOf(
+            Triple(b.cardPermAssistant, b.tvPermAssistantCheck, hasAssistantRole()),
+            Triple(b.cardPermA11y, b.tvPermA11yCheck, AutomationCapabilityChecker.isAccessibilityConnected())
+        )
+        optionalStates.forEach { (card, chip, granted) ->
+            if (granted) {
+                card.setBackgroundResource(R.drawable.bg_cine_hud_card_done)
+                chip.setBackgroundResource(R.drawable.bg_perm_chip_active)
+                chip.text = "✓ সক্রিয়"
+                chip.setTextColor(0xFF10B981.toInt())
+            } else {
+                card.setBackgroundResource(R.drawable.bg_cine_hud_card)
+                chip.setBackgroundResource(R.drawable.bg_perm_chip_pending)
+                chip.text = "ঐচ্ছিক"
+                chip.setTextColor(0xFF94A3B8.toInt())
+            }
+        }
+
         lastGrantedPermCount = grantedCount
-        if (grantedCount == 7) {
+        if (grantedCount == REQUIRED_STEP3_PERM_COUNT) {
             b.btnGrantPermissions.setText("পরবর্তী ধাপে এগিয়ে যান ✓")
         } else {
-            b.btnGrantPermissions.setText("পারমিশন সক্রিয় করুন ($grantedCount/7)")
+            b.btnGrantPermissions.setText("পারমিশন সক্রিয় করুন ($grantedCount/$REQUIRED_STEP3_PERM_COUNT)")
         }
         return grantedCount
     }
@@ -1576,46 +1589,57 @@ class OnboardingActivity : AppCompatActivity() {
         syncOnboardingBgmVolume()
     }
 
-    /** সিনেমাটিক অনবোর্ডিং শুরু থেকেই ব্যাকগ্রাউন্ড মিউজিক লুপে চালায়; ভয়েসওভার চলাকালে স্বয়ংক্রিয়ভাবে ভলিউম ডাকার করে। */
+    /** সিনেমাটিক অনবোর্ডিং শুরু থেকেই ব্যাকগ্রাউন্ড মিউজিক (৫০%) লুপে চালায়; ExoPlayer-এর বদলে সরাসরি MediaPlayer ব্যবহার করে যাতে ভিডিও/ভয়েসওভারের অডিও ফোকাস বা কোডেকের সাথে কনফ্লিক্ট না হয়। */
     private fun startOnboardingBgm() {
         if (bgmPlayer != null || navigatingOut) return
-        val bgmResId = resolveRawAudioResId(SLOT_ONBOARDING_BGM)
-        if (bgmResId == 0) return
 
-        val bgmAttrs = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        val bgmAttrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
 
         runCatching {
-            bgmPlayer = ExoPlayer.Builder(this).build().apply {
-                setAudioAttributes(bgmAttrs, false)
-                repeatMode = Player.REPEAT_MODE_ONE
-                volume = BGM_VOLUME_AMBIENT
-                setMediaItem(MediaItem.fromUri(Uri.parse("android.resource://$packageName/$bgmResId")))
-                addListener(object : Player.Listener {
-                    override fun onPlayerError(error: PlaybackException) {
-                        releaseOnboardingBgm()
-                    }
-                })
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(bgmAttrs)
+                resources.openRawResourceFd(R.raw.onboarding_bgm).use { afd ->
+                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                }
+                isLooping = true
                 prepare()
-                playWhenReady = true
-                play()
+                val vol = currentOnboardingBgmVolume()
+                setVolume(vol, vol)
+                setOnErrorListener { _, _, _ ->
+                    releaseOnboardingBgm()
+                    true
+                }
+                start()
             }
+            bgmPlayer = mp
             syncOnboardingBgmVolume()
+        }.onFailure {
+            releaseOnboardingBgm()
         }
+    }
+
+    private fun currentOnboardingBgmVolume(): Float {
+        val speechActive = (videoPlayer?.isPlaying == true) ||
+            (voiceoverPlayer?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED && it.playbackState != Player.STATE_IDLE } == true)
+        return if (speechActive) BGM_VOLUME_DUCKED else BGM_VOLUME_AMBIENT
     }
 
     private fun syncOnboardingBgmVolume() {
         val bgm = bgmPlayer ?: return
-        val speechActive = (videoPlayer?.isPlaying == true) ||
-            (voiceoverPlayer?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED && it.playbackState != Player.STATE_IDLE } == true)
-        bgm.volume = if (speechActive) BGM_VOLUME_DUCKED else BGM_VOLUME_AMBIENT
+        val vol = currentOnboardingBgmVolume()
+        runCatching { bgm.setVolume(vol, vol) }
     }
 
     private fun releaseOnboardingBgm() {
-        runCatching { bgmPlayer?.stop() }
-        runCatching { bgmPlayer?.release() }
+        runCatching {
+            bgmPlayer?.let {
+                if (it.isPlaying) it.stop()
+                it.release()
+            }
+        }
         bgmPlayer = null
     }
 
@@ -1624,9 +1648,13 @@ class OnboardingActivity : AppCompatActivity() {
         applyCosmicSystemBars()
         if (!navigatingOut) {
             if (bgmPlayer == null) startOnboardingBgm()
-            bgmPlayer?.let {
-                it.playWhenReady = true
-                it.play()
+            bgmPlayer?.let { mp ->
+                runCatching {
+                    if (!mp.isPlaying) mp.start()
+                }.onFailure {
+                    releaseOnboardingBgm()
+                    startOnboardingBgm()
+                }
             }
             syncOnboardingBgmVolume()
         }
@@ -1649,12 +1677,12 @@ class OnboardingActivity : AppCompatActivity() {
             if (before >= 0 && count > before) {
                 triggerHapticPulse()
             }
-            if (count == 7) {
+            if (count == REQUIRED_STEP3_PERM_COUNT) {
                 b.step3HudView.progress = 1f
                 b.step3HudView.customCenterTitle = "✓"
                 b.step3HudView.customCenterTag = "READY"
             } else {
-                b.step3HudView.customCenterTitle = "$count/7"
+                b.step3HudView.customCenterTitle = "$count/$REQUIRED_STEP3_PERM_COUNT"
                 b.step3HudView.customCenterTag = "VAULT"
             }
             b.step3HudView.startHud()
@@ -1722,7 +1750,9 @@ class OnboardingActivity : AppCompatActivity() {
         super.onPause()
         videoPlayer?.pause()
         voiceoverPlayer?.pause()
-        bgmPlayer?.pause()
+        runCatching {
+            bgmPlayer?.let { if (it.isPlaying) it.pause() }
+        }
         b.calibrationHudView.pauseHud()
         b.step3HudView.pauseHud()
         hudHandler.removeCallbacks(step3HudTickRunnable)
@@ -1738,7 +1768,9 @@ class OnboardingActivity : AppCompatActivity() {
         super.onStop()
         videoPlayer?.pause()
         voiceoverPlayer?.pause()
-        bgmPlayer?.pause()
+        runCatching {
+            bgmPlayer?.let { if (it.isPlaying) it.pause() }
+        }
         b.calibrationHudView.pauseHud()
         b.step3HudView.pauseHud()
         hudHandler.removeCallbacks(step3HudTickRunnable)
@@ -1778,6 +1810,8 @@ class OnboardingActivity : AppCompatActivity() {
         private const val GEMINI_API_STUDIO_URL = "https://aistudio.google.com/app/apikey"
         private val GEMINI_KEY_REGEX = Regex("^AIza[0-9A-Za-z_-]{20,}$")
 
+        private const val REQUIRED_STEP3_PERM_COUNT = 5
+
         private const val CALIBRATION_TICK_MS = 33L
         private const val FALLBACK_STEP2_DURATION_MS = 31_280L
         private const val FALLBACK_STEP3_DURATION_MS = 30_200L
@@ -1785,8 +1819,8 @@ class OnboardingActivity : AppCompatActivity() {
         private const val FALLBACK_STEP6_LOGIN_DURATION_MS = 8_420L
         private const val FALLBACK_STEP7_API_DURATION_MS = 15_290L
 
-        private const val BGM_VOLUME_AMBIENT = 0.16f
-        private const val BGM_VOLUME_DUCKED = 0.075f
+        private const val BGM_VOLUME_AMBIENT = 0.50f
+        private const val BGM_VOLUME_DUCKED = 0.30f
         const val SLOT_ONBOARDING_BGM = "onboarding_bgm"
         const val SLOT_STEP2_CALIBRATION = "step2_calibration"
         const val SLOT_STEP3_PERMISSION = "step3_permission"

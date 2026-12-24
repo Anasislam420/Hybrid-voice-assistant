@@ -502,7 +502,7 @@
                     android:layout_marginTop="4dp"
                     android:includeFontPadding="true"
                     android:lineSpacingMultiplier="1.2"
-                    android:text="সম্পূর্ণ এআই ও অটোমেশন অভিজ্ঞতার জন্য নিচের ৭টি অনুমতি সক্রিয় করুন।"
+                    android:text="মূল এআই অভিজ্ঞতার জন্য নিচের ৫টি জরুরি অনুমতি সক্রিয় করুন (বাকি ২টি ঐচ্ছিক)।"
                     android:textColor="#CBD5E1"
                     android:textSize="12.5sp" />
 
@@ -792,7 +792,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:includeFontPadding="true"
-                            android:text="ডিফল্ট ভয়েস অ্যাসিস্ট্যান্ট"
+                            android:text="ডিফল্ট ভয়েস অ্যাসিস্ট্যান্ট (ঐচ্ছিক)"
                             android:textColor="#F1F5F9"
                             android:textSize="13.5sp"
                             android:textStyle="bold" />
@@ -817,8 +817,8 @@
                         android:paddingTop="4dp"
                         android:paddingEnd="9dp"
                         android:paddingBottom="4dp"
-                        android:text="অপেক্ষমাণ"
-                        android:textColor="#38BDF8"
+                        android:text="ঐচ্ছিক"
+                        android:textColor="#94A3B8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -855,7 +855,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:includeFontPadding="true"
-                            android:text="অ্যাক্সেসিবিলিটি সার্ভিস"
+                            android:text="অ্যাক্সেসিবিলিটি সার্ভিস (ঐচ্ছিক)"
                             android:textColor="#F1F5F9"
                             android:textSize="13.5sp"
                             android:textStyle="bold" />
@@ -880,8 +880,8 @@
                         android:paddingTop="4dp"
                         android:paddingEnd="9dp"
                         android:paddingBottom="4dp"
-                        android:text="অপেক্ষমাণ"
-                        android:textColor="#38BDF8"
+                        android:text="ঐচ্ছিক"
+                        android:textColor="#94A3B8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>

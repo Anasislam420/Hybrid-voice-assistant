@@ -50,4 +50,49 @@ class SileroAndDtlnTest {
         assertTrue(res.isSpeech)
         detector.close()
     }
+
+    @Test
+    fun dtlnResolveModelMapping_distinguishes512SignalFromLstmStateWithoutCollision() {
+        val m1 = DtlnAecRunner.resolveModelMapping(
+            inputs = listOf(
+                DtlnAecRunner.TensorSpec(0, "serving_default_input_3:0", intArrayOf(1, 1, 257), 257),
+                DtlnAecRunner.TensorSpec(1, "serving_default_input_5:0", intArrayOf(1, 2, 128, 2), 512),
+                DtlnAecRunner.TensorSpec(2, "serving_default_input_4:0", intArrayOf(1, 1, 257), 257)
+            ),
+            outputs = listOf(
+                DtlnAecRunner.TensorSpec(0, "StatefulPartitionedCall:0", intArrayOf(1, 1, 257), 257),
+                DtlnAecRunner.TensorSpec(1, "StatefulPartitionedCall:1", intArrayOf(1, 2, 128, 2), 512)
+            ),
+            signalWidth = DtlnAecRunner.FFT_BINS,
+            micNameHint = "input_3",
+            lpbNameHint = "input_4"
+        )
+        assertEquals(0, m1.micInIdx)
+        assertEquals(2, m1.lpbInIdx)
+        assertEquals(1, m1.stateInIdx)
+        assertEquals(0, m1.signalOutIdx)
+        assertEquals(1, m1.stateOutIdx)
+
+        // Stage 2: তিনটা ইনপুট এবং দুটো আউটপুট সবারই numElements == 512
+        val m2 = DtlnAecRunner.resolveModelMapping(
+            inputs = listOf(
+                DtlnAecRunner.TensorSpec(0, "serving_default_input_7:0", intArrayOf(1, 1, 512), 512),
+                DtlnAecRunner.TensorSpec(1, "serving_default_input_6:0", intArrayOf(1, 1, 512), 512),
+                DtlnAecRunner.TensorSpec(2, "serving_default_input_8:0", intArrayOf(1, 2, 128, 2), 512)
+            ),
+            outputs = listOf(
+                DtlnAecRunner.TensorSpec(0, "StatefulPartitionedCall:1", intArrayOf(1, 2, 128, 2), 512),
+                DtlnAecRunner.TensorSpec(1, "StatefulPartitionedCall:0", intArrayOf(1, 1, 512), 512)
+            ),
+            signalWidth = DtlnAecRunner.BLOCK_LEN,
+            micNameHint = "input_6",
+            lpbNameHint = "input_7"
+        )
+        assertEquals(1, m2.micInIdx)
+        assertEquals(0, m2.lpbInIdx)
+        assertEquals(2, m2.stateInIdx)
+        assertEquals(3, setOf(m2.micInIdx, m2.lpbInIdx, m2.stateInIdx).size)
+        assertEquals(1, m2.signalOutIdx)
+        assertEquals(0, m2.stateOutIdx)
+    }
 }

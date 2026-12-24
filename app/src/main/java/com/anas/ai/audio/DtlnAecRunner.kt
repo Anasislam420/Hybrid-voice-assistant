@@ -113,49 +113,49 @@ class DtlnAecRunner(context: Context? = null) {
     }
 
     private fun resolveModel1Indices(tfl: Interpreter) {
-        val inPairs = ArrayList<Pair<Int, String>>()
-        for (i in 0 until tfl.inputTensorCount) {
+        val inputs = (0 until tfl.inputTensorCount).map { i ->
             val t = tfl.getInputTensor(i)
-            val elems = t.numElements()
-            if (elems == LSTM_STATE_SIZE) {
-                m1StateInIdx = i
-            } else if (elems == FFT_BINS) {
-                inPairs += i to t.name().lowercase()
-            }
+            TensorSpec(i, t.name(), t.shape(), t.numElements())
         }
-        if (inPairs.size >= 2) {
-            val micExplicit = inPairs.firstOrNull { it.second.contains("input_3") }
-            val lpbExplicit = inPairs.firstOrNull { it.second.contains("input_4") }
-            m1MicInIdx = micExplicit?.first ?: inPairs[0].first
-            m1LpbInIdx = lpbExplicit?.first ?: inPairs.firstOrNull { it.first != m1MicInIdx }?.first ?: inPairs[1].first
+        val outputs = (0 until tfl.outputTensorCount).map { i ->
+            val t = tfl.getOutputTensor(i)
+            TensorSpec(i, t.name(), t.shape(), t.numElements())
         }
-        for (i in 0 until tfl.outputTensorCount) {
-            val elems = tfl.getOutputTensor(i).numElements()
-            if (elems == FFT_BINS) m1MaskOutIdx = i else if (elems == LSTM_STATE_SIZE) m1StateOutIdx = i
-        }
+        val mapped = resolveModelMapping(
+            inputs = inputs,
+            outputs = outputs,
+            signalWidth = FFT_BINS,
+            micNameHint = "input_3",
+            lpbNameHint = "input_4"
+        )
+        m1MicInIdx = mapped.micInIdx
+        m1LpbInIdx = mapped.lpbInIdx
+        m1StateInIdx = mapped.stateInIdx
+        m1MaskOutIdx = mapped.signalOutIdx
+        m1StateOutIdx = mapped.stateOutIdx
     }
 
     private fun resolveModel2Indices(tfl: Interpreter) {
-        val inPairs = ArrayList<Pair<Int, String>>()
-        for (i in 0 until tfl.inputTensorCount) {
+        val inputs = (0 until tfl.inputTensorCount).map { i ->
             val t = tfl.getInputTensor(i)
-            val elems = t.numElements()
-            if (elems == LSTM_STATE_SIZE) {
-                m2StateInIdx = i
-            } else if (elems == BLOCK_LEN) {
-                inPairs += i to t.name().lowercase()
-            }
+            TensorSpec(i, t.name(), t.shape(), t.numElements())
         }
-        if (inPairs.size >= 2) {
-            val micExplicit = inPairs.firstOrNull { it.second.contains("input_6") }
-            val lpbExplicit = inPairs.firstOrNull { it.second.contains("input_7") }
-            m2MicInIdx = micExplicit?.first ?: inPairs[0].first
-            m2LpbInIdx = lpbExplicit?.first ?: inPairs.firstOrNull { it.first != m2MicInIdx }?.first ?: inPairs[1].first
+        val outputs = (0 until tfl.outputTensorCount).map { i ->
+            val t = tfl.getOutputTensor(i)
+            TensorSpec(i, t.name(), t.shape(), t.numElements())
         }
-        for (i in 0 until tfl.outputTensorCount) {
-            val elems = tfl.getOutputTensor(i).numElements()
-            if (elems == BLOCK_LEN) m2WaveOutIdx = i else if (elems == LSTM_STATE_SIZE) m2StateOutIdx = i
-        }
+        val mapped = resolveModelMapping(
+            inputs = inputs,
+            outputs = outputs,
+            signalWidth = BLOCK_LEN,
+            micNameHint = "input_6",
+            lpbNameHint = "input_7"
+        )
+        m2MicInIdx = mapped.micInIdx
+        m2LpbInIdx = mapped.lpbInIdx
+        m2StateInIdx = mapped.stateInIdx
+        m2WaveOutIdx = mapped.signalOutIdx
+        m2StateOutIdx = mapped.stateOutIdx
     }
 
     private fun mapAsset(am: AssetManager, path: String): ByteBuffer {
@@ -192,41 +192,47 @@ class DtlnAecRunner(context: Context? = null) {
             val tfl1 = model1 ?: return micPcm16k
             val tfl2 = model2 ?: return micPcm16k
 
-            var inOffset = 0
-            var outOffset = 0
+            try {
+                var inOffset = 0
+                var outOffset = 0
 
-            // আগের অবশিষ্ট স্যাম্পল থাকলে প্রথমে পূর্ণ ১২৮-স্যাম্পল হপ বানানো
-            if (pendingCount > 0) {
-                val fill = min(BLOCK_HOP - pendingCount, len)
-                System.arraycopy(micPcm16k, 0, pendingMic, pendingCount, fill)
-                System.arraycopy(farEndRef16k, 0, pendingLpb, pendingCount, fill)
-                pendingCount += fill
-                inOffset += fill
-                if (pendingCount == BLOCK_HOP) {
-                    val hopOut = runHopLocked(tfl1, tfl2, pendingMic, 0, pendingLpb, 0)
-                    val writeCount = min(BLOCK_HOP, len - outOffset)
-                    System.arraycopy(hopOut, 0, out, outOffset, writeCount)
-                    outOffset += writeCount
-                    pendingCount = 0
+                // আগের অবশিষ্ট স্যাম্পল থাকলে প্রথমে পূর্ণ ১২৮-স্যাম্পল হপ বানানো
+                if (pendingCount > 0) {
+                    val fill = min(BLOCK_HOP - pendingCount, len)
+                    System.arraycopy(micPcm16k, 0, pendingMic, pendingCount, fill)
+                    System.arraycopy(farEndRef16k, 0, pendingLpb, pendingCount, fill)
+                    pendingCount += fill
+                    inOffset += fill
+                    if (pendingCount == BLOCK_HOP) {
+                        val hopOut = runHopLocked(tfl1, tfl2, pendingMic, 0, pendingLpb, 0)
+                        val writeCount = min(BLOCK_HOP, len - outOffset)
+                        System.arraycopy(hopOut, 0, out, outOffset, writeCount)
+                        outOffset += writeCount
+                        pendingCount = 0
+                    }
                 }
-            }
 
-            while (inOffset + BLOCK_HOP <= len) {
-                val hopOut = runHopLocked(tfl1, tfl2, micPcm16k, inOffset, farEndRef16k, inOffset)
-                System.arraycopy(hopOut, 0, out, outOffset, BLOCK_HOP)
-                inOffset += BLOCK_HOP
-                outOffset += BLOCK_HOP
-            }
-
-            val rem = len - inOffset
-            if (rem > 0) {
-                System.arraycopy(micPcm16k, inOffset, pendingMic, pendingCount, rem)
-                System.arraycopy(farEndRef16k, inOffset, pendingLpb, pendingCount, rem)
-                pendingCount += rem
-                while (outOffset < len) {
-                    out[outOffset] = micPcm16k[outOffset] * 0.25f
-                    outOffset++
+                while (inOffset + BLOCK_HOP <= len) {
+                    val hopOut = runHopLocked(tfl1, tfl2, micPcm16k, inOffset, farEndRef16k, inOffset)
+                    System.arraycopy(hopOut, 0, out, outOffset, BLOCK_HOP)
+                    inOffset += BLOCK_HOP
+                    outOffset += BLOCK_HOP
                 }
+
+                val rem = len - inOffset
+                if (rem > 0) {
+                    System.arraycopy(micPcm16k, inOffset, pendingMic, pendingCount, rem)
+                    System.arraycopy(farEndRef16k, inOffset, pendingLpb, pendingCount, rem)
+                    pendingCount += rem
+                    while (outOffset < len) {
+                        out[outOffset] = micPcm16k[outOffset] * 0.25f
+                        outOffset++
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "DTLN-AEC inference failed; falling back to DSP NLMS: ${t.message}", t)
+                close()
+                return micPcm16k
             }
         }
         return out
@@ -376,6 +382,84 @@ class DtlnAecRunner(context: Context? = null) {
         const val CONTEXT_SAMPLES = BLOCK_LEN - BLOCK_HOP // 384
         const val FFT_BINS = BLOCK_LEN / 2 + 1 // 257
         const val LSTM_STATE_SIZE = 512 // [1, 2, 128, 2]
+
+        internal data class TensorSpec(
+            val index: Int,
+            val name: String,
+            val shape: IntArray,
+            val numElements: Int
+        )
+
+        internal data class ModelIoMapping(
+            val micInIdx: Int,
+            val lpbInIdx: Int,
+            val stateInIdx: Int,
+            val signalOutIdx: Int,
+            val stateOutIdx: Int
+        )
+
+        /**
+         * dtln_aec_128_2-এ টাইম সিগন্যাল ([1,1,512]) এবং LSTM স্টেট ([1,2,128,2]) দুটোরই
+         * numElements == 512; তাই শুধু element count না দেখে টেন্সর শেপ (4D বনাম 3D) দেখে আলাদা করা হয়।
+         */
+        internal fun isLstmStateTensor(shape: IntArray, numElements: Int): Boolean =
+            (shape.size == 4 && shape[1] == 2 && shape[2] == 128 && shape[3] == 2) ||
+                (shape.size > 1 && shape.contentEquals(intArrayOf(1, 2, 128, 2))) ||
+                (shape.isEmpty() && numElements == LSTM_STATE_SIZE)
+
+        internal fun resolveModelMapping(
+            inputs: List<TensorSpec>,
+            outputs: List<TensorSpec>,
+            signalWidth: Int,
+            micNameHint: String,
+            lpbNameHint: String
+        ): ModelIoMapping {
+            val stateInSpec = inputs.firstOrNull { isLstmStateTensor(it.shape, it.numElements) }
+                ?: error("DTLN state input tensor [1,2,128,2] not found among inputs=${inputs.map { it.name }}")
+
+            val signalInputs = inputs.filter { spec ->
+                spec.index != stateInSpec.index && (
+                    (spec.shape.size == 3 && spec.shape.lastOrNull() == signalWidth) ||
+                        (!isLstmStateTensor(spec.shape, spec.numElements) && spec.numElements == signalWidth)
+                    )
+            }
+            check(signalInputs.size == 2) {
+                "Expected 2 DTLN signal inputs of width=$signalWidth, found=${signalInputs.size}"
+            }
+
+            val micInIdx = signalInputs.firstOrNull {
+                it.name.lowercase().contains(micNameHint)
+            }?.index ?: signalInputs[0].index
+            val lpbInIdx = signalInputs.firstOrNull {
+                it.index != micInIdx && it.name.lowercase().contains(lpbNameHint)
+            }?.index ?: signalInputs.firstOrNull { it.index != micInIdx }?.index
+                ?: error("DTLN lpb input slot not distinct")
+
+            check(setOf(micInIdx, lpbInIdx, stateInSpec.index).size == 3) {
+                "DTLN input index collision: mic=$micInIdx lpb=$lpbInIdx state=${stateInSpec.index}"
+            }
+
+            val stateOutSpec = outputs.firstOrNull { isLstmStateTensor(it.shape, it.numElements) }
+                ?: error("DTLN state output tensor [1,2,128,2] not found")
+            val signalOutSpec = outputs.firstOrNull { spec ->
+                spec.index != stateOutSpec.index && (
+                    (spec.shape.size == 3 && spec.shape.lastOrNull() == signalWidth) ||
+                        (!isLstmStateTensor(spec.shape, spec.numElements) && spec.numElements == signalWidth)
+                    )
+            } ?: error("DTLN signal output tensor width=$signalWidth not found")
+
+            check(signalOutSpec.index != stateOutSpec.index) {
+                "DTLN output index collision: sig=${signalOutSpec.index} state=${stateOutSpec.index}"
+            }
+
+            return ModelIoMapping(
+                micInIdx = micInIdx,
+                lpbInIdx = lpbInIdx,
+                stateInIdx = stateInSpec.index,
+                signalOutIdx = signalOutSpec.index,
+                stateOutIdx = stateOutSpec.index
+            )
+        }
 
         private val BIT_REV = IntArray(BLOCK_LEN).apply {
             for (i in 0 until BLOCK_LEN) {
