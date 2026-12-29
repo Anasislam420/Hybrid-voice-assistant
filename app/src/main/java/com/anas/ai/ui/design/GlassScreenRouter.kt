@@ -55,4 +55,7 @@ object GlassScreenRouter {
 
     fun openCallingAgent(from: Activity) =
         GlassNavHelper.openScreen(from, Intent(from, CallingAgentSettingsActivity::class.java))
+
+    fun openGamingZone(from: Activity) =
+        GlassNavHelper.openScreen(from, Intent(from, com.anas.ai.gaming.ludo.GamingZoneActivity::class.java))
 }

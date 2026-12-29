@@ -711,6 +711,19 @@ class SettingsDetailActivity : AppCompatActivity() {
         val card2 = addCard(getString(R.string.sec_overlay))
         val tvOverlay = addInfoText("", card2)
         addInfoText(getString(R.string.overlay_help), card2)
+        val petPrefs = com.anas.ai.pet.PetPreferences.getInstance(this)
+        val swPetEnabled = addSwitch("হোলোগ্রাফিক এআই পেট চালু রাখুন", petPrefs.current.enabled, card2)
+        swPetEnabled.setOnCheckedChangeListener { _, checked ->
+            petPrefs.update { it.copy(enabled = checked) }
+        }
+        val swPetOffline = addSwitch("ভয়েস অফলাইনে থাকলেও পেট দেখান", petPrefs.current.showWhenOffline, card2)
+        swPetOffline.setOnCheckedChangeListener { _, checked ->
+            petPrefs.update { it.copy(showWhenOffline = checked) }
+        }
+        val swPetMood = addSwitch("কথার প্রসঙ্গে স্মার্ট মুড", petPrefs.current.contextMoodEnabled, card2)
+        swPetMood.setOnCheckedChangeListener { _, checked ->
+            petPrefs.update { it.copy(contextMoodEnabled = checked) }
+        }
         addButton(getString(R.string.btn_overlay_perm), false, card2) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }

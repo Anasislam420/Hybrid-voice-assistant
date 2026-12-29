@@ -44,6 +44,7 @@ class VoiceService : Service() {
             val engine = (application as AnasApp).engine
             engine.disableWakeWordListening(persist = true)
             engine.stopSession()
+            engine.flushChatOnServiceStop()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -146,6 +147,7 @@ class VoiceService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { (application as? AnasApp)?.engine?.flushChatOnServiceStop() }
         releaseAllWakeLocks()
         super.onDestroy()
     }

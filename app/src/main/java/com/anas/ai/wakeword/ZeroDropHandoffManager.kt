@@ -25,11 +25,19 @@ enum class WakeWordSessionState {
 class ZeroDropHandoffManager(
     private val maxBufferedBytes: Int = DEFAULT_MAX_BUFFER_BYTES,
     private val chunkSizeBytes: Int = DEFAULT_CHUNK_BYTES,
-    private val onStateChanged: ((WakeWordSessionState) -> Unit)? = null
+    private val onStateChanged: ((WakeWordSessionState) -> Unit)? = null,
+    private val maxBufferDurationMs: Long = MAX_BUFFER_DURATION_MS,
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
+
     private val lock = Any()
     private val queue = ArrayDeque<ByteArray>()
     private var bufferedBytes = 0
+    private var bufferStartedAtMs = 0L
+
+    @Volatile
+    var isBufferExpired: Boolean = false
+        private set
 
     @Volatile
     var state: WakeWordSessionState = WakeWordSessionState.OFF
@@ -57,6 +65,7 @@ class ZeroDropHandoffManager(
     fun startManualConnecting(preRollBytes: ByteArray = ByteArray(0)): Boolean = synchronized(lock) {
         clearBufferLocked()
         lastError = null
+        bufferStartedAtMs = clockMs()
         if (preRollBytes.isNotEmpty()) {
             enqueueChunkedLocked(preRollBytes)
         }
@@ -72,6 +81,7 @@ class ZeroDropHandoffManager(
         if (state != WakeWordSessionState.LISTENING) return false
         clearBufferLocked()
         lastError = null
+        bufferStartedAtMs = clockMs()
         transitionLocked(WakeWordSessionState.DETECTED)
         if (preRollBytes.isNotEmpty()) {
             enqueueChunkedLocked(preRollBytes)
@@ -83,7 +93,8 @@ class ZeroDropHandoffManager(
     /**
      * প্রতিটি ৪০ms অডিও চাঙ্কে কল করা হয়।
      * - `OFF` / `LISTENING`: নেটওয়ার্কে কিছু পাঠায় না (রিটার্ন false)।
-     * - `DETECTED` / `CONNECTING`: FIFO বাফারে জমায় (overflow হলে সবচেয়ে পুরনো চাঙ্ক বাদ দেয়)।
+     * - `DETECTED` / `CONNECTING`: ৪ সেকেন্ডের মধ্যে থাকলে FIFO বাফারে জমায় (চলমান বাক্যের মাঝখান থেকে কাটে না);
+     *   ৪ সেকেন্ড পেরোলে পুরো বাফার বাতিল করে `isBufferExpired = true` করে দেয়।
      * - `SESSION`: সরাসরি `sendDirect` কল করে।
      */
     fun onAudioChunk(pcm16Le: ByteArray, sendDirect: (ByteArray) -> Unit): Boolean {
@@ -94,8 +105,12 @@ class ZeroDropHandoffManager(
                 WakeWordSessionState.LISTENING -> false
                 WakeWordSessionState.DETECTED,
                 WakeWordSessionState.CONNECTING -> {
-                    enqueueSingleLocked(pcm16Le)
-                    false
+                    if (isBufferExpired || checkAndExpireLocked(clockMs())) {
+                        false
+                    } else {
+                        enqueueSingleLocked(pcm16Le)
+                        false
+                    }
                 }
                 WakeWordSessionState.SESSION -> {
                     sendDirect(pcm16Le)
@@ -105,12 +120,33 @@ class ZeroDropHandoffManager(
         }
     }
 
+    /** ৪ সেকেন্ড পেরোলে বাফার বাতিল হয়েছে কি না তা যাচাই করে। */
+    fun discardIfExpired(nowMs: Long = clockMs()): Boolean = synchronized(lock) {
+        checkAndExpireLocked(nowMs)
+    }
+
+    /** ৪ সেকেন্ড টাইমআউটে চলমান বাক্যের পুরো বাফার নিরাপদভাবে বাতিল করে। */
+    fun forceDiscardBuffer() = synchronized(lock) {
+        if (state == WakeWordSessionState.CONNECTING || state == WakeWordSessionState.DETECTED) {
+            queue.clear()
+            bufferedBytes = 0
+            bufferStartedAtMs = 0L
+            isBufferExpired = true
+        }
+    }
+
     /**
      * WebSocket ও `setupComplete` সফল হলে (`CONNECTING -> SESSION`):
-     * বাফারে জমে থাকা সমস্ত অডিও ক্রমানুসারে ফ্লাশ করে।
+     * ৪ সেকেন্ডের মধ্যে হলে বাফারে জমে থাকা সমস্ত অডিও ক্রমানুসারে ফ্লাশ করে;
+     * ৪ সেকেন্ড পেরিয়ে গেলে কিছু না পাঠিয়ে `0` রিটার্ন করে।
      */
     fun onSetupComplete(sendDirect: (ByteArray) -> Unit): Int = synchronized(lock) {
         if (state != WakeWordSessionState.CONNECTING && state != WakeWordSessionState.DETECTED) {
+            return 0
+        }
+        val expiredNow = isBufferExpired || checkAndExpireLocked(clockMs())
+        if (expiredNow) {
+            transitionLocked(WakeWordSessionState.SESSION)
             return 0
         }
         var flushed = 0
@@ -120,8 +156,36 @@ class ZeroDropHandoffManager(
             sendDirect(chunk)
             flushed++
         }
+        bufferStartedAtMs = 0L
         transitionLocked(WakeWordSessionState.SESSION)
         flushed
+    }
+
+    /**
+     * কানেকশনের পর বাফারে জমা থাকা পুরো অডিও একসাথে ক্রম অনুযায়ী একটি লিস্ট হিসেবে ফ্লাশ করে,
+     * এবং ফ্লাশ কিউতে ঢোকার পরই `SESSION` স্টেটে যায় (যেন কোনো লাইভ ফ্রেম আগেই না চলে যায়)।
+     * ৪ সেকেন্ড পেরিয়ে গেলে কিছু না পাঠিয়ে `0` রিটার্ন করে।
+     */
+    fun onSetupCompleteBatch(onFlushBatch: (List<ByteArray>) -> Unit): Int = synchronized(lock) {
+        if (state != WakeWordSessionState.CONNECTING && state != WakeWordSessionState.DETECTED) {
+            return 0
+        }
+        val expiredNow = isBufferExpired || checkAndExpireLocked(clockMs())
+        if (expiredNow) {
+            transitionLocked(WakeWordSessionState.SESSION)
+            return 0
+        }
+        val batch = ArrayList<ByteArray>(queue.size)
+        while (queue.isNotEmpty()) {
+            batch.add(queue.removeFirst())
+        }
+        bufferedBytes = 0
+        bufferStartedAtMs = 0L
+        if (batch.isNotEmpty()) {
+            onFlushBatch(batch)
+        }
+        transitionLocked(WakeWordSessionState.SESSION)
+        batch.size
     }
 
     /**
@@ -171,9 +235,24 @@ class ZeroDropHandoffManager(
         }
     }
 
+    private fun checkAndExpireLocked(nowMs: Long): Boolean {
+        if (isBufferExpired) return true
+        val started = bufferStartedAtMs
+        if (started > 0L && maxBufferDurationMs > 0L && (nowMs - started) > maxBufferDurationMs) {
+            queue.clear()
+            bufferedBytes = 0
+            bufferStartedAtMs = 0L
+            isBufferExpired = true
+            return true
+        }
+        return false
+    }
+
     private fun clearBufferLocked() {
         queue.clear()
         bufferedBytes = 0
+        bufferStartedAtMs = 0L
+        isBufferExpired = false
     }
 
     private fun transitionLocked(next: WakeWordSessionState) {
@@ -185,8 +264,9 @@ class ZeroDropHandoffManager(
 
     companion object {
         const val DEFAULT_CHUNK_BYTES = 1280 // 40ms @ 16kHz mono PCM16
-        const val DEFAULT_MAX_BUFFER_BYTES = 320_000 // ~10 seconds max handoff buffer
+        const val DEFAULT_MAX_BUFFER_BYTES = 320_000 // ~10 seconds (holds 1.5s pre-roll + 4s live audio without clipping)
         const val WAKE_PREROLL_BYTES = 48_000 // ~1.5 seconds lookback so "Hey Anas, command" never clips
+        const val MAX_BUFFER_DURATION_MS = 4_000L // ৪ সেকেন্ডের মধ্যে setupComplete না এলে পুরনো বাফার বাতিল
         const val CONNECT_TIMEOUT_MS = 10_000L
     }
 }

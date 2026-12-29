@@ -91,13 +91,22 @@ object VoiceLatencyTracker {
         val now = clock()
         if (isTurnInProgress && tFirstServerChunk == 0L) {
             tFirstServerChunk = now
+            val fromLastVoice = if (tUserLastVoice > 0L) now - tUserLastVoice else -1L
+            val fromSilence = if (tClientSilenceDetected > 0L) now - tClientSilenceDetected else -1L
+            runCatching {
+                Log.d(
+                    LATENCY_TAG,
+                    "turn=#$currentTurnId firstResponseMs=$now fromLastVoiceMs=$fromLastVoice fromSilenceMs=$fromSilence source=chunk"
+                )
+            }
         }
     }
 
     /** সার্ভার থেকে প্রথম অডিও চাঙ্ক WebSocket-এ পৌঁছালে কল হয় */
     fun onServerFirstAudioReceivedWs(chunkBytes: Int) {
         val now = clock()
-        if (isTurnInProgress && tFirstServerChunk == 0L) {
+        val recordedFirstChunkNow = isTurnInProgress && tFirstServerChunk == 0L
+        if (recordedFirstChunkNow) {
             tFirstServerChunk = now
         }
         if (isTurnInProgress && tServerFirstAudioWs == 0L) {
@@ -105,6 +114,14 @@ object VoiceLatencyTracker {
             val serverResponseTimeFromLastVoice = if (tUserLastVoice > 0) now - tUserLastVoice else -1L
             val serverResponseTimeFromSilence = if (tClientSilenceDetected > 0) now - tClientSilenceDetected else -1L
 
+            if (recordedFirstChunkNow) {
+                runCatching {
+                    Log.d(
+                        LATENCY_TAG,
+                        "turn=#$currentTurnId firstResponseMs=$now fromLastVoiceMs=$serverResponseTimeFromLastVoice fromSilenceMs=$serverResponseTimeFromSilence source=audio"
+                    )
+                }
+            }
             Log.i(
                 TAG,
                 "[Turn #$currentTurnId] [3. SERVER_FIRST_AUDIO_WS] t=${now}ms | chunkBytes=$chunkBytes | " +

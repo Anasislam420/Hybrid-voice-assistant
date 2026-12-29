@@ -154,6 +154,17 @@
             android:parentActivityName=".ui.CallingAgentSettingsActivity" />
 
         <activity
+            android:name=".gaming.ludo.GamingZoneActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.MainActivity" />
+
+        <activity
+            android:name=".gaming.ludo.LudoActivity"
+            android:exported="false"
+            android:parentActivityName=".gaming.ludo.GamingZoneActivity"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ui.design.DesignPreviewActivity"
             android:exported="true"
             android:label="ANAS Design Preview"

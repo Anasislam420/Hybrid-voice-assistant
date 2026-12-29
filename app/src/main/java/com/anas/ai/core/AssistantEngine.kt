@@ -7,6 +7,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -45,6 +46,7 @@ import com.anas.ai.voiceid.SpeakerGateUiState
 import com.anas.ai.voiceid.SpeakerModelRunner
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,7 +58,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.ConnectionPool
@@ -148,6 +149,9 @@ class AssistantEngine(private val app: Application) {
     @Volatile private var wakeWordEnabled = false
     @Volatile private var suppressWakeUntilMs = 0L
     private var connectTimeoutJob: Job? = null
+    private var handoffExpiryJob: Job? = null
+    private var retryNoticeClearJob: Job? = null
+    @Volatile private var handoffRetryBannerActive = false
     private var recordingCallbackRegistered = false
 
     private val audioRecordingCallback = object : AudioManager.AudioRecordingCallback() {
@@ -192,9 +196,12 @@ class AssistantEngine(private val app: Application) {
     @Volatile private var lastUserActivityMs = 0L
     @Volatile private var idleTriggeredForTurn = false
     @Volatile private var historyInjectedForSession = false
+    @Volatile private var hasFreshUserTurnInSession = false
     private var bargeCount = 0
     @Volatile private var headset = false
     private var attempts = 0
+    private val reconnectingGuard = AtomicBoolean(false)
+    @Volatile private var pendingReconnectSignal: CompletableDeferred<Boolean>? = null
     private var reconnectJob: Job? = null
     private var idleTimerJob: Job? = null
     private var turnCompleteJob: Job? = null
@@ -231,9 +238,16 @@ class AssistantEngine(private val app: Application) {
             _error.value = app.getString(R.string.err_no_mic); return
         }
         _error.value = null
+        handoffRetryBannerActive = false
+        retryNoticeClearJob?.cancel()
+        reconnectJob?.cancel()
+        reconnectingGuard.set(false)
+        pendingReconnectSignal?.cancel()
+        pendingReconnectSignal = null
         sessionActive = true
         attempts = 0
         historyInjectedForSession = false
+        hasFreshUserTurnInSession = false
         sessionGreetingSent = false
         if (pendingSwitchGreeting == null &&
             (store.personality == Personality.ASSISTANT ||
@@ -437,9 +451,16 @@ class AssistantEngine(private val app: Application) {
         if (!handoffManager.onWakeWordDetected(preRoll)) return
 
         _error.value = null
+        handoffRetryBannerActive = false
+        retryNoticeClearJob?.cancel()
+        reconnectJob?.cancel()
+        reconnectingGuard.set(false)
+        pendingReconnectSignal?.cancel()
+        pendingReconnectSignal = null
         sessionActive = true
         attempts = 0
         historyInjectedForSession = false
+        hasFreshUserTurnInSession = false
         pendingSessionGreeting = null
         sessionGreetingSent = true
         idleTriggeredForTurn = false
@@ -469,6 +490,15 @@ class AssistantEngine(private val app: Application) {
 
     private fun startConnectTimeoutWatchdog() {
         connectTimeoutJob?.cancel()
+        handoffExpiryJob?.cancel()
+        handoffExpiryJob = scope.launch {
+            delay(ZeroDropHandoffManager.MAX_BUFFER_DURATION_MS)
+            if (sessionActive && handoffManager.state == WakeWordSessionState.CONNECTING) {
+                handoffManager.forceDiscardBuffer()
+                client.clearPreRoll()
+                notifyHandoffExpiredToUser()
+            }
+        }
         connectTimeoutJob = scope.launch {
             delay(ZeroDropHandoffManager.CONNECT_TIMEOUT_MS)
             if (sessionActive && handoffManager.state == WakeWordSessionState.CONNECTING) {
@@ -477,11 +507,43 @@ class AssistantEngine(private val app: Application) {
         }
     }
 
+    private fun notifyHandoffExpiredToUser() {
+        handoffRetryBannerActive = true
+        _error.value = RETRY_SPEAK_PROMPT_BN
+        playShortRetryTone()
+        retryNoticeClearJob?.cancel()
+        retryNoticeClearJob = scope.launch {
+            delay(4_500L)
+            if (handoffRetryBannerActive && _error.value == RETRY_SPEAK_PROMPT_BN) {
+                handoffRetryBannerActive = false
+                _error.value = null
+            }
+        }
+    }
+
+    private fun playShortRetryTone() {
+        scope.launch(Dispatchers.Default) {
+            runCatching {
+                val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 160)
+                delay(220L)
+                tg.release()
+            }
+        }
+    }
+
     private fun handleHandoffFailureOrTimeout(reason: String) {
         connectTimeoutJob?.cancel()
+        handoffExpiryJob?.cancel()
+        retryNoticeClearJob?.cancel()
+        handoffRetryBannerActive = false
         reconnectJob?.cancel()
+        reconnectingGuard.set(false)
+        pendingReconnectSignal?.cancel()
+        pendingReconnectSignal = null
         idleTimerJob?.cancel()
         sessionActive = false
+        repo.flush(sealTurn = true, awaitDisk = false)
         client.close()
         player.stop()
         releaseSpeaker()
@@ -598,11 +660,19 @@ class AssistantEngine(private val app: Application) {
     fun stopSession(message: String? = null) {
         sessionActive = false
         connectTimeoutJob?.cancel()
+        handoffExpiryJob?.cancel()
+        retryNoticeClearJob?.cancel()
+        handoffRetryBannerActive = false
         reconnectJob?.cancel()
+        reconnectingGuard.set(false)
+        pendingReconnectSignal?.cancel()
+        pendingReconnectSignal = null
         idleTimerJob?.cancel()
         turnCompleteJob?.cancel()
         pendingSessionGreeting = null
         sessionGreetingSent = false
+        hasFreshUserTurnInSession = false
+        repo.flush(sealTurn = true, awaitDisk = false)
         client.close()
         player.stop()
         releaseSpeaker()
@@ -642,6 +712,11 @@ class AssistantEngine(private val app: Application) {
         dualEchoCanceller.close()
     }
 
+    /** সার্ভিস বা অ্যাপ বন্ধের সময় চ্যাট মেমরি বাফার সাথে সাথে DB-তে ফ্লাশ করে। */
+    fun flushChatOnServiceStop() {
+        repo.flush(sealTurn = true, awaitDisk = true)
+    }
+
     /** টেক্সট বার্তা পাঠানো ও সক্রিয় থাকলে লাইভ সেশনে ফরওয়ার্ড করা। */
     fun sendTextMessage(text: String) {
         val clean = text.trim()
@@ -662,6 +737,7 @@ class AssistantEngine(private val app: Application) {
         repo.endTurn()
         extractAutoMemoriesAsync(clean)
         if (sessionActive && client.isReady) {
+            hasFreshUserTurnInSession = true
             client.sendUserText(clean)
         }
     }
@@ -835,18 +911,37 @@ class AssistantEngine(private val app: Application) {
     }
 
     private fun scheduleReconnect() {
-        if (reconnectJob?.isActive == true) return
+        if (!sessionActive) return
+        if (!reconnectingGuard.compareAndSet(false, true)) return
+        if (reconnectJob?.isActive == true) {
+            reconnectingGuard.set(false)
+            return
+        }
+        handoffExpiryJob?.cancel()
+        repo.flush(sealTurn = false, awaitDisk = false)
+        client.clearPendingAudio("scheduleReconnect")
         reconnectJob = scope.launch {
-            while (sessionActive && attempts < MAX_ATTEMPTS) {
-                attempts++
-                _state.value = AssistantState.CONNECTING
-                delay(minOf(1000L shl (attempts - 1), 15_000L))
-                if (!sessionActive) return@launch
-                connect()
-                val connected = withTimeoutOrNull(10_000) { _state.first { it != AssistantState.CONNECTING } }
-                if (connected != null) return@launch
+            try {
+                while (sessionActive && attempts < MAX_ATTEMPTS) {
+                    attempts++
+                    _state.value = AssistantState.CONNECTING
+                    delay(minOf(1000L shl (attempts - 1), 15_000L))
+                    if (!sessionActive) return@launch
+                    client.clearPendingAudio("reconnectAttempt_$attempts")
+                    val signal = CompletableDeferred<Boolean>()
+                    pendingReconnectSignal = signal
+                    connect()
+                    val connected = withTimeoutOrNull(10_000L) { signal.await() } == true
+                    if (pendingReconnectSignal === signal) {
+                        pendingReconnectSignal = null
+                    }
+                    if (connected) return@launch
+                }
+                if (sessionActive) stopSession(app.getString(R.string.err_reconnect))
+            } finally {
+                pendingReconnectSignal = null
+                reconnectingGuard.set(false)
             }
-            if (sessionActive) stopSession(app.getString(R.string.err_reconnect))
         }
     }
 
@@ -856,13 +951,31 @@ class AssistantEngine(private val app: Application) {
         when (e) {
             LiveEvent.Connected -> {
                 connectTimeoutJob?.cancel()
+                handoffExpiryJob?.cancel()
                 attempts = 0
-                _error.value = null
+                pendingReconnectSignal?.complete(true)
+                pendingReconnectSignal = null
+                val bufferExpired = handoffManager.isBufferExpired ||
+                    handoffManager.discardIfExpired() ||
+                    client.discardPreRollIfExpired()
+                if (bufferExpired) {
+                    handoffManager.forceDiscardBuffer()
+                    client.clearPreRoll()
+                    if (!handoffRetryBannerActive) {
+                        notifyHandoffExpiredToUser()
+                    }
+                } else {
+                    handoffRetryBannerActive = false
+                    retryNoticeClearJob?.cancel()
+                    _error.value = null
+                }
                 if (!historyInjectedForSession) {
                     historyInjectedForSession = true
+                    hasFreshUserTurnInSession = false
                     val recent = repo.getRecentHistory(store.personality.key, CONTEXT_HISTORY_LIMIT)
-                    if (recent.isNotEmpty()) {
-                        client.sendHistoryContext(recent)
+                    val filtered = VoiceModeSwitcher.filterHistoryForContext(recent, store.personality)
+                    if (filtered.isNotEmpty()) {
+                        client.sendHistoryContext(filtered)
                     }
                 }
                 val greetMode = pendingSwitchGreeting ?: pendingSessionGreeting
@@ -876,9 +989,15 @@ class AssistantEngine(private val app: Application) {
                         VoiceModeSwitcher.switchGreetingPrompt(greetMode, globalMemory.userName)
                     )
                 }
-                // setupComplete-এর পর বাফারে জমা সমস্ত প্রি-রোল ও হ্যান্ডঅফ অডিও ক্রমানুসারে ফ্লাশ করা
-                handoffManager.onSetupComplete { chunk -> client.sendAudioDirect(chunk) }
-                client.flushPreRoll()
+                // setupComplete-এর পর বাফারে জমা সমস্ত প্রি-রোল ও হ্যান্ডঅফ অডিও drop-oldest কিউতে না কেটে ক্রমানুসারে ফ্লাশ করা
+                handoffManager.onSetupCompleteBatch { batch ->
+                    if (!bufferExpired) {
+                        client.sendFlushedAudioBatch(batch)
+                    }
+                }
+                if (!bufferExpired) {
+                    client.flushPreRoll()
+                }
                 val queuedVision = pendingVisionFrame
                 val queuedVisionPrompt = pendingVisionPrompt
                 if (queuedVision != null) {
@@ -915,6 +1034,7 @@ class AssistantEngine(private val app: Application) {
             LiveEvent.Interrupted -> {
                 turnCompleteJob?.cancel()
                 VoiceLatencyTracker.onTurnInterrupted()
+                client.clearPendingAudio("interrupted")
                 player.flush()
                 dualEchoCanceller.onPlaybackFlushed()
                 smartTurnDetector.onNewTurnListening()
@@ -928,6 +1048,7 @@ class AssistantEngine(private val app: Application) {
                 if (sessionActive) _state.value = AssistantState.LISTENING
             }
             LiveEvent.TurnComplete -> {
+                repo.endTurn()
                 val spokenUserText = autoMemoryBuffer.toString().trim()
                 autoMemoryBuffer.setLength(0)
                 if (spokenUserText.isNotBlank()) {
@@ -945,7 +1066,6 @@ class AssistantEngine(private val app: Application) {
                     voiceUtteranceBuffer.setLength(0)
                     beruOutputTurnBuffer.setLength(0)
                     girlfriendOutputTurnBuffer.setLength(0)
-                    repo.endTurn()
                     lastUserActivityMs = SystemClock.elapsedRealtime()
                     if (store.personality == Personality.GIRLFRIEND) {
                         val lastUser = repo.messages.value.findLast { it.role == Role.USER }?.text
@@ -960,10 +1080,16 @@ class AssistantEngine(private val app: Application) {
                 }
             }
             is LiveEvent.InputText -> {
+                if (handoffRetryBannerActive && _error.value == RETRY_SPEAK_PROMPT_BN) {
+                    handoffRetryBannerActive = false
+                    retryNoticeClearJob?.cancel()
+                    _error.value = null
+                }
                 val nowMs = SystemClock.elapsedRealtime()
                 val allowSoftLive = store.micNoiseGateLevel == MicNoiseGateLevel.LOW ||
                     spoke || (nowMs - lastVoice <= 2_500L)
                 if (!allowSoftLive && !micNoiseGate.shouldAcceptUtterance("input_transcript")) return
+                hasFreshUserTurnInSession = true
                 beruIdleCountInSession = 0
                 lastUserActivityMs = nowMs
                 repo.stream(Role.USER, e.text)
@@ -997,10 +1123,13 @@ class AssistantEngine(private val app: Application) {
             is LiveEvent.ToolCall -> handleTools(e)
             LiveEvent.GoAway -> if (sessionActive) {
                 // সেশন নবায়ন: resumption handle দিয়ে নতুন সংযোগ।
+                repo.flush(sealTurn = false, awaitDisk = false)
                 client.close()
                 scheduleReconnect()
             }
             is LiveEvent.Closed -> if (sessionActive) {
+                pendingReconnectSignal?.complete(false)
+                client.clearPendingAudio("closed_${e.code}")
                 if (e.fatal) {
                     val msg = if (e.code in 400..499) app.getString(R.string.err_auth, e.code)
                     else app.getString(R.string.err_server_closed, e.code, e.reason)
@@ -1071,15 +1200,20 @@ class AssistantEngine(private val app: Application) {
                     spoke = true
                     lastVoice = now
                     VoiceLatencyTracker.onUserSpeechStart()
-                    // বাফার করা শেষ ~200ms ইন্টারাপ্টিং কণ্ঠ সাথে সাথে সার্ভারে পাঠানো যেন প্রথম শব্দ না কাটে
+                    // বাফার করা শেষ ~200ms ইন্টারাপ্টিং কণ্ঠ আগে পুরনো কিউ খালি করে ক্রমানুসারে পাঠানো যেন প্রথম শব্দ না কাটে
                     val interruptPreRoll = recorder.ringBuffer.readLastBytes(BARGE_IN_PREROLL_BYTES)
                     if (interruptPreRoll.size > frame.data.size && handoffManager.state == WakeWordSessionState.SESSION) {
+                        client.clearPendingAudio("barge_in")
+                        val batch = ArrayList<ByteArray>()
                         var off = 0
                         val limit = interruptPreRoll.size - frame.data.size
                         while (off < limit) {
                             val end = minOf(off + AudioRecorder.MIN_BUFFER_BYTES / 10, limit)
-                            client.sendAudioDirect(interruptPreRoll.copyOfRange(off, end))
+                            batch.add(interruptPreRoll.copyOfRange(off, end))
                             off = end
+                        }
+                        if (batch.isNotEmpty()) {
+                            client.sendFlushedAudioBatch(batch)
                         }
                     }
                     // ব্রেক না করে বর্তমান ফ্রেমটিও নিচের লাইনে সরাসরি স্ট্রিম করা
@@ -1106,17 +1240,23 @@ class AssistantEngine(private val app: Application) {
             }
             return
         }
+        // LOW মোডে প্রতিটি ফ্রেম আগেই লাইভ স্ট্রিম হয়েছে; তাই শুধু MEDIUM/HIGH গেট খুললে প্রি-রোল পাঠানো হবে (ডুপ্লিকেট রোধ)
         if (noiseDecision.justOpened && !spoke && !liveSpeakerGate.isLockActive() &&
+            store.micNoiseGateLevel != MicNoiseGateLevel.LOW &&
             handoffManager.state == WakeWordSessionState.SESSION
         ) {
             val speechPreRoll = recorder.ringBuffer.readLastBytes(CLOSE_SPEECH_PREROLL_BYTES)
             if (speechPreRoll.size > frame.data.size) {
+                val batch = ArrayList<ByteArray>()
                 var off = 0
                 val limit = speechPreRoll.size - frame.data.size
                 while (off < limit) {
                     val end = minOf(off + AudioRecorder.MIN_BUFFER_BYTES / 10, limit)
-                    client.sendAudioDirect(speechPreRoll.copyOfRange(off, end))
+                    batch.add(speechPreRoll.copyOfRange(off, end))
                     off = end
+                }
+                if (batch.isNotEmpty()) {
+                    client.sendFlushedAudioBatch(batch)
                 }
             }
         }
@@ -1229,20 +1369,30 @@ class AssistantEngine(private val app: Application) {
             val responses = e.calls.map { c ->
                 val r = try {
                     if (c.name == "switch_persona") {
-                        val rawTarget = c.args.optString("persona")
-                        val target = VoiceModeSwitcher.resolvePersonality(rawTarget)
-                        if (target == null) {
-                            JSONObject().put("ok", false).put(
-                                "error",
-                                "অজানা পারসোনা '$rawTarget'। assistant, girlfriend, root_pro, comic অথবা beru ব্যবহার করুন।"
+                        if (!hasFreshUserTurnInSession) {
+                            Log.d(
+                                "AssistantEngine",
+                                "[PersonaSwitch] Ignored stale switch_persona before fresh user input (mode=${store.personality.key})"
                             )
-                        } else if (target == store.personality) {
-                            JSONObject().put("ok", true).put("already_active", true).put("persona", target.key)
+                            JSONObject().put("ok", false)
+                                .put("ignored", true)
+                                .put("reason", "No fresh user command in current session; ignore previous history.")
                         } else {
-                            pendingPersonaSwitch = target
-                            JSONObject().put("ok", true)
-                                .put("switching_to", target.key)
-                                .put("label", target.labelBn)
+                            val rawTarget = c.args.optString("persona")
+                            val target = VoiceModeSwitcher.resolvePersonality(rawTarget)
+                            if (target == null) {
+                                JSONObject().put("ok", false).put(
+                                    "error",
+                                    "অজানা পারসোনা '$rawTarget'। assistant, girlfriend, root_pro, comic অথবা beru ব্যবহার করুন।"
+                                )
+                            } else if (target == store.personality) {
+                                JSONObject().put("ok", true).put("already_active", true).put("persona", target.key)
+                            } else {
+                                pendingPersonaSwitch = target
+                                JSONObject().put("ok", true)
+                                    .put("switching_to", target.key)
+                                    .put("label", target.labelBn)
+                            }
                         }
                     } else {
                         coordinator.execute(c.name, c.args)
@@ -1252,7 +1402,9 @@ class AssistantEngine(private val app: Application) {
                 } catch (ex: Exception) {
                     JSONObject().put("ok", false).put("error", ex.javaClass.simpleName)
                 }
-                repo.addSystem("⚙ ${c.name}: " + if (r.optBoolean("ok")) "সফল" else "ব্যর্থ — " + r.optString("error"))
+                if (!r.optBoolean("ignored", false)) {
+                    repo.addSystem("⚙ ${c.name}: " + if (r.optBoolean("ok")) "সফল" else "ব্যর্থ — " + r.optString("error"))
+                }
                 FunctionResponse(c.id, c.name, r)
             }
             client.sendToolResponses(responses)
@@ -1291,6 +1443,7 @@ class AssistantEngine(private val app: Application) {
         const val BARGE_IN_FRAMES = 4 // 160ms sustained double-talk on speaker (avoids self-cutoffs)
         const val BARGE_IN_PREROLL_BYTES = 6_400 // ~200ms replay on barge-in
         const val MAX_VISION_FRAME_BYTES = 2 * 1024 * 1024 // 2 MB JPEG safety cap
+        const val RETRY_SPEAK_PROMPT_BN = "নেটওয়ার্ক ধীর — আগের অডিও বাদ দেওয়া হয়েছে, অনুগ্রহ করে আবার বলুন।"
 
         fun beruIdleDelayMsForStreak(streak: Int): Long =
             BERU_IDLE_SCHEDULE_MS[streak.coerceIn(0, BERU_IDLE_SCHEDULE_MS.lastIndex)]

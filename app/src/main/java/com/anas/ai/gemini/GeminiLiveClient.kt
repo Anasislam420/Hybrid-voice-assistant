@@ -5,10 +5,18 @@ import android.util.Log
 import com.anas.ai.core.ChatMessage
 import com.anas.ai.core.Role
 import com.anas.ai.core.VoiceLatencyTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -17,6 +25,7 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicLong
 
 data class FunctionCall(val id: String, val name: String, val args: JSONObject)
 data class FunctionResponse(val id: String, val name: String, val response: JSONObject)
@@ -39,11 +48,33 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     private val _events = MutableSharedFlow<LiveEvent>(extraBufferCapacity = 2048, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<LiveEvent> = _events.asSharedFlow()
 
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val socketLock = Any()
+    private val connectionSeq = AtomicLong(0L)
+
     @Volatile private var socket: WebSocket? = null
     @Volatile private var socketOpen = false
     @Volatile private var ready = false
+    private var senderJob: Job? = null
+
     private val preRollLock = Any()
     private val preRollQueue = ArrayDeque<ByteArray>()
+    private var preRollStartedAtMs = 0L
+    private var preRollExpired = false
+
+    // ব্যাকপ্রেশার নিয়ন্ত্রণ: একটি সিঙ্গেল sender coroutine ফ্লাশ কিউ (ক্রমানুসারে) ও বাউন্ডেড drop-oldest লাইভ কিউ পাঠাবে
+    private val audioQueueLock = Any()
+    private val flushAudioQueue = ArrayDeque<ByteArray>()
+    private val liveAudioQueue = ArrayDeque<ByteArray>()
+    private val senderWakeSignal = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile private var sentAudioFramesTotal = 0L
+    @Volatile private var sentAudioFramesPeriod = 0L
+    @Volatile private var droppedAudioFramesTotal = 0L
+    @Volatile private var droppedAudioFramesPeriod = 0L
+    @Volatile private var connectStartNs = 0L
+    @Volatile private var wsOpenMs = -1L
+    @Volatile private var lastSummaryLogNs = 0L
 
     /** সেশন পুনরুদ্ধারের হ্যান্ডেল (GoAway/নেটওয়ার্ক বিচ্ছিন্নতার পর কনটেক্সট ধরে রাখে)। */
     @Volatile var resumptionHandle: String? = null
@@ -61,48 +92,163 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         close()
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         val req = Request.Builder().url(url).header("x-goog-api-key", apiKey).build()
-        lateinit var ws: WebSocket
-        val listener = object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (webSocket !== socket) return
-                Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame (googleSearch=$enableGoogleSearch)...")
-                webSocket.send(buildSetup(model, systemPrompt, tools, voiceName, enableGoogleSearch).toString())
-                socketOpen = true
+        synchronized(socketLock) {
+            val connId = connectionSeq.incrementAndGet()
+            connectStartNs = System.nanoTime()
+            wsOpenMs = -1L
+            lastSummaryLogNs = connectStartNs
+            sentAudioFramesPeriod = 0L
+            droppedAudioFramesPeriod = 0L
+
+            lateinit var ws: WebSocket
+            val listener = object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    val active = synchronized(socketLock) {
+                        webSocket === socket && connId == connectionSeq.get()
+                    }
+                    if (!active) return
+                    wsOpenMs = (System.nanoTime() - connectStartNs) / 1_000_000L
+                    Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame (googleSearch=$enableGoogleSearch)...")
+                    Log.d("GeminiLiveClient", "[ConnectTiming] wsOpenMs=$wsOpenMs")
+                    webSocket.send(buildSetup(model, systemPrompt, tools, voiceName, enableGoogleSearch).toString())
+                    socketOpen = true
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (isActiveSocket(webSocket, connId)) parse(text)
+                }
+
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    if (isActiveSocket(webSocket, connId)) parse(bytes.utf8())
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    if (!isActiveSocket(webSocket, connId)) return
+                    webSocket.close(1000, null)
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    val shouldHandle = synchronized(socketLock) {
+                        val match = webSocket === socket && connId == connectionSeq.get()
+                        if (match) {
+                            socket = null
+                            socketOpen = false
+                            ready = false
+                            senderJob?.cancel()
+                            senderJob = null
+                        }
+                        match
+                    }
+                    if (!shouldHandle) return
+                    clearAudioQueuesInternal("onClosed")
+                    Log.i("GeminiLiveClient", "[WebSocket] Closed: code=$code, reason=$reason")
+                    // 1008 = policy violation (সাধারণত অবৈধ কী/মডেল)
+                    _events.tryEmit(LiveEvent.Closed(code, reason, fatal = code == 1008 || code in 4000..4999))
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    val shouldHandle = synchronized(socketLock) {
+                        val match = webSocket === socket && connId == connectionSeq.get()
+                        if (match) {
+                            socket = null
+                            socketOpen = false
+                            ready = false
+                            senderJob?.cancel()
+                            senderJob = null
+                        }
+                        match
+                    }
+                    if (!shouldHandle) return
+                    clearAudioQueuesInternal("onFailure")
+                    val httpCode = response?.code
+                    Log.w("GeminiLiveClient", "[WebSocket] Failure: http=$httpCode, err=${t.message}")
+                    val fatal = httpCode != null && httpCode in 400..499 && httpCode != 429
+                    _events.tryEmit(LiveEvent.Closed(httpCode ?: -1, if (httpCode != null) "HTTP $httpCode" else t.javaClass.simpleName, fatal))
+                }
+            }
+            ws = http.newWebSocket(req, listener)
+            socket = ws
+            senderJob?.cancel()
+            senderJob = startSenderLoop(ws, connId)
+        }
+    }
+
+    private fun isActiveSocket(webSocket: WebSocket, connId: Long): Boolean =
+        webSocket === socket && connId == connectionSeq.get()
+
+    private fun startSenderLoop(ws: WebSocket, connId: Long): Job = ioScope.launch {
+        var stalledSinceNs = 0L
+        while (isActive && connId == connectionSeq.get()) {
+            if (!ready || ws !== socket) {
+                stalledSinceNs = 0L
+                senderWakeSignal.receive()
+                continue
+            }
+            val hasNext = synchronized(audioQueueLock) {
+                flushAudioQueue.isNotEmpty() || liveAudioQueue.isNotEmpty()
+            }
+            if (!hasNext) {
+                stalledSinceNs = 0L
+                maybeLogAudioSummary(ws.queueSize(), force = false)
+                senderWakeSignal.receive()
+                continue
             }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                if (webSocket === socket) parse(text)
+            val qSize = ws.queueSize()
+            if (qSize >= MAX_WS_QUEUE_BYTES) {
+                val nowNs = System.nanoTime()
+                if (stalledSinceNs == 0L) {
+                    stalledSinceNs = nowNs
+                }
+                val stalledMs = (nowNs - stalledSinceNs) / 1_000_000L
+                if (stalledMs >= STALL_CANCEL_TIMEOUT_MS) {
+                    Log.d(
+                        "GeminiLiveClient",
+                        "[AudioBackpressure] Stall timeout (${stalledMs}ms) with queueSize=$qSize bytes; cancelling socket for reconnect"
+                    )
+                    handleBackpressureStall(ws, connId)
+                    return@launch
+                }
+                maybeLogAudioSummary(qSize, force = false)
+                delay(SENDER_BACKPRESSURE_POLL_MS)
+                continue
             }
 
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-                if (webSocket === socket) parse(bytes.utf8())
+            stalledSinceNs = 0L
+            val nextFrame: ByteArray? = synchronized(audioQueueLock) {
+                when {
+                    flushAudioQueue.isNotEmpty() -> flushAudioQueue.removeFirst()
+                    liveAudioQueue.isNotEmpty() -> liveAudioQueue.removeFirst()
+                    else -> null
+                }
             }
-
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(1000, null)
-            }
-
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (webSocket !== socket) return
-                socketOpen = false
-                ready = false
-                Log.i("GeminiLiveClient", "[WebSocket] Closed: code=$code, reason=$reason")
-                // 1008 = policy violation (সাধারণত অবৈধ কী/মডেল)
-                _events.tryEmit(LiveEvent.Closed(code, reason, fatal = code == 1008 || code in 4000..4999))
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (webSocket !== socket) return
-                socketOpen = false
-                ready = false
-                val http = response?.code
-                Log.w("GeminiLiveClient", "[WebSocket] Failure: http=$http, err=${t.message}")
-                val fatal = http != null && http in 400..499 && http != 429
-                _events.tryEmit(LiveEvent.Closed(http ?: -1, if (http != null) "HTTP $http" else t.javaClass.simpleName, fatal))
+            if (nextFrame != null && ready && ws === socket && connId == connectionSeq.get()) {
+                val sent = sendAudioFrameNow(ws, nextFrame)
+                if (sent) {
+                    sentAudioFramesTotal++
+                    sentAudioFramesPeriod++
+                }
+                maybeLogAudioSummary(ws.queueSize(), force = false)
             }
         }
-        ws = http.newWebSocket(req, listener)
-        socket = ws
+    }
+
+    private fun handleBackpressureStall(ws: WebSocket, connId: Long) {
+        val shouldCancel = synchronized(socketLock) {
+            val match = ws === socket && connId == connectionSeq.get()
+            if (match) {
+                connectionSeq.incrementAndGet()
+                socket = null
+                socketOpen = false
+                ready = false
+                senderJob = null
+            }
+            match
+        }
+        if (!shouldCancel) return
+        clearAudioQueuesInternal("backpressureStall", ws.queueSize())
+        runCatching { ws.cancel() }
+        _events.tryEmit(LiveEvent.Closed(-2, "Audio queue stalled (>3s)", fatal = false))
     }
 
     internal fun buildSetup(
@@ -130,7 +276,15 @@ class GeminiLiveClient(private val http: OkHttpClient) {
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             .put("inputAudioTranscription", JSONObject())
             .put("outputAudioTranscription", JSONObject())
-            .put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
+            .put(
+                "contextWindowCompression",
+                JSONObject()
+                    .put("triggerTokens", CONTEXT_COMPRESSION_TRIGGER_TOKENS)
+                    .put(
+                        "slidingWindow",
+                        JSONObject().put("targetTokens", CONTEXT_COMPRESSION_TARGET_TOKENS),
+                    ),
+            )
             .put(
                 "sessionResumption",
                 JSONObject().apply { resumptionHandle?.let { put("handle", it) } },
@@ -162,7 +316,13 @@ class GeminiLiveClient(private val http: OkHttpClient) {
 
         if (msg.has("setupComplete")) {
             ready = true
+            senderWakeSignal.trySend(Unit)
+            val setupTotalMs = if (connectStartNs > 0L) (System.nanoTime() - connectStartNs) / 1_000_000L else -1L
             Log.i("GeminiLiveClient", "[WebSocket] setupComplete received. Ready for audio streaming.")
+            Log.d(
+                "GeminiLiveClient",
+                "[ConnectTiming] wsOpenMs=$wsOpenMs setupCompleteMs=$setupTotalMs resumed=${resumptionHandle != null}"
+            )
             _events.tryEmit(LiveEvent.Connected)
         }
         msg.optJSONObject("sessionResumptionUpdate")?.let {
@@ -170,10 +330,24 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                 it.optString("newHandle").takeIf { h -> h.isNotEmpty() }?.let { h -> resumptionHandle = h }
             }
         }
+        msg.optJSONObject("usageMetadata")?.let { u ->
+            Log.d(
+                "GeminiLiveClient",
+                "[UsageMetadata] prompt=${u.optInt("promptTokenCount", -1)} " +
+                    "cached=${u.optInt("cachedContentTokenCount", 0)} " +
+                    "response=${u.optInt("responseTokenCount", -1)} " +
+                    "tool=${u.optInt("toolUsePromptTokenCount", 0)} " +
+                    "thoughts=${u.optInt("thoughtsTokenCount", 0)} " +
+                    "total=${u.optInt("totalTokenCount", -1)}"
+            )
+        }
         if (msg.has("goAway")) _events.tryEmit(LiveEvent.GoAway)
 
         msg.optJSONObject("serverContent")?.let { sc ->
-            if (sc.optBoolean("interrupted", false)) _events.tryEmit(LiveEvent.Interrupted)
+            if (sc.optBoolean("interrupted", false)) {
+                clearAudioQueuesInternal("serverInterrupted", socket?.queueSize() ?: 0L)
+                _events.tryEmit(LiveEvent.Interrupted)
+            }
             sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { parts ->
                 for (i in 0 until parts.length()) {
                     val inline = parts.getJSONObject(i).optJSONObject("inlineData") ?: continue
@@ -198,6 +372,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
             }
             if (sc.optBoolean("turnComplete", false)) {
                 VoiceLatencyTracker.onServerTurnComplete()
+                maybeLogAudioSummary(socket?.queueSize() ?: 0L, force = true)
                 _events.tryEmit(LiveEvent.TurnComplete)
             }
         }
@@ -213,51 +388,148 @@ class GeminiLiveClient(private val http: OkHttpClient) {
 
     fun sendAudio(pcm16k: ByteArray) {
         if (pcm16k.isEmpty()) return
-        val ws = socket ?: return
+        if (socket == null) return
         if (!ready) {
+            val nowMs = monotonicMs()
             synchronized(preRollLock) {
-                if (preRollQueue.size >= MAX_PRE_ROLL_FRAMES) {
-                    preRollQueue.removeFirst()
+                if (preRollExpired) return
+                if (preRollStartedAtMs == 0L) {
+                    preRollStartedAtMs = nowMs
+                } else if (nowMs - preRollStartedAtMs > PRE_ROLL_TTL_MS) {
+                    preRollQueue.clear()
+                    preRollStartedAtMs = 0L
+                    preRollExpired = true
+                    return
                 }
-                preRollQueue.addLast(pcm16k)
+                // ৪ সেকেন্ডের মধ্যে চলমান বাক্যের মাঝখান থেকে অডিও কাটা না পড়তে MAX_PRE_ROLL_FRAMES (~4s) ধারণ করে
+                if (preRollQueue.size < MAX_PRE_ROLL_FRAMES) {
+                    preRollQueue.addLast(pcm16k)
+                }
             }
             return
         }
-        flushPreRoll(ws)
-        sendAudioFrame(ws, pcm16k)
+        flushPreRoll()
+        enqueueLiveAudioFrame(pcm16k)
     }
 
-    /** setupComplete হওয়ার পর প্রি-রোল কিউতে থাকা ফ্রেমগুলো ক্রমানুসারে ফ্লাশ করে। */
+    /** ৪ সেকেন্ড পেরোলে পুরো pre-roll বাফার বাতিল করে (ফিরে পাওয়া boolean বলে দেয় বাতিল হলো কি না)। */
+    fun discardPreRollIfExpired(nowMs: Long = monotonicMs()): Boolean = synchronized(preRollLock) {
+        if (preRollExpired) return true
+        val started = preRollStartedAtMs
+        if (started > 0L && (nowMs - started) > PRE_ROLL_TTL_MS) {
+            preRollQueue.clear()
+            preRollStartedAtMs = 0L
+            preRollExpired = true
+            return true
+        }
+        false
+    }
+
+    fun clearPreRoll() {
+        synchronized(preRollLock) {
+            preRollQueue.clear()
+            preRollStartedAtMs = 0L
+            preRollExpired = false
+        }
+    }
+
+    /** setupComplete হওয়ার পর প্রি-রোল কিউতে থাকা ফ্রেমগুলো drop-oldest কিউতে না কেটে ফ্লাশ করে। */
     fun flushPreRoll() {
-        val ws = socket ?: return
-        if (!ready) return
-        flushPreRoll(ws)
-    }
-
-    /** setupComplete হওয়ার পর সরাসরি WebSocket-এ একটি PCM16 ফ্রেম পাঠায়। */
-    fun sendAudioDirect(pcm16k: ByteArray) {
-        if (pcm16k.isEmpty() || !ready) return
-        val ws = socket ?: return
-        sendAudioFrame(ws, pcm16k)
-    }
-
-    private fun flushPreRoll(ws: WebSocket) {
+        if (socket == null || !ready) return
         val frames: List<ByteArray> = synchronized(preRollLock) {
+            if (preRollExpired || discardPreRollIfExpired()) {
+                preRollQueue.clear()
+                return
+            }
             if (preRollQueue.isEmpty()) return
             val copy = preRollQueue.toList()
             preRollQueue.clear()
+            preRollStartedAtMs = 0L
             copy
         }
         Log.i("GeminiLiveClient", "[PreRoll] Flushing ${frames.size} queued audio frames after setupComplete")
-        frames.forEach { sendAudioFrame(ws, it) }
+        sendFlushedAudioBatch(frames)
     }
 
-    private fun sendAudioFrame(ws: WebSocket, pcm16k: ByteArray) {
+    /**
+     * হ্যান্ডঅফ বা প্রি-রোল ফ্লাশ করা অডিওগুলো ক্রম ঠিক রেখে ফ্লাশ-কিউতে দেয়,
+     * যেন ২৫-ফ্রেমের drop-oldest লাইভ কিউতে এগুলো কাটা না পড়ে।
+     */
+    fun sendFlushedAudioBatch(frames: List<ByteArray>) {
+        if (frames.isEmpty() || !ready || socket == null) return
+        synchronized(audioQueueLock) {
+            frames.forEach { f ->
+                if (f.isNotEmpty()) flushAudioQueue.addLast(f)
+            }
+        }
+        senderWakeSignal.trySend(Unit)
+    }
+
+    /** setupComplete হওয়ার পর লাইভ মাইক ফ্রেম bounded drop-oldest কিউতে পাঠায়। */
+    fun sendAudioDirect(pcm16k: ByteArray) {
+        if (pcm16k.isEmpty() || !ready || socket == null) return
+        enqueueLiveAudioFrame(pcm16k)
+    }
+
+    private fun enqueueLiveAudioFrame(pcm16k: ByteArray) {
+        synchronized(audioQueueLock) {
+            if (liveAudioQueue.size >= MAX_AUDIO_QUEUE_FRAMES) {
+                liveAudioQueue.removeFirst()
+                droppedAudioFramesTotal++
+                droppedAudioFramesPeriod++
+            }
+            liveAudioQueue.addLast(pcm16k)
+        }
+        senderWakeSignal.trySend(Unit)
+    }
+
+    /** reconnect, stop ও interrupt-এ জমে থাকা পুরনো অডিও কিউ খালি করে। */
+    fun clearPendingAudio(reason: String = "manual") {
+        clearAudioQueuesInternal(reason, socket?.queueSize() ?: 0L)
+    }
+
+    private fun clearAudioQueuesInternal(reason: String, wsQueueSize: Long = 0L) {
+        val clearedCount: Int
+        synchronized(audioQueueLock) {
+            clearedCount = flushAudioQueue.size + liveAudioQueue.size
+            flushAudioQueue.clear()
+            liveAudioQueue.clear()
+        }
+        clearPreRoll()
+        if (clearedCount > 0 || droppedAudioFramesPeriod > 0) {
+            Log.d(
+                "GeminiLiveClient",
+                "[AudioStats] Cleared queues (reason=$reason, cleared=$clearedCount, wsQueueBytes=$wsQueueSize, droppedTotal=$droppedAudioFramesTotal)"
+            )
+        }
+    }
+
+    private fun maybeLogAudioSummary(wsQueueSize: Long, force: Boolean) {
+        val nowNs = System.nanoTime()
+        val elapsedMs = (nowNs - lastSummaryLogNs) / 1_000_000L
+        if (!force && elapsedMs < AUDIO_SUMMARY_LOG_INTERVAL_MS) return
+        if (!force && sentAudioFramesPeriod == 0L && droppedAudioFramesPeriod == 0L && wsQueueSize == 0L) return
+        val localSizes = synchronized(audioQueueLock) { liveAudioQueue.size to flushAudioQueue.size }
+        val sentPeriod = sentAudioFramesPeriod
+        val droppedPeriod = droppedAudioFramesPeriod
+        sentAudioFramesPeriod = 0L
+        droppedAudioFramesPeriod = 0L
+        lastSummaryLogNs = nowNs
+        Log.d(
+            "GeminiLiveClient",
+            "[AudioStats] queueSize=$wsQueueSize liveQ=${localSizes.first}/$MAX_AUDIO_QUEUE_FRAMES " +
+                "flushQ=${localSizes.second} sentPeriod=$sentPeriod droppedPeriod=$droppedPeriod droppedTotal=$droppedAudioFramesTotal"
+        )
+    }
+
+    private fun sendAudioFrameNow(ws: WebSocket, pcm16k: ByteArray): Boolean {
         val b64 = Base64.encodeToString(pcm16k, Base64.NO_WRAP)
         // Streamlined JSON construction avoiding 3 nested JSONObject allocations per 40ms frame
         val json = "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"$b64\"}}}"
-        ws.send(json)
+        return ws.send(json)
     }
+
+    private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L
 
     /** সক্রিয় লাইভ সেশনে JPEG ইমেজ/ভিডিও ফ্রেম পাঠায় (Gemini Live `realtimeInput.video` ও `mediaChunks`-সমঞ্জস)। */
     fun sendImageFrame(jpegBytes: ByteArray): Boolean {
@@ -356,16 +628,38 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     }
 
     fun close() {
-        socketOpen = false
-        ready = false
-        synchronized(preRollLock) { preRollQueue.clear() }
-        val s = socket
-        socket = null
-        s?.close(1000, "client closing")
+        val oldSocket: WebSocket?
+        val oldQueueSize: Long
+        synchronized(socketLock) {
+            connectionSeq.incrementAndGet()
+            socketOpen = false
+            ready = false
+            oldSocket = socket
+            socket = null
+            oldQueueSize = oldSocket?.queueSize() ?: 0L
+            senderJob?.cancel()
+            senderJob = null
+        }
+        clearAudioQueuesInternal("clientClose", oldQueueSize)
+        oldSocket?.close(1000, "client closing")
     }
 
     companion object {
         private const val MAX_PRE_ROLL_FRAMES = 100 // ~4 seconds at 40ms per frame
+        private const val PRE_ROLL_TTL_MS = 4_000L
+        const val MAX_AUDIO_QUEUE_FRAMES = 25 // ~1 second at 40ms per frame (drop-oldest)
+        const val MAX_WS_QUEUE_BYTES = 64L * 1024L // 64 KB OkHttp backpressure threshold
+        const val STALL_CANCEL_TIMEOUT_MS = 3_000L // টানা ৩ সেকেন্ড সীমার ওপরে থাকলে cancel()
+        private const val SENDER_BACKPRESSURE_POLL_MS = 20L
+        private const val AUDIO_SUMMARY_LOG_INTERVAL_MS = 2_000L
+
+        // কনটেক্সট কম্প্রেশন বেসলাইন ও সমন্বিত মান:
+        // SystemPromptBuilder (~4.5k-6.8k chars) + ToolDispatcher 37 টুলস (~13k chars) + Memory/20-turn history ≈ 6.5k-10.5k টোকেন।
+        // তাই 16000/8000 এর বদলে 32000/16000 রাখা হয়েছে যেন বারবার কম্প্রেশন লেটেন্সি স্পাইক না হয়।
+        const val INITIAL_COMPRESSION_TRIGGER_TOKENS = 16_000L
+        const val INITIAL_COMPRESSION_TARGET_TOKENS = 8_000L
+        const val CONTEXT_COMPRESSION_TRIGGER_TOKENS = 32_000L
+        const val CONTEXT_COMPRESSION_TARGET_TOKENS = 16_000L
         private val SILENCE_FRAME_JSON: String by lazy {
             val zeros = Base64.encodeToString(ByteArray(1280), Base64.NO_WRAP)
             "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"$zeros\"}}}"

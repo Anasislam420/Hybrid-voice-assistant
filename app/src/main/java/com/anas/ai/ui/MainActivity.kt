@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity() {
     private var beruOverlayDismissedByBack = false
     private var lastObservedPersonality: Personality? = null
     private var lastShownAnnouncement: String? = null
+    private var lastMoodRenderedKey: Pair<Personality, String?>? = null
 
     private val clockHandler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
@@ -315,8 +316,20 @@ class MainActivity : AppCompatActivity() {
                 }
                 launch {
                     vm.messages.collect { list ->
-                        adapter.submitList(list)
-                        updateMoodCard(list.lastOrNull { it.role == Role.USER }?.text)
+                        val lastUserText = list.lastOrNull { it.role == Role.USER }?.text
+                        val renderUi = {
+                            adapter.submitList(list)
+                            val moodKey = vm.engine.store.personality to lastUserText
+                            if (moodKey != lastMoodRenderedKey) {
+                                lastMoodRenderedKey = moodKey
+                                updateMoodCard(lastUserText)
+                            }
+                        }
+                        if (Looper.myLooper() == Looper.getMainLooper()) {
+                            renderUi()
+                        } else {
+                            runOnUiThread { renderUi() }
+                        }
                     }
                 }
                 launch {
@@ -417,6 +430,9 @@ class MainActivity : AppCompatActivity() {
             items = listOf(
                 SidebarEntry("settings", "সেটিংস", R.drawable.ic_glass_settings, "settings preferences") {
                     GlassScreenRouter.openSettings(this)
+                },
+                SidebarEntry("gaming_zone", "গেমিং জোন", R.drawable.ic_glass_bolt, "gaming zone ludo game play") {
+                    GlassScreenRouter.openGamingZone(this)
                 },
                 SidebarEntry("voice", "ভয়েস ও ওয়েক-ওয়ার্ড", R.drawable.ic_glass_mic, "voice wake word hey anas") {
                     GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_VOICE)

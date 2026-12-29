@@ -116,6 +116,19 @@ object VoiceModeSwitcher {
         }
     }
 
+    /**
+     * Gemini-তে কনটেক্সট হিস্ট্রি পাঠানোর আগে অন্য মোডে সুইচ করার পুরনো ইউজার কমান্ডগুলো বাদ দেয়,
+     * যাতে আগের মোডে ফিরে এলে AI আবার নিজে থেকে অটো-সুইচ না করে (UI চ্যাট হিস্ট্রি অপরিবর্তিত থাকে)।
+     */
+    fun filterHistoryForContext(
+        messages: List<ChatMessage>,
+        currentMode: Personality
+    ): List<ChatMessage> = messages.filterNot { msg ->
+        if (msg.role != Role.USER) return@filterNot false
+        val target = detectTargetMode(msg.text)
+        target != null && target != currentMode
+    }
+
     private fun hasAnyNameWithAction(text: String, names: List<String>): Boolean {
         if (names.none { text.contains(it) }) return false
         return ACTION_VERBS.any { text.contains(it) }
