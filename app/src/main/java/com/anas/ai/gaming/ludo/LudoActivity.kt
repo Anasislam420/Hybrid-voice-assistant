@@ -11,8 +11,10 @@ import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
@@ -20,7 +22,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
@@ -30,6 +31,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.anas.ai.AnasApp
 import com.anas.ai.core.AssistantState
@@ -40,15 +43,19 @@ import com.anas.ai.ui.design.PersonalityAvatarHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 
 /**
- * ANAS AI লুডো গেম স্ক্রিন (রেফারেন্স ছবি অনুযায়ী রয়াল-ব্লু ও সোনালি ক্লাসিক রিডিজাইন)।
+ * ANAS AI লুডো গেম স্ক্রিন — স্থির (No-ScrollView) রয়াল-ব্লু ও সোনালি ক্লাসিক লেআউট।
  *
- * - নিয়ম (`LudoRulesEngine`), AI চাল (`LudoAiEngine`), ডাইনামিক Gemini Live আড্ডা (`LudoLiveVoiceEngine`),
- *   আলাদা গেম চ্যাট হিস্ট্রি ও সেভ লজিক (`LudoStorage`) অপরিবর্তিত রাখা হয়েছে।
- * - প্রতি কোণে ছবি/অ্যাভাটার ও ছক্কার ঘর (শুধু যার দান, তার ঘরেই ছক্কা ও সোনালি আভা)।
- * - আলাদা "ছক্কা" বোতাম নেই — মানুষ সরাসরি নিজের ছক্কায় ট্যাপ করে চালবে।
+ * সমাধান:
+ * - ScrollView সম্পূর্ণ সরানো হয়েছে; WindowInsets দিয়ে সিস্টেম নেভিগেশন বারের নিচে কিছু ঢাকা পড়ে না।
+ * - সব প্লেয়ার প্যানেল সমান ও নির্দিষ্ট উচ্চতার, top-aligned; খালি আসন INVISIBLE (GONE নয়)।
+ * - বর্গাকার বোর্ড প্রায় পুরো প্রস্থ জুড়ে (দুপাশে ৪dp), ছোট ফোনে আগে ফাঁকা জায়গা ও প্যানেল ছোট হয়।
+ * - মানুষ খেলোয়াড় কখনো কথার জন্য আটকাবে না (শুধু গুটি/ছক্কার অ্যানিমেশনটুকু ছাড়া)।
+ * - AI-এর দানে স্বাধীন সর্বোচ্চ ৩ সেকেন্ড অপেক্ষা (`aiTurnSeq` দিয়ে ডাবল চাল অসম্ভব)।
+ *   সময় পেরোলেও চলতি কথা কাটে না — খেলা স্বাভাবিকভাবে এগিয়ে যায়।
  */
 class LudoActivity : AppCompatActivity() {
 
@@ -61,6 +68,7 @@ class LudoActivity : AppCompatActivity() {
     private lateinit var soundManager: LudoSoundManager
     private lateinit var animController: LudoAnimationController
 
+    private lateinit var rootColumn: LinearLayout
     private lateinit var boardView: LudoBoardView
     private lateinit var confettiView: LudoConfettiView
     private lateinit var tvOfflineBanner: TextView
@@ -79,11 +87,11 @@ class LudoActivity : AppCompatActivity() {
     private var gameState: LudoGameState? = null
     private var aiTurnJob: Job? = null
     private var postMoveJob: Job? = null
+    private val aiTurnSeq = AtomicLong(0L)
     private var pausedWakeWordByGame = false
     private var isRollingAnim = false
+    private var isCompactScreen = false
     private var liveBadgeLabel: String = "প্রস্তুত"
-    private var lastSpeechSpeaker: String = ""
-    private var lastSpeechColor: Int = 0xFF1A963A.toInt()
     private var lastSpeechText: String = "ছক্কায় ট্যাপ করে খেলা শুরু করুন!"
 
     private val micPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -140,7 +148,6 @@ class LudoActivity : AppCompatActivity() {
                 } else {
                     if (::btnSkipSpeech.isInitialized) btnSkipSpeech.visibility = View.GONE
                 }
-                gameState?.let { renderGameState(it) }
             }
         )
 
@@ -149,7 +156,6 @@ class LudoActivity : AppCompatActivity() {
                 if (::btnSkipSpeech.isInitialized) {
                     btnSkipSpeech.visibility = if (busy && !liveVoice.isMicActive()) View.VISIBLE else View.GONE
                 }
-                gameState?.let { renderGameState(it) }
             }
         }
 
@@ -187,8 +193,7 @@ class LudoActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        aiTurnJob?.cancel()
-        postMoveJob?.cancel()
+        cancelAllTurnTimers()
         if (::animController.isInitialized) animController.cancelAll()
         if (::soundManager.isInitialized) {
             soundManager.duckedForAiSpeech = false
@@ -204,8 +209,7 @@ class LudoActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         stopMicPulse()
-        aiTurnJob?.cancel()
-        postMoveJob?.cancel()
+        cancelAllTurnTimers()
         if (::confettiView.isInitialized) confettiView.stop()
         if (::animController.isInitialized) animController.cancelAll()
         if (::soundManager.isInitialized) soundManager.release()
@@ -220,164 +224,143 @@ class LudoActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun cancelAllTurnTimers() {
+        aiTurnSeq.incrementAndGet()
+        aiTurnJob?.cancel()
+        aiTurnJob = null
+        postMoveJob?.cancel()
+        postMoveJob = null
+    }
+
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun dpf(v: Float): Float = v * resources.displayMetrics.density
 
     private fun buildContentView(): View {
         val dm = resources.displayMetrics
+        val density = dm.density
+        val heightDp = dm.heightPixels / density
+        isCompactScreen = heightDp < 720f
+
         val outer = FrameLayout(this).apply {
             background = LudoRoyalBackgroundDrawable()
-            fitsSystemWindows = true
         }
 
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-        }
-        val root = LinearLayout(this).apply {
+        // স্থির (No ScrollView) ফুল-স্ক্রিন কলাম — System Bars ইনসেট নিরাপদ
+        rootColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(12), dp(10), dp(12), dp(14))
+            setPadding(dp(4), dp(if (isCompactScreen) 4 else 8), dp(4), dp(if (isCompactScreen) 6 else 10))
         }
 
-        // ১. উপরের ৩টি নেভি-সোনালি পিল (বামে ব্যাক, মাঝে লুডো জোন, ডানে সেটিংস)
+        ViewCompat.setOnApplyWindowInsetsListener(outer) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val padTop = bars.top + dp(if (isCompactScreen) 4 else 6)
+            val padBot = bars.bottom + dp(if (isCompactScreen) 6 else 10)
+            rootColumn.setPadding(bars.left + dp(4), padTop, bars.right + dp(4), padBot)
+            recalcFixedBoardSize(bars.top + bars.bottom + bars.left + bars.right, bars.left + bars.right, bars.top + bars.bottom)
+            insets
+        }
+
+        val headerH = dp(if (isCompactScreen) 38 else 42)
+        val panelH = dp(if (isCompactScreen) 74 else 84)
+        val rowGap = dp(if (isCompactScreen) 4 else 6)
+        val speechH = dp(if (isCompactScreen) 48 else 54)
+        val bottomBarH = dp(if (isCompactScreen) 50 else 56)
+
+        // ১. হেডার (৩টি নেভি-সোনালি পিল)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), 0, dp(6), 0)
         }
-        val btnBack = makeNavyGoldPill("←", minW = dp(64), minH = dp(42), textSp = 17f) {
+        val btnBack = makeNavyGoldPill("←", minW = dp(58), minH = headerH, textSp = 17f) {
             soundManager.play(LudoSoundEffect.BUTTON_CLICK)
             GlassNavHelper.finishWithTransition(this)
         }
-        val titlePill = makeNavyGoldPill("লুডো জোন", minW = dp(116), minH = dp(42), textSp = 15f) {
+        val titlePill = makeNavyGoldPill("লুডো জোন", minW = dp(112), minH = headerH, textSp = 14.5f) {
             soundManager.play(LudoSoundEffect.BUTTON_CLICK)
             Toast.makeText(this, "লাইভ স্ট্যাটাস: $liveBadgeLabel", Toast.LENGTH_SHORT).show()
         }
-        val btnSettings = makeNavyGoldPill("⚙", minW = dp(64), minH = dp(42), textSp = 17f) {
+        val btnSettings = makeNavyGoldPill("⚙", minW = dp(58), minH = headerH, textSp = 17f) {
             soundManager.play(LudoSoundEffect.BUTTON_CLICK)
             showSettingsMenuDialog()
         }
-        header.addView(btnBack)
+        header.addView(btnBack, LinearLayout.LayoutParams(-2, headerH))
         header.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-        header.addView(titlePill)
+        header.addView(titlePill, LinearLayout.LayoutParams(-2, headerH))
         header.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-        header.addView(btnSettings)
-        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+        header.addView(btnSettings, LinearLayout.LayoutParams(-2, headerH))
+        rootColumn.addView(header, LinearLayout.LayoutParams(-1, headerH))
 
-        // মাইক খোলা থাকার স্পষ্ট লাল লাইভ ব্যানার (ডিফল্টে লুকানো)
-        micLiveBanner = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            background = GradientDrawable().apply {
-                setColor(0xFFDC2626.toInt())
-                cornerRadius = dpf(14f)
-                setStroke(dp(1), 0xB3FFFFFF.toInt())
-            }
-            visibility = View.GONE
-            setOnClickListener { liveVoice.stopMic() }
-        }
-        micLiveDot = TextView(this).apply {
-            text = "●"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setPadding(0, 0, dp(8), 0)
-        }
-        val tvMicLiveLabel = TextView(this).apply {
-            text = "মাইক খোলা — কথা বলুন (শেষ হলে নিজে বন্ধ হবে)"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        AnasTheme.applyBengaliSafeTypography(tvMicLiveLabel, 1.12f)
-        val tvMicStop = TextView(this).apply {
-            text = "বন্ধ"
-            setTextColor(0xFFDC2626.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(dp(9), dp(3), dp(9), dp(3))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dpf(10f)
-            }
-        }
-        micLiveBanner.addView(micLiveDot)
-        micLiveBanner.addView(tvMicLiveLabel, LinearLayout.LayoutParams(0, -2, 1f))
-        micLiveBanner.addView(tvMicStop, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-        root.addView(micLiveBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-
-        // অফলাইন বার্তা ব্যানার
+        // অফলাইন বার্তা (স্থির ছোট ফ্লোটিং স্ট্রিপ হিসেবে বোর্ডের ওপর নয়, হেডারের নিচে GONE/VISIBLE)
         tvOfflineBanner = TextView(this).apply {
             text = "ইন্টারনেট নেই — লাইভ আড্ডা বন্ধ, তবে খেলা স্বাভাবিকভাবে চলবে।"
             setTextColor(0xFFFDE68A.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(4), dp(10), dp(4))
             background = GradientDrawable().apply {
-                setColor(0x990A1D47.toInt())
-                cornerRadius = dpf(12f)
+                setColor(0xB30A1D47.toInt())
+                cornerRadius = dpf(10f)
             }
             visibility = View.GONE
         }
-        root.addView(tvOfflineBanner, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
-        // ২. উপরের ২ কোণের প্লেয়ার প্যানেল (সবুজ ও হলুদ)
+        // ২. উপরের ২ কোণের প্লেয়ার প্যানেল (সবুজ ও হলুদ — নির্দিষ্ট উচ্চতা, top-aligned)
         topPanelsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            clipChildren = false
-            clipToPadding = false
+            gravity = Gravity.TOP
+            setPadding(dp(4), 0, dp(4), 0)
         }
-        root.addView(topPanelsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        rootColumn.addView(topPanelsRow, LinearLayout.LayoutParams(-1, panelH).apply { topMargin = rowGap })
 
-        // ৩. সোনালি ফ্রেমের ক্লাসিক বোর্ড (ছোট ও বড় স্ক্রিনে নিরাপদ সাইজ)
-        val boardMaxByW = dm.widthPixels - dp(24)
-        val boardMaxByH = (dm.heightPixels * 0.50f).toInt()
-        val boardPx = min(boardMaxByW, boardMaxByH).coerceAtLeast(dp(240))
+        // ৩. বর্গাকার ক্লাসিক বোর্ড (প্রস্থ প্রায় পুরো স্ক্রিন, দুপাশে ৪dp)
+        val initialBoardPx = computeBoardSize(dm.widthPixels, dm.heightPixels, 0, dp(48) + dp(24))
         boardView = LudoBoardView(this).apply {
             onTokenTapped = { tokenId -> handleHumanTokenTap(tokenId) }
             onInvalidTokenTapped = { soundManager.play(LudoSoundEffect.INVALID_MOVE) }
         }
-        root.addView(
+        rootColumn.addView(
             boardView,
-            LinearLayout.LayoutParams(boardPx, boardPx).apply {
-                topMargin = dp(8)
+            LinearLayout.LayoutParams(initialBoardPx, initialBoardPx).apply {
+                topMargin = rowGap
                 gravity = Gravity.CENTER_HORIZONTAL
             }
         )
 
-        // ৪. নিচের ২ কোণের প্লেয়ার প্যানেল (লাল ও নীল)
+        // ৪. নিচের ২ কোণের প্লেয়ার প্যানেল (লাল ও নীল — নির্দিষ্ট উচ্চতা, top-aligned)
         bottomPanelsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            clipChildren = false
-            clipToPadding = false
+            gravity = Gravity.TOP
+            setPadding(dp(4), 0, dp(4), 0)
         }
-        root.addView(bottomPanelsRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        rootColumn.addView(bottomPanelsRow, LinearLayout.LayoutParams(-1, panelH).apply { topMargin = rowGap })
 
-        // ৫. একক সাদা স্পিচ বাবল + "কথা স্কিপ" বোতাম
+        // ৫. স্পিচ বাবল সারি (২ লাইনের জায়গা আগে থেকেই নির্ধারিত; "কথা স্কিপ" শুধু AI বলার সময়)
         val speechRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), 0)
         }
         tvSpeechBubble = TextView(this).apply {
             text = lastSpeechText
             setTextColor(0xFF1C2140.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.6f)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompactScreen) 11.8f else 12.4f)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            gravity = Gravity.CENTER_VERTICAL
             maxLines = 2
+            minLines = 2
+            ellipsize = TextUtils.TruncateAt.END
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
-                cornerRadius = dpf(20f)
+                cornerRadius = dpf(16f)
             }
-            elevation = dpf(3f)
             setOnClickListener {
                 soundManager.play(LudoSoundEffect.BUTTON_CLICK)
                 showGameChatHistoryDialog()
             }
         }
-        AnasTheme.applyBengaliSafeTypography(tvSpeechBubble, 1.15f)
-        btnSkipSpeech = makeNavyGoldPill("কথা স্কিপ", minW = dp(78), minH = dp(38), textSp = 11f) {
+        AnasTheme.applyBengaliSafeTypography(tvSpeechBubble, 1.10f)
+        btnSkipSpeech = makeNavyGoldPill("কথা স্কিপ", minW = dp(74), minH = dp(38), textSp = 11f) {
             soundManager.play(LudoSoundEffect.BUTTON_CLICK)
             liveVoice.skipCurrentSpeech()
             btnSkipSpeech.visibility = View.GONE
@@ -388,36 +371,26 @@ class LudoActivity : AppCompatActivity() {
         }.apply {
             visibility = View.GONE
         }
-        speechRow.addView(tvSpeechBubble, LinearLayout.LayoutParams(0, -2, 1f))
+        speechRow.addView(tvSpeechBubble, LinearLayout.LayoutParams(0, speechH, 1f))
         speechRow.addView(btnSkipSpeech, LinearLayout.LayoutParams(-2, dp(38)).apply { marginStart = dp(6) })
-        root.addView(speechRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        rootColumn.addView(speechRow, LinearLayout.LayoutParams(-1, speechH).apply { topMargin = rowGap })
 
-        // স্পেসার যাতে নিচের ৩টি বাটন বড় স্ক্রিনে সুন্দরভাবে নিচে বসে
-        root.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
+        // স্পেসার (সব স্ক্রিনে নিচের বার স্থিরভাবে নিচে রাখার জন্য)
+        rootColumn.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
 
-        // ৬. নিচের ৩টি নেভি-সোনালি পিল (ভয়েস, খোঁচা, মাইক)
+        // ৬. নিচের স্থির বোতাম বার: ভয়েস অন/অফ | বড় মাইক (মাঝখানে) | খোঁচা
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), 0, dp(6), 0)
         }
-        btnVoiceToggle = makeNavyGoldPill("ভয়েস: অন", minW = dp(96), minH = dp(42), textSp = 12.5f) {
+        btnVoiceToggle = makeNavyGoldPill("ভয়েস: অন", minW = dp(86), minH = dp(42), textSp = 12f) {
             soundManager.play(LudoSoundEffect.BUTTON_CLICK)
             storage.voiceEnabled = !storage.voiceEnabled
             if (!storage.voiceEnabled) liveVoice.onVoiceMuted()
             refreshControlLabels()
         }
-        btnBanterToggle = makeNavyGoldPill("খোঁচা: হালকা", minW = dp(104), minH = dp(42), textSp = 12.5f) {
-            soundManager.play(LudoSoundEffect.BUTTON_CLICK)
-            val next = when (storage.banterLevel) {
-                BanterLevel.OFF -> BanterLevel.LIGHT
-                BanterLevel.LIGHT -> BanterLevel.SPICY
-                BanterLevel.SPICY -> BanterLevel.OFF
-            }
-            storage.banterLevel = next
-            if (next == BanterLevel.OFF) liveVoice.onVoiceMuted()
-            refreshControlLabels()
-        }
-        btnPushToTalk = makeNavyGoldPill("মাইক: বন্ধ", minW = dp(98), minH = dp(42), textSp = 12.5f) {
+        btnPushToTalk = makeNavyGoldPill("🎙 মাইক", minW = dp(104), minH = bottomBarH, textSp = 14f) {
             soundManager.play(LudoSoundEffect.BUTTON_CLICK)
             if (liveVoice.isMicActive()) {
                 liveVoice.stopMic()
@@ -429,20 +402,78 @@ class LudoActivity : AppCompatActivity() {
                 micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
-        listOf(btnVoiceToggle, btnBanterToggle, btnPushToTalk).forEachIndexed { idx, v ->
-            bottomBar.addView(
-                v,
-                LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                    marginEnd = if (idx < 2) dp(8) else 0
-                }
-            )
+        btnBanterToggle = makeNavyGoldPill("খোঁচা: হালকা", minW = dp(88), minH = dp(42), textSp = 12f) {
+            soundManager.play(LudoSoundEffect.BUTTON_CLICK)
+            val next = when (storage.banterLevel) {
+                BanterLevel.OFF -> BanterLevel.LIGHT
+                BanterLevel.LIGHT -> BanterLevel.SPICY
+                BanterLevel.SPICY -> BanterLevel.OFF
+            }
+            storage.banterLevel = next
+            if (next == BanterLevel.OFF) liveVoice.onVoiceMuted()
+            refreshControlLabels()
         }
-        root.addView(bottomBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        bottomBar.addView(btnVoiceToggle, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) })
+        bottomBar.addView(btnPushToTalk, LinearLayout.LayoutParams(0, bottomBarH, 1.32f).apply { marginEnd = dp(8) })
+        bottomBar.addView(btnBanterToggle, LinearLayout.LayoutParams(0, dp(42), 1f))
+        rootColumn.addView(bottomBar, LinearLayout.LayoutParams(-1, bottomBarH).apply { topMargin = rowGap })
 
-        scroll.addView(root)
-        outer.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        outer.addView(rootColumn, FrameLayout.LayoutParams(-1, -1))
 
-        // জয়ের কনফেটি ওভারলে (ইভেন্ট ব্লক করে না)
+        // মাইক খোলা থাকার ওভারলে ব্যানার (লেআউট না লাফিয়ে উপরের অংশে ভাসে)
+        micLiveBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = GradientDrawable().apply {
+                setColor(0xF0DC2626.toInt())
+                cornerRadius = dpf(14f)
+                setStroke(dp(1.5f.toInt()), 0xFFFDE047.toInt())
+            }
+            visibility = View.GONE
+            elevation = dpf(10f)
+            setOnClickListener { liveVoice.stopMic() }
+        }
+        micLiveDot = TextView(this).apply {
+            text = "●"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(0, 0, dp(8), 0)
+        }
+        val tvMicLiveLabel = TextView(this).apply {
+            text = "মাইক খোলা — কথা বলুন"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val tvMicStop = TextView(this).apply {
+            text = "বন্ধ"
+            setTextColor(0xFFDC2626.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dpf(10f)
+            }
+        }
+        micLiveBanner.addView(micLiveDot)
+        micLiveBanner.addView(tvMicLiveLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        micLiveBanner.addView(tvMicStop, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        outer.addView(
+            micLiveBanner,
+            FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
+                setMargins(dp(10), dp(54), dp(10), 0)
+            }
+        )
+
+        outer.addView(
+            tvOfflineBanner,
+            FrameLayout.LayoutParams(-1, dp(24), Gravity.TOP).apply {
+                setMargins(dp(14), dp(48), dp(14), 0)
+            }
+        )
+
         confettiView = LudoConfettiView(this).apply {
             visibility = View.GONE
             isClickable = false
@@ -450,6 +481,31 @@ class LudoActivity : AppCompatActivity() {
         }
         outer.addView(confettiView, FrameLayout.LayoutParams(-1, -1))
         return outer
+    }
+
+    private fun computeBoardSize(screenW: Int, screenH: Int, horizInsets: Int, vertInsets: Int): Int {
+        val headerH = dp(if (isCompactScreen) 38 else 42)
+        val panelH = dp(if (isCompactScreen) 74 else 84)
+        val rowGap = dp(if (isCompactScreen) 4 else 6)
+        val speechH = dp(if (isCompactScreen) 48 else 54)
+        val bottomBarH = dp(if (isCompactScreen) 50 else 56)
+        val padV = dp(if (isCompactScreen) 10 else 16)
+        val fixedOtherH = headerH + panelH * 2 + speechH + bottomBarH + rowGap * 5 + padV + vertInsets
+        val maxByW = (screenW - horizInsets - dp(8)).coerceAtLeast(dp(220))
+        val maxByH = (screenH - fixedOtherH).coerceAtLeast(dp(220))
+        return min(maxByW, maxByH)
+    }
+
+    private fun recalcFixedBoardSize(@Suppress("UNUSED_PARAMETER") unused: Int, horizInsets: Int, vertInsets: Int) {
+        if (!::boardView.isInitialized) return
+        val dm = resources.displayMetrics
+        val sz = computeBoardSize(dm.widthPixels, dm.heightPixels, horizInsets, vertInsets)
+        val lp = boardView.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (lp.width != sz || lp.height != sz) {
+            lp.width = sz
+            lp.height = sz
+            boardView.layoutParams = lp
+        }
     }
 
     private fun makeNavyGoldPill(
@@ -466,10 +522,12 @@ class LudoActivity : AppCompatActivity() {
         gravity = Gravity.CENTER
         minimumWidth = minW
         minHeight = minH
-        setPadding(dp(12), dp(6), dp(12), dp(6))
+        isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
+        setPadding(dp(10), dp(4), dp(10), dp(4))
         background = GradientDrawable().apply {
             setColor(0xFF091B42.toInt())
-            cornerRadius = dpf(24f)
+            cornerRadius = dpf(28f)
             setStroke(dp(2), 0xFFF4C44E.toInt())
         }
         setOnClickListener { onClick() }
@@ -486,22 +544,22 @@ class LudoActivity : AppCompatActivity() {
         if (listening) {
             micLiveBanner.visibility = View.VISIBLE
             startMicPulse()
-            btnPushToTalk.text = "🔴 বন্ধ করুন"
+            btnPushToTalk.text = "🔴 থামান"
             btnPushToTalk.background = GradientDrawable().apply {
                 setColor(0xFFDC2626.toInt())
-                cornerRadius = dpf(24f)
+                cornerRadius = dpf(28f)
                 setStroke(dp(2), 0xFFFDE047.toInt())
             }
         } else {
             stopMicPulse()
             micLiveBanner.visibility = View.GONE
-            btnPushToTalk.text = "মাইক: বন্ধ"
+            btnPushToTalk.text = "🎙 মাইক"
             btnPushToTalk.background = GradientDrawable().apply {
                 setColor(0xFF091B42.toInt())
-                cornerRadius = dpf(24f)
+                cornerRadius = dpf(28f)
                 setStroke(dp(2), 0xFFF4C44E.toInt())
             }
-            // মাইক বন্ধ হয়ে গেলে ও উত্তর শেষ হলে খেলা আবার চলবে
+            // মাইক বন্ধ হলে AI দানের জন্য নতুন করে সর্বোচ্চ ৩ সেকেন্ডের টাইমার শুরু
             gameState?.let { st -> maybeScheduleAiTurn(st) }
         }
     }
@@ -523,8 +581,6 @@ class LudoActivity : AppCompatActivity() {
     }
 
     private fun showSpeechBubble(speaker: String, text: String, accentColor: Int) {
-        lastSpeechSpeaker = speaker
-        lastSpeechColor = accentColor
         lastSpeechText = text
         if (!::tvSpeechBubble.isInitialized) return
         val ssb = SpannableStringBuilder()
@@ -539,11 +595,8 @@ class LudoActivity : AppCompatActivity() {
 
     private fun showGameChatHistoryDialog() {
         val hist = liveVoice.snapshotHistory()
-        val msg = if (hist.isEmpty()) {
-            "এখনো কোনো গেম আড্ডা হয়নি।"
-        } else {
-            hist.takeLast(12).joinToString("\n\n") { "${it.speakerName}: ${it.text}" }
-        }
+        val msg = if (hist.isEmpty()) "এখনো কোনো গেম আড্ডা হয়নি।"
+        else hist.takeLast(12).joinToString("\n\n") { "${it.speakerName}: ${it.text}" }
         AlertDialog.Builder(this)
             .setTitle("লুডো গেম আড্ডা")
             .setMessage(msg)
@@ -568,9 +621,6 @@ class LudoActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun pickTargetAiSeat(state: LudoGameState): LudoSeat? =
-        liveVoice.pickDefaultUserReplySeat(state)
-
     private fun startOneShotLiveMic() {
         val st = gameState ?: return
         if (!isOnline()) {
@@ -578,14 +628,13 @@ class LudoActivity : AppCompatActivity() {
             Toast.makeText(this, "লাইভ ভয়েসের জন্য ইন্টারনেট প্রয়োজন।", Toast.LENGTH_SHORT).show()
             return
         }
-        val target = pickTargetAiSeat(st)
+        val target = liveVoice.pickDefaultUserReplySeat(st)
         if (target == null) {
             Toast.makeText(this, "কথা বলার জন্য অন্তত ১টি AI খেলোয়াড় থাকতে হবে।", Toast.LENGTH_SHORT).show()
             return
         }
-        // আমি মাইক চাপলে AI থামবে, খেলাও অপেক্ষা করবে
-        aiTurnJob?.cancel()
-        postMoveJob?.cancel()
+        // মাইক চাপলে AI-এর দান অপেক্ষা করবে; মাইক বন্ধ হলে আবার সর্বোচ্চ ৩ সেকেন্ড
+        cancelAllTurnTimers()
         liveVoice.startMic(target, st)
         renderGameState(st)
     }
@@ -615,8 +664,7 @@ class LudoActivity : AppCompatActivity() {
     }.getOrDefault(false)
 
     private fun showSeatSetupDialog() {
-        aiTurnJob?.cancel()
-        postMoveJob?.cancel()
+        cancelAllTurnTimers()
         if (::animController.isInitialized) animController.cancelAll()
         if (::confettiView.isInitialized) confettiView.stop()
         liveVoice.stopMic(sendEndSignal = false)
@@ -832,8 +880,7 @@ class LudoActivity : AppCompatActivity() {
     }
 
     private fun startWithState(state: LudoGameState, isResume: Boolean) {
-        aiTurnJob?.cancel()
-        postMoveJob?.cancel()
+        cancelAllTurnTimers()
         if (::animController.isInitialized) animController.cancelAll()
         if (::confettiView.isInitialized) confettiView.stop()
         gameState = state
@@ -855,7 +902,7 @@ class LudoActivity : AppCompatActivity() {
         buildPlayerPanelsForMatch(state)
         renderGameState(state)
         storage.saveGame(state)
-        val firstAi = pickTargetAiSeat(state)
+        val firstAi = liveVoice.pickDefaultUserReplySeat(state)
         liveBadgeLabel = if (firstAi != null) "প্রস্তুত: ${firstAi.displayName}" else "AI নেই"
         if (!isResume) {
             triggerDirectorEvent(LudoEvent.GameStarted(state.activeSeats.map { it.displayName }), state)
@@ -863,7 +910,10 @@ class LudoActivity : AppCompatActivity() {
         maybeScheduleAiTurn(state)
     }
 
-    /** বোর্ডের চার কোণের সাথে মিল রেখে শুধু সক্রিয় আসনগুলোর প্যানেল বসায় (খালি আসন লুকানো থাকে)। */
+    /**
+     * একই সারির দুটি প্যানেল সবসময় top-aligned ও সমান নির্দিষ্ট উচ্চতার থাকবে।
+     * খালি আসন `INVISIBLE` রাখা হয় (`GONE` নয়), যাতে অন্য প্যানেল না সরে।
+     */
     private fun buildPlayerPanelsForMatch(state: LudoGameState) {
         playerPanels.clear()
         topPanelsRow.removeAllViews()
@@ -874,23 +924,20 @@ class LudoActivity : AppCompatActivity() {
         val bottomColors = listOf(LudoColor.RED, LudoColor.BLUE)
 
         fun populateRow(row: LinearLayout, colors: List<LudoColor>) {
-            val activeInRow = colors.filter { state.seats[it.seatIndex].isActive }
-            row.visibility = if (activeInRow.isEmpty()) View.GONE else View.VISIBLE
-            row.gravity = Gravity.CENTER
-            activeInRow.forEachIndexed { idx, color ->
+            colors.forEachIndexed { idx, color ->
+                val seat = state.seats[color.seatIndex]
                 val panel = LudoPlayerPanelView(
                     context = this,
                     seatColor = color,
                     isPrimaryHuman = (color.seatIndex == firstHumanSeatIdx),
+                    compact = isCompactScreen,
                     onDiceTapped = { handleHumanRollClick() }
                 )
                 playerPanels[color] = panel
-                val lp = if (activeInRow.size == 2) {
-                    LinearLayout.LayoutParams(0, -2, 1f).apply {
-                        marginEnd = if (idx == 0) dp(16) else 0
-                    }
-                } else {
-                    LinearLayout.LayoutParams(-2, -2)
+                panel.visibility = if (seat.isActive) View.VISIBLE else View.INVISIBLE
+                val lp = LinearLayout.LayoutParams(0, panel.fixedHeightPx, 1f).apply {
+                    gravity = Gravity.TOP
+                    if (idx == 0) marginEnd = dp(8)
                 }
                 row.addView(panel, lp)
             }
@@ -900,8 +947,8 @@ class LudoActivity : AppCompatActivity() {
     }
 
     private fun renderGameState(state: LudoGameState) {
-        val voiceBusy = ::liveVoice.isInitialized && liveVoice.isBusyWithSpeechOrMic()
-        val animLocked = isRollingAnim || (::animController.isInitialized && animController.isAnimating()) || voiceBusy
+        // মানুষ খেলোয়াড় কখনো কথার জন্য আটকাবে না — শুধু ছক্কা বা গুটির অ্যানিমেশন চলাকালীন লক!
+        val animLocked = isRollingAnim || (::animController.isInitialized && animController.isAnimating())
         boardView.updateState(state)
         state.seats.forEachIndexed { idx, seat ->
             if (seat.isActive) {
@@ -912,17 +959,14 @@ class LudoActivity : AppCompatActivity() {
 
     private fun handleHumanRollClick() {
         val st = gameState ?: return
-        val voiceBusy = liveVoice.isBusyWithSpeechOrMic()
-        val animLocked = isRollingAnim || (::animController.isInitialized && animController.isAnimating()) || voiceBusy
-        if (animLocked || st.phase != TurnPhase.WAITING_ROLL || st.currentSeat.type != SeatType.HUMAN) {
-            if (voiceBusy) soundManager.play(LudoSoundEffect.INVALID_MOVE)
-            return
-        }
+        val animLocked = isRollingAnim || (::animController.isInitialized && animController.isAnimating())
+        if (animLocked || st.phase != TurnPhase.WAITING_ROLL || st.currentSeat.type != SeatType.HUMAN) return
         soundManager.play(LudoSoundEffect.BUTTON_CLICK)
         performRoll(st)
     }
 
     private fun performRoll(st: LudoGameState) {
+        cancelAllTurnTimers()
         isRollingAnim = true
         val prevSeatIdx = st.currentSeatIndex
         val activeColor = st.seats[prevSeatIdx].color
@@ -972,6 +1016,7 @@ class LudoActivity : AppCompatActivity() {
 
     private fun performMove(st: LudoGameState, tokenId: Int) {
         if (animController.isAnimating()) return
+        cancelAllTurnTimers()
         val moverIdx = st.currentSeatIndex
         val moverSeat = st.seats[moverIdx]
         val moverColor = moverSeat.color
@@ -1002,49 +1047,52 @@ class LudoActivity : AppCompatActivity() {
                 showWinnerDialog(moveRes.state)
                 return@playMove
             }
-            // গুটি পৌঁছানোর পর ০.৮ সেকেন্ড, আর গুটি কাটার পর ১.৫ সেকেন্ড বিরতি — তারপর প্রতিক্রিয়া ও পরের দান!
+            val majorEvt = moveRes.events.lastOrNull { it.isMajor }
+            if (majorEvt != null) {
+                triggerDirectorEvent(majorEvt, moveRes.state)
+            }
+            val pauseMs = if (moveRes.captured) {
+                LudoTimingConfig.AFTER_CAPTURE_BEFORE_REACT_MS
+            } else {
+                LudoTimingConfig.AFTER_TOKEN_LAND_MS
+            }
             postMoveJob?.cancel()
             postMoveJob = lifecycleScope.launch {
-                val pauseMs = if (moveRes.captured) {
-                    LudoTimingConfig.AFTER_CAPTURE_BEFORE_REACT_MS
-                } else {
-                    LudoTimingConfig.AFTER_TOKEN_LAND_MS
-                }
                 delay(pauseMs)
                 if (isFinishing || isDestroyed) return@launch
-                val majorEvt = moveRes.events.lastOrNull { it.isMajor }
-                if (majorEvt != null) {
-                    triggerDirectorEvent(majorEvt, moveRes.state)
-                }
                 maybeScheduleAiTurn(moveRes.state)
             }
         }
     }
 
+    /**
+     * স্বাধীন সর্বোচ্চ ৩ সেকেন্ডের AI টার্ন টাইমার (`aiTurnSeq` দিয়ে পুরনো টাইমার থেকে দুইবার চাল অসম্ভব):
+     * - মাইক খোলা থাকলে অপেক্ষা করবে; মাইক বন্ধ হলে আবার সর্বোচ্চ ৩ সেকেন্ড।
+     * - কথা আগে শেষ হলে আগেই চালবে; ৩ সেকেন্ড পেরোলে কথা না কেটেই খেলা এগিয়ে যাবে।
+     */
     private fun maybeScheduleAiTurn(state: LudoGameState) {
         aiTurnJob?.cancel()
+        val mySeq = aiTurnSeq.incrementAndGet()
         if (state.phase == TurnPhase.GAME_OVER || state.currentSeat.type != SeatType.AI) return
+        if (liveVoice.isMicActive()) return
+
+        val startedAtMs = SystemClock.elapsedRealtime()
+        val hardDeadlineMs = startedAtMs + LudoTimingConfig.AI_MAX_VOICE_WAIT_MS
+        val naturalPauseMs = if (state.phase == TurnPhase.WAITING_ROLL) {
+            LudoTimingConfig.randomAiBeforeDiceMs()
+        } else {
+            LudoTimingConfig.randomAiBeforeMoveMs()
+        }
 
         aiTurnJob = lifecycleScope.launch {
-            // ১) বর্তমান কথা বা মাইক আসলেই শেষ না হওয়া পর্যন্ত পরের দান অপেক্ষা করবে
-            if (liveVoice.isBusyWithSpeechOrMic()) {
-                liveVoice.awaitIdle()
+            delay(naturalPauseMs)
+            // বাকি সময়ের মধ্যে কথা আগে শেষ হলে আগেই চালবে; ৩ সে. পেরোলে কথা না কেটেই এগিয়ে যাবে
+            while (mySeq == aiTurnSeq.get() && liveVoice.isBusyWithSpeechOrMic() && !liveVoice.isMicActive()) {
+                if (SystemClock.elapsedRealtime() >= hardDeadlineMs) break
+                delay(50L)
             }
-            val curBeforeDelay = gameState ?: return@launch
-            if (curBeforeDelay.phase == TurnPhase.GAME_OVER || curBeforeDelay.currentSeat.type != SeatType.AI) return@launch
-
-            // ২) ছক্কা ফেলার আগে ০.৫–১.০ সে., আর ছক্কা থামার পর গুটি চালার আগে ১.০–১.৮ সে.
-            val waitMs = if (curBeforeDelay.phase == TurnPhase.WAITING_ROLL) {
-                LudoTimingConfig.randomAiBeforeDiceMs()
-            } else {
-                LudoTimingConfig.randomAiBeforeMoveMs()
-            }
-            delay(waitMs)
-
-            // বিরতির মাঝে যদি কেউ মাইক চাপে বা AI বলা শুরু করে, আবার অপেক্ষা করো
-            if (liveVoice.isBusyWithSpeechOrMic()) {
-                liveVoice.awaitIdle()
-            }
+            if (mySeq != aiTurnSeq.get() || liveVoice.isMicActive() || isFinishing || isDestroyed) return@launch
+            if (isRollingAnim || animController.isAnimating()) return@launch
             val cur = gameState ?: return@launch
             if (cur.phase == TurnPhase.WAITING_ROLL && cur.currentSeat.type == SeatType.AI) {
                 liveVoice.noteAiTurnActor(cur.currentSeat)

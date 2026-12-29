@@ -3,6 +3,8 @@ package com.anas.ai.gaming.ludo
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -15,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import androidx.core.graphics.ColorUtils
+import com.anas.ai.R
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -22,13 +25,12 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * রেফারেন্স ছবি অনুযায়ী ক্লাসিক রিয়েলিস্টিক লুডো বোর্ড (সোনালি ফ্রেম + গ্লসি পিন আকৃতির গুটি)।
+ * ক্লাসিক সোনালি ফ্রেমের ১৫×১৫ লুডো বোর্ড (`res/drawable-nodpi/ludo_token_*.png` গুটিসহ)।
  *
- * - সোনালি বেভেলড বর্ডার, স্পষ্ট ৪টি রঙিন ইয়ার্ড ও সাদা ভিতরের প্যাড।
- * - প্রতিটি গুটি রিয়েলিস্টিক গ্লসি ম্যাপ-পিন (সিলভার/সাদা আউটার ড্রপ + রঙিন গ্লসি ডোম)।
- * - এক ঘরে একাধিক গুটি হলে ছোট করে পাশাপাশি দেখায়।
- * - বৈধ গুটিগুলো হালকা নেচে ও সোনালি আভায় হাইলাইট হয়।
- * - কাটা পড়লে ছোট ঝাঁকুনি ও পার্টিকল বার্স্ট ইফেক্ট।
+ * - পুরনো Canvas গুটি সম্পূর্ণ বাদ; সব গুটি `alpha = 1.0` (পুরো অস্বচ্ছ)।
+ * - গুটির প্রস্থ ঘরের প্রায় `0.9x`, অনুপাত `4:5`, নিচের ডগা ঘরের মাঝ বরাবর।
+ * - এক ঘরে একাধিক গুটি হলে ছোট (`0.68x`) করে পাশাপাশি।
+ * - বৈধ গুটি হালকা নাচে ও সোনালি আভা দেখায়; স্পর্শ এলাকা বড় (`1.35 * cellSize`)।
  */
 class LudoBoardView @JvmOverloads constructor(
     context: Context,
@@ -42,9 +44,24 @@ class LudoBoardView @JvmOverloads constructor(
     private var gameState: LudoGameState? = null
     private val rulesRef = LudoRulesEngine()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        alpha = 255
+    }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rect = RectF()
+    private val dstRect = RectF()
     private val path = Path()
+
+    private val tokenBitmaps: Map<LudoColor, Bitmap?> = mapOf(
+        LudoColor.RED to decodeToken(R.drawable.ludo_token_red),
+        LudoColor.BLUE to decodeToken(R.drawable.ludo_token_blue),
+        LudoColor.GREEN to decodeToken(R.drawable.ludo_token_green),
+        LudoColor.YELLOW to decodeToken(R.drawable.ludo_token_yellow)
+    )
+
+    private fun decodeToken(resId: Int): Bitmap? = runCatching {
+        BitmapFactory.decodeResource(resources, resId)
+    }.getOrNull()
 
     private var pulsePhase = 0f
     private var pulseScheduled = false
@@ -76,7 +93,6 @@ class LudoBoardView @JvmOverloads constructor(
     private var captureReturnPoses: List<ReturnPose> = emptyList()
     private var pendingHoldVictims: List<CapturedTokenRef> = emptyList()
 
-    // কাটা পার্টিকল বার্স্ট স্টেট
     private var burstX = 0f
     private var burstY = 0f
     private var burstFrac = 1f
@@ -132,7 +148,6 @@ class LudoBoardView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** কাটা পড়ার ঘরে ছোট ঝাঁকুনি ও রঙিন/সোনালি পার্টিকল বার্স্ট। */
     fun triggerCaptureEffect(victimColor: LudoColor, victimProgress: Int) {
         val (gc, gr) = gridCoordsFor(victimColor, 0, victimProgress)
         burstX = cellCenterX(gc)
@@ -153,7 +168,6 @@ class LudoBoardView @JvmOverloads constructor(
             start()
         }
 
-        // ছোট বোর্ড ঝাঁকুনি
         shakeAnimator?.cancel()
         val amp = resources.displayMetrics.density * 5.5f
         shakeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -200,7 +214,11 @@ class LudoBoardView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        val size = if (h > 0) min(w, h) else w
+        val size = if (h > 0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            min(w, h)
+        } else {
+            w
+        }
         setMeasuredDimension(size, size)
     }
 
@@ -208,7 +226,7 @@ class LudoBoardView @JvmOverloads constructor(
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
 
-        framePx = (min(width, height) * 0.018f).coerceAtLeast(4f)
+        framePx = (min(width, height) * 0.016f).coerceAtLeast(4f)
         val boardSize = min(width, height) - framePx * 2f
         boardLeft = (width - boardSize) * 0.5f
         boardTop = (height - boardSize) * 0.5f
@@ -222,15 +240,15 @@ class LudoBoardView @JvmOverloads constructor(
             intArrayOf(0xFFFDE68A.toInt(), 0xFFD99B1E.toInt(), 0xFFF5C954.toInt(), 0xFF9A6A10.toInt()),
             null, Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(rect, framePx * 1.6f, framePx * 1.6f, paint)
+        canvas.drawRoundRect(rect, framePx * 1.5f, framePx * 1.5f, paint)
         paint.shader = null
 
         // মূল সাদা বোর্ড
         rect.set(boardLeft, boardTop, boardLeft + boardSize, boardTop + boardSize)
         paint.color = Color.WHITE
-        canvas.drawRoundRect(rect, cellSize * 0.16f, cellSize * 0.16f, paint)
+        canvas.drawRoundRect(rect, cellSize * 0.14f, cellSize * 0.14f, paint)
 
-        // ১. চারটি রঙিন ইয়ার্ড (সবুজ উপরে-বামে, হলুদ উপরে-ডানে, লাল নিচে-বামে, নীল নিচে-ডানে)
+        // ১. চারটি রঙিন ইয়ার্ড
         drawYard(canvas, 0, 9, LudoColor.RED)
         drawYard(canvas, 0, 0, LudoColor.GREEN)
         drawYard(canvas, 9, 0, LudoColor.YELLOW)
@@ -240,10 +258,7 @@ class LudoBoardView @JvmOverloads constructor(
         for (i in MAIN_TRACK.indices) {
             val (c, r) = MAIN_TRACK[i]
             val startColor = LudoColor.entries.firstOrNull { it.startCell == i }
-            val fill = when {
-                startColor != null -> classicColor(startColor)
-                else -> Color.WHITE
-            }
+            val fill = if (startColor != null) classicColor(startColor) else Color.WHITE
             drawCell(canvas, c, r, fill, isColored = startColor != null)
             if (startColor != null) {
                 drawStar(canvas, cellCenterX(c.toFloat()), cellCenterY(r.toFloat()), cellSize * 0.30f, Color.WHITE, filled = true)
@@ -252,7 +267,7 @@ class LudoBoardView @JvmOverloads constructor(
             }
         }
 
-        // ৩. রঙিন হোম-স্ট্রেচ ঘর (প্রতিটি রঙের ৫টি ঘর)
+        // ৩. রঙিন হোম-স্ট্রেচ
         LudoColor.entries.forEach { color ->
             for (p in LudoToken.HOME_STRETCH_START..55) {
                 val (c, r) = gridCoordsFor(color, 0, p)
@@ -263,7 +278,7 @@ class LudoBoardView @JvmOverloads constructor(
         // ৪. কেন্দ্রের বিজয় ত্রিভুজ
         drawCenterHome(canvas)
 
-        // ৫. সব সক্রিয় খেলোয়াড়ের গ্লসি পিন গুটি
+        // ৫. সব সক্রিয় খেলোয়াড়ের PNG গুটি (row-order অনুযায়ী আঁকা যাতে পিনগুলো পরিষ্কার দেখায়)
         val st = gameState ?: return
         val groups = HashMap<Pair<Int, Int>, MutableList<Pair<Int, LudoToken>>>()
         val deferredTopTokens = mutableListOf<Triple<Int, LudoToken, Pair<Float, Float>>>()
@@ -282,11 +297,11 @@ class LudoBoardView @JvmOverloads constructor(
                     val gc = fc + (tc - fc) * mv.frac
                     val gr = fr + (tr - fr) * mv.frac
                     val lift = sin(mv.frac * Math.PI).toFloat() * cellSize * mv.arcHeightRatio
-                    val scale = 1f + sin(mv.frac * Math.PI).toFloat() * 0.20f
+                    val scale = 1f + sin(mv.frac * Math.PI).toFloat() * 0.16f
                     val cx = cellCenterX(gc)
                     val cy = cellCenterY(gr)
                     deferredMoveDraw = {
-                        drawPinToken(canvas, cx, cy, lift, scale, seat.color, isHighlighted = false, isSafe = false, isFinished = false)
+                        drawPngToken(canvas, cx, cy, lift, scale, seat.color, isHighlighted = false, isSafe = false, isFinished = false)
                     }
                     return@forEach
                 }
@@ -319,12 +334,12 @@ class LudoBoardView @JvmOverloads constructor(
                 var cx = cellCenterX(gc)
                 var cy = cellCenterY(gr)
                 val scale = if (count > 1 && !token.isInYard) {
-                    val spread = cellSize * 0.22f
+                    val spread = cellSize * 0.24f
                     val ox = if (idx % 2 == 0) -spread else spread
-                    val oy = if (count > 2) (if (idx < 2) -spread * 0.65f else spread * 0.65f) else 0f
+                    val oy = if (count > 2) (if (idx < 2) -spread * 0.60f else spread * 0.60f) else 0f
                     cx += ox
                     cy += oy
-                    0.72f
+                    0.68f
                 } else {
                     1f
                 }
@@ -336,7 +351,7 @@ class LudoBoardView @JvmOverloads constructor(
                 val isSafe = !token.isInYard && !token.isHome && rulesRef.isSafeProgress(seat.color, token.progress)
                 val danceLift = if (isHighlighted) abs(sin(pulsePhase)) * cellSize * 0.22f else 0f
 
-                drawPinToken(
+                drawPngToken(
                     canvas = canvas,
                     cx = cx,
                     cy = cy,
@@ -351,7 +366,7 @@ class LudoBoardView @JvmOverloads constructor(
         }
 
         deferredTopTokens.forEach { (seatIdx, _, pos) ->
-            drawPinToken(canvas, pos.first, pos.second, 0f, 0.90f, st.seats[seatIdx].color, false, false, false)
+            drawPngToken(canvas, pos.first, pos.second, 0f, 0.90f, st.seats[seatIdx].color, false, false, false)
         }
         deferredMoveDraw?.invoke()
 
@@ -368,6 +383,60 @@ class LudoBoardView @JvmOverloads constructor(
                 paint.color = ColorUtils.setAlphaComponent(s.color, alpha)
                 canvas.drawCircle(sx, sy, s.radius * (1f - burstFrac * 0.45f), paint)
             }
+        }
+    }
+
+    /**
+     * `res/drawable-nodpi/ludo_token_*.png` আঁকে:
+     * - সবসময় পুরো অস্বচ্ছ (`alpha = 255`)
+     * - প্রস্থ = `cellSize * 0.90f * scale`, উচ্চতা = `width * 5/4` (৪:৫ অনুপাত)
+     * - নিচের ডগা ঘরের মাঝ বরাবর (`cx, cy`)
+     */
+    private fun drawPngToken(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        liftPx: Float,
+        scale: Float,
+        color: LudoColor,
+        isHighlighted: Boolean,
+        isSafe: Boolean,
+        isFinished: Boolean
+    ) {
+        val w = cellSize * 0.90f * scale
+        val h = w * 1.25f // ঠিক ৪:৫ অনুপাত
+        // PNG-এর নিচের ~৭% অংশে বিল্ট-ইন ছায়া আছে, তাই ডগা ঘরের কেন্দ্রে রাখতে হালকা অফসেট
+        val bottomY = cy + h * 0.14f - liftPx
+        val topY = bottomY - h
+
+        if (isHighlighted) {
+            val glowR = cellSize * (0.48f + 0.08f * abs(sin(pulsePhase))) * scale
+            paint.style = Paint.Style.FILL
+            paint.shader = null
+            paint.color = 0x88FDE047.toInt()
+            canvas.drawCircle(cx, cy, glowR, paint)
+            strokePaint.color = 0xFFFACC15.toInt()
+            strokePaint.strokeWidth = 3f
+            canvas.drawCircle(cx, cy, glowR, strokePaint)
+        } else if (isSafe) {
+            strokePaint.color = 0xCCFACC15.toInt()
+            strokePaint.strokeWidth = 2.2f
+            canvas.drawCircle(cx, cy, cellSize * 0.40f * scale, strokePaint)
+        }
+
+        val bmp = tokenBitmaps[color]
+        if (bmp != null) {
+            dstRect.set(cx - w * 0.5f, topY, cx + w * 0.5f, bottomY)
+            bitmapPaint.alpha = 255
+            canvas.drawBitmap(bmp, null, dstRect, bitmapPaint)
+        } else {
+            paint.style = Paint.Style.FILL
+            paint.color = classicColor(color)
+            canvas.drawCircle(cx, cy - liftPx, cellSize * 0.34f * scale, paint)
+        }
+
+        if (isFinished) {
+            drawStar(canvas, cx, topY + h * 0.34f, w * 0.20f, 0xFFFDE047.toInt(), filled = true)
         }
     }
 
@@ -394,12 +463,10 @@ class LudoBoardView @JvmOverloads constructor(
         strokePaint.strokeWidth = 1.6f
         canvas.drawRect(rect, strokePaint)
 
-        // ভেতরের সাদা গোলাকার বাক্স
         rect.inset(cellSize * 0.90f, cellSize * 0.90f)
         paint.color = Color.WHITE
         canvas.drawRoundRect(rect, cellSize * 0.50f, cellSize * 0.50f, paint)
 
-        // ৪টি রঙিন গোলাকার গুটির ঘর (গুটি বের হয়ে গেলে শুধু রঙিন গোলক দেখা যাবে — রেফারেন্সের মতো!)
         for (id in 0..3) {
             val (c, r) = gridCoordsFor(color, id, LudoToken.IN_YARD)
             val cx = cellCenterX(c)
@@ -464,101 +531,6 @@ class LudoBoardView @JvmOverloads constructor(
         tri(r, t, r, b, LudoColor.BLUE)
         tri(r, b, l, b, LudoColor.RED)
         tri(l, b, l, t, LudoColor.GREEN)
-    }
-
-    /**
-     * রেফারেন্স ছবির মতো গ্লসি ম্যাপ-পিন আকৃতির গুটি (সিলভার-সাদা টিয়ারড্রপ বডি + ভেতরে রঙিন গ্লসি ডোম)।
-     */
-    private fun drawPinToken(
-        canvas: Canvas,
-        cx: Float,
-        cy: Float,
-        liftPx: Float,
-        scale: Float,
-        color: LudoColor,
-        isHighlighted: Boolean,
-        isSafe: Boolean,
-        isFinished: Boolean
-    ) {
-        val headR = cellSize * 0.36f * scale
-        val tipY = cy + cellSize * 0.32f * scale - liftPx
-        val headCy = tipY - headR * 1.48f
-        val baseCol = classicColor(color)
-
-        // ১. বৈধ গুটির সোনালি আভা (নাচার সাথে সাথে জ্বলে)
-        if (isHighlighted) {
-            val glowR = headR * (1.50f + 0.18f * abs(sin(pulsePhase)))
-            paint.style = Paint.Style.FILL
-            paint.shader = null
-            paint.color = 0x77FDE047
-            canvas.drawCircle(cx, cy + cellSize * 0.18f * scale, glowR * 0.72f, paint)
-            strokePaint.color = 0xFFFACC15.toInt()
-            strokePaint.strokeWidth = 3f
-            canvas.drawCircle(cx, cy + cellSize * 0.18f * scale, glowR * 0.65f, strokePaint)
-        } else if (isSafe) {
-            strokePaint.color = 0xBBFACC15.toInt()
-            strokePaint.strokeWidth = 2.2f
-            canvas.drawCircle(cx, cy + cellSize * 0.18f * scale, headR * 0.85f, strokePaint)
-        }
-
-        // ২. মাটির ছায়া
-        val shadowScale = (1f - (liftPx / (cellSize * 2.2f))).coerceIn(0.60f, 1f)
-        paint.style = Paint.Style.FILL
-        paint.shader = null
-        paint.color = ColorUtils.setAlphaComponent(Color.BLACK, (88 * shadowScale).toInt())
-        canvas.drawOval(
-            cx - headR * 0.72f * shadowScale,
-            cy + cellSize * 0.18f * scale,
-            cx + headR * 0.72f * shadowScale,
-            cy + cellSize * 0.44f * scale,
-            paint
-        )
-
-        // ৩. পিনের সিলভার-সাদা বাইরের টিয়ারড্রপ বডি
-        path.reset()
-        path.moveTo(cx, tipY)
-        path.cubicTo(
-            cx - headR * 1.15f, tipY - headR * 0.80f,
-            cx - headR * 1.10f, headCy - headR * 0.60f,
-            cx, headCy - headR
-        )
-        path.cubicTo(
-            cx + headR * 1.10f, headCy - headR * 0.60f,
-            cx + headR * 1.15f, tipY - headR * 0.80f,
-            cx, tipY
-        )
-        path.close()
-        paint.shader = LinearGradient(
-            cx - headR, headCy - headR, cx + headR, tipY,
-            intArrayOf(0xFFFFFFFF.toInt(), 0xFFE2E8F0.toInt(), 0xFF94A3B8.toInt()),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawPath(path, paint)
-        paint.shader = null
-        strokePaint.color = 0x99334155.toInt()
-        strokePaint.strokeWidth = 1.6f
-        canvas.drawPath(path, strokePaint)
-
-        // ৪. ভেতরের রঙিন গ্লসি ডোম
-        val domeR = headR * 0.68f
-        val light = ColorUtils.blendARGB(baseCol, Color.WHITE, 0.38f)
-        val dark = ColorUtils.blendARGB(baseCol, Color.BLACK, 0.25f)
-        paint.shader = LinearGradient(
-            cx - domeR * 0.6f, headCy - domeR, cx + domeR * 0.6f, headCy + domeR,
-            intArrayOf(light, baseCol, dark),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, headCy, domeR, paint)
-        paint.shader = null
-
-        // ৫. গ্লস স্পেকুলার হাইলাইট
-        paint.color = 0xC8FFFFFF.toInt()
-        canvas.drawCircle(cx - domeR * 0.30f, headCy - domeR * 0.32f, domeR * 0.26f, paint)
-
-        // ৬. ফিনিশড গুটিতে সোনালি তারা
-        if (isFinished) {
-            drawStar(canvas, cx, headCy, domeR * 0.56f, 0xFFFDE047.toInt(), filled = true)
-        }
     }
 
     private fun drawStar(canvas: Canvas, cx: Float, cy: Float, r: Float, color: Int, filled: Boolean) {
@@ -634,11 +606,16 @@ class LudoBoardView @JvmOverloads constructor(
 
         val seat = st.currentSeat
         var bestId: Int? = null
-        var bestDist = cellSize * 1.25f
+        var bestDist = cellSize * 1.40f
         for (id in st.validTokenIds) {
             val token = seat.tokens[id]
             val (c, r) = gridCoordsFor(seat.color, id, token.progress)
-            val d = hypot(event.x - cellCenterX(c), event.y - cellCenterY(r))
+            val tx = cellCenterX(c)
+            val ty = cellCenterY(r)
+            // পিনের ডগা ও মাথা দুটোই বড় স্পর্শ এলাকায় কভার করা
+            val dTip = hypot(event.x - tx, event.y - ty)
+            val dHead = hypot(event.x - tx, event.y - (ty - cellSize * 0.45f))
+            val d = min(dTip, dHead)
             if (d < bestDist) {
                 bestDist = d
                 bestId = id
@@ -652,7 +629,7 @@ class LudoBoardView @JvmOverloads constructor(
         val tappedAny = st.seats.any { s ->
             s.isActive && s.tokens.any { t ->
                 val (c, r) = gridCoordsFor(s.color, t.id, t.progress)
-                hypot(event.x - cellCenterX(c), event.y - cellCenterY(r)) < cellSize * 0.95f
+                hypot(event.x - cellCenterX(c), event.y - cellCenterY(r)) < cellSize * 1.0f
             }
         }
         if (tappedAny) {

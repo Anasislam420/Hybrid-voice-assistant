@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -30,23 +31,23 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * রেফারেন্স ছবি অনুযায়ী কোণার প্লেয়ার প্যানেল (পুরনো ৪টি গোল বিন্দু সরানো হয়েছে)।
+ * স্থির-উচ্চতার কোণার প্লেয়ার প্যানেল।
  *
- * লেআউট:
- * - বামে: গাঢ় নেভি ও সোনালি বর্ডারের ছক্কার ঘর (শুধু যার দান, তার ঘরেই সাদা 3D ছক্কা দেখাবে; মানুষ ট্যাপ করে চালবে)।
- * - ডানে: আসল ছবি/অ্যাভাটার (AI হলে `PersonalityAvatarHelper`, মানুষ হলে Google ফটো বা রঙিন ইনিশিয়াল)।
- * - নিচে: সাদা বোল্ড নাম।
- * - সক্রিয় দানে পুরো প্যানেলে উজ্জ্বল সোনালি আভা।
+ * লেআউট লাফানো স্থায়ীভাবে বন্ধ করার জন্য:
+ * - `FrameLayout` + `MATCH_PARENT` `glowView` সম্পূর্ণ সরানো হয়েছে।
+ * - সরাসরি `LinearLayout` হিসেবে নির্দিষ্ট উচ্চতায় (`fixedHeightPx`) থাকে।
+ * - সক্রিয় ও নিষ্ক্রিয় অবস্থায় বর্ডার প্রস্থ, প্যাডিং, ছক্কার ঘর ও নামের উচ্চতা হুবহু একই থাকে —
+ *   শুধু সোনালি আভা/রং বদলায়।
+ * - ছক্কার ওপর কোনো কম alpha বা ধূসর overlay কখনো পড়ে না (পালস শুধু হালকা scale-এ)।
  */
 class LudoPlayerPanelView(
     context: Context,
     val seatColor: LudoColor,
     private val isPrimaryHuman: Boolean = false,
+    private val compact: Boolean = false,
     private val onDiceTapped: () -> Unit
-) : FrameLayout(context) {
+) : LinearLayout(context) {
 
-    private val glowView: View
-    private val cardLayout: LinearLayout
     private val diceSlot: FrameLayout
     val diceView: LudoDiceView
     private val avatarImg: ImageView
@@ -57,43 +58,28 @@ class LudoPlayerPanelView(
     private val imgScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var canRollNow = false
+    val fixedHeightPx: Int = dp(if (compact) 74 else 84)
 
     init {
-        clipChildren = false
-        clipToPadding = false
-
-        // সক্রিয় চালের সোনালি বাইরের আভা
-        glowView = View(context).apply {
-            background = GradientDrawable().apply {
-                setColor(0x55FFD866)
-                cornerRadius = dpf(18f)
-            }
-            visibility = GONE
-        }
-        addView(glowView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-            setMargins(dp(0), dp(0), dp(0), dp(0))
-        })
-
-        cardLayout = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(8), dp(7), dp(8), dp(5))
-            background = makeCardBg(isActive = false)
-        }
+        orientation = VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(7), dp(if (compact) 5 else 6), dp(7), dp(if (compact) 4 else 5))
+        background = makeCardBg(isActive = false)
+        minimumHeight = fixedHeightPx
 
         val topRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = HORIZONTAL
             gravity = Gravity.CENTER
         }
 
-        // বামে ছক্কার ঘর
-        val boxSize = dp(48)
+        val boxSize = dp(if (compact) 42 else 48)
         diceSlot = FrameLayout(context).apply {
             background = GradientDrawable().apply {
                 setColor(0xFF051332.toInt())
                 cornerRadius = dpf(11f)
                 setStroke(dp(2), 0xFFF4C44E.toInt())
             }
+            alpha = 1f
             setOnClickListener {
                 if (canRollNow) onDiceTapped()
             }
@@ -104,11 +90,10 @@ class LudoPlayerPanelView(
                 if (canRollNow) onDiceTapped()
             }
         }
-        diceSlot.addView(diceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-            setMargins(dp(3), dp(3), dp(3), dp(3))
+        diceSlot.addView(diceView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+            setMargins(dp(2), dp(2), dp(2), dp(2))
         })
 
-        // ডানে ছবি / অ্যাভাটার
         val avatarBox = FrameLayout(context).apply {
             background = GradientDrawable().apply {
                 setColor(classicBgColor(seatColor))
@@ -124,7 +109,7 @@ class LudoPlayerPanelView(
         }
         avatarInitial = TextView(context).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 15f else 17f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
         }
@@ -132,28 +117,31 @@ class LudoPlayerPanelView(
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = GONE
         }
-        avatarBox.addView(avatarInitial, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        avatarBox.addView(avatarImg, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        avatarBox.addView(avatarInitial, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        avatarBox.addView(avatarImg, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        topRow.addView(diceSlot, LinearLayout.LayoutParams(boxSize, boxSize).apply { marginEnd = dp(8) })
-        topRow.addView(avatarBox, LinearLayout.LayoutParams(boxSize, boxSize))
+        topRow.addView(diceSlot, LayoutParams(boxSize, boxSize).apply { marginEnd = dp(8) })
+        topRow.addView(avatarBox, LayoutParams(boxSize, boxSize))
 
         tvName = TextView(context).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 11f else 12f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             gravity = Gravity.CENTER
-            maxLines = 1
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
         }
 
-        cardLayout.addView(topRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        cardLayout.addView(tvName, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(4)
+        addView(topRow, LayoutParams(LayoutParams.WRAP_CONTENT, boxSize))
+        addView(tvName, LayoutParams(LayoutParams.MATCH_PARENT, dp(if (compact) 17 else 19)).apply {
+            topMargin = dp(3)
         })
+    }
 
-        addView(cardLayout, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            setMargins(dp(4), dp(4), dp(4), dp(4))
-        })
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // সব অবস্থায় একই নির্দিষ্ট উচ্চতা (কখনো স্ক্রিন জুড়ে লম্বা হবে না)
+        val exactH = MeasureSpec.makeMeasureSpec(fixedHeightPx, MeasureSpec.EXACTLY)
+        super.onMeasure(widthMeasureSpec, exactH)
     }
 
     fun bind(state: LudoGameState, seatIdx: Int, interactionLocked: Boolean) {
@@ -167,12 +155,15 @@ class LudoPlayerPanelView(
         bindAvatar(seat)
 
         diceView.visibility = if (showDice) VISIBLE else INVISIBLE
-        if (showDice) {
-            state.lastDice?.let { if (!interactionLocked) diceView.diceValue = it }
+        if (showDice && !interactionLocked) {
+            state.lastDice?.let { diceView.diceValue = it }
         }
-        diceSlot.alpha = if (showDice) 1f else 0.72f
-        cardLayout.background = makeCardBg(isActive)
-        glowView.visibility = if (isActive) VISIBLE else GONE
+        // কোনো অবস্থায় ছক্কার ওপর কম alpha বা ধূসর টিন্ট নয়
+        diceSlot.alpha = 1f
+        diceView.alpha = 1f
+
+        background = makeCardBg(isActive)
+        elevation = if (isActive) dpf(6f) else dpf(0f)
 
         if (canRollNow) {
             startDicePulse()
@@ -225,10 +216,12 @@ class LudoPlayerPanelView(
 
     private fun startDicePulse() {
         if (pulseAnim?.isRunning == true) return
-        pulseAnim = ObjectAnimator.ofFloat(diceView, View.ALPHA, 1f, 0.72f).apply {
+        // alpha নয়, শুধু সূক্ষ্ম scale পালস — ছক্কা সবসময় উজ্জ্বল সাদা থাকবে
+        pulseAnim = ObjectAnimator.ofFloat(diceView, View.SCALE_X, 1f, 1.07f).apply {
             duration = 520L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { diceView.scaleY = it.animatedValue as Float }
             start()
         }
     }
@@ -236,13 +229,15 @@ class LudoPlayerPanelView(
     private fun stopDicePulse() {
         pulseAnim?.cancel()
         pulseAnim = null
-        diceView.alpha = 1f
+        diceView.scaleX = 1f
+        diceView.scaleY = 1f
     }
 
     private fun makeCardBg(isActive: Boolean): GradientDrawable = GradientDrawable().apply {
-        setColor(0xFF0A1D47.toInt())
+        setColor(if (isActive) 0xFF102A63.toInt() else 0xFF0A1D47.toInt())
         cornerRadius = dpf(14f)
-        setStroke(dp(if (isActive) 2 else 1), if (isActive) 0xFFFDE047.toInt() else 0xAA6080C0.toInt())
+        // সবসময় সমান ২dp বর্ডার — সক্রিয় হলে উজ্জ্বল সোনালি, নিষ্ক্রিয় হলে নরম নীল
+        setStroke(dp(2), if (isActive) 0xFFFFD84D.toInt() else 0x996080C0.toInt())
     }
 
     private fun classicBgColor(color: LudoColor): Int = when (color) {

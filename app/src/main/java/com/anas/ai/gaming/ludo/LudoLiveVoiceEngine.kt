@@ -227,8 +227,8 @@ class LudoLiveVoiceEngine(
         updateBusyState()
     }
 
-    /** খেলা বা টার্ন এগোনোর আগে বর্তমান অডিও ও কিউ শেষ হওয়া পর্যন্ত অপেক্ষা করে। */
-    suspend fun awaitIdle(maxWaitMs: Long = LudoTimingConfig.MAX_SPEECH_DURATION_MS + 3_000L) {
+    /** খেলা বা টার্ন এগোনোর আগে অপেক্ষা (সর্বোচ্চ ৩ সেকেন্ড বা নির্দিষ্ট লিমিট; কথা কাটে না)। */
+    suspend fun awaitIdle(maxWaitMs: Long = LudoTimingConfig.AI_MAX_VOICE_WAIT_MS) {
         val deadline = SystemClock.elapsedRealtime() + maxWaitMs
         while (isBusyWithSpeechOrMic() && SystemClock.elapsedRealtime() < deadline) {
             delay(50L)
@@ -545,24 +545,22 @@ class LudoLiveVoiceEngine(
         Log.d(LATENCY_TAG, "[LiveEventSend] speaker=${task.seat.displayName} key=${task.seat.personalityKey}")
         activeClient.sendHiddenSystemEvent(prompt)
 
-        // ১) ৫ সেকেন্ডে প্রথম অডিও না এলে খেলা আটকে না রেখে এগিয়ে যাও
-        val gotFirstAudio = withTimeoutOrNull(LudoTimingConfig.FIRST_AUDIO_TIMEOUT_MS) {
+        // ১) ভয়েস ওয়ার্কার লিক-গার্ড (গেম টার্নকে ব্লক করে না — গেম স্বাধীন ৩ সে. টাইমারে এগোবে!)
+        val gotFirstAudio = withTimeoutOrNull(LudoTimingConfig.WORKER_FIRST_AUDIO_GUARD_MS) {
             firstAudio.await()
         } ?: false
 
         if (gotFirstAudio && task.epoch == epochSeq.get()) {
-            // ২) অডিও চলতে থাকলে কাটবে না; তবে সর্বোচ্চ ১৫ সেকেন্ডের মধ্যে শেষ হবে
             val elapsedSinceStart = SystemClock.elapsedRealtime() - turnTriggerMs
-            val remainTotal = (LudoTimingConfig.MAX_SPEECH_DURATION_MS - elapsedSinceStart).coerceAtLeast(1_000L)
+            val remainTotal = (LudoTimingConfig.WORKER_TURN_GUARD_MS - elapsedSinceStart).coerceAtLeast(1_000L)
             withTimeoutOrNull(remainTotal) {
                 turnDone.await()
-                // আসল AudioTrack বাফার খালি হওয়া পর্যন্ত অপেক্ষা (শুধু turnComplete যথেষ্ট নয়!)
-                val drainLeft = (LudoTimingConfig.MAX_SPEECH_DURATION_MS - (SystemClock.elapsedRealtime() - turnTriggerMs))
+                val drainLeft = (LudoTimingConfig.WORKER_TURN_GUARD_MS - (SystemClock.elapsedRealtime() - turnTriggerMs))
                     .coerceAtLeast(500L)
                 player.awaitDrain(maxWaitMs = drainLeft)
             }
         } else if (!gotFirstAudio) {
-            Log.d(LATENCY_TAG, "[LiveNoAudioTimeout] speaker=${task.seat.displayName} after=${LudoTimingConfig.FIRST_AUDIO_TIMEOUT_MS}ms")
+            Log.d(LATENCY_TAG, "[LiveNoAudioTimeout] speaker=${task.seat.displayName} after=${LudoTimingConfig.WORKER_FIRST_AUDIO_GUARD_MS}ms")
         }
 
         if (activeTurnDeferred === turnDone) activeTurnDeferred = null
@@ -908,9 +906,8 @@ class LudoLiveVoiceEngine(
                 isMicConnecting.set(false)
                 if (speechDetected && activeClient.isReady) {
                     turnTriggerMs = SystemClock.elapsedRealtime()
-                    awaitingUserReplyUntilMs = turnTriggerMs + LudoTimingConfig.FIRST_AUDIO_TIMEOUT_MS
+                    awaitingUserReplyUntilMs = turnTriggerMs + LudoTimingConfig.AI_MAX_VOICE_WAIT_MS
                     activeClient.sendAudioStreamEnd()
-                    // ইউজার কথা শেষ করলে AI-এর উত্তর সম্পূর্ণ বাজা পর্যন্ত অপেক্ষা রাখো
                     onActiveSpeakerChanged?.invoke("${seat.displayName} উত্তর দিচ্ছে…")
                 }
                 onMicStateChanged(false)
