@@ -317,4 +317,23 @@ class LudoRulesAndAiTest {
         // অবৈধ গুটি চাল প্রত্যাখ্যান (waiting move-এ নয়)
         assertTrue(runCatching { rules.applyMove(s4, 0) }.isFailure)
     }
+
+    @Test
+    fun timingConfigMatchesRealisticPacingRequirements() {
+        assertEquals(500L, LudoTimingConfig.AI_BEFORE_DICE_MIN_MS)
+        assertEquals(1_000L, LudoTimingConfig.AI_BEFORE_DICE_MAX_MS)
+        assertEquals(1_000L, LudoTimingConfig.AI_AFTER_DICE_BEFORE_MOVE_MIN_MS)
+        assertEquals(1_800L, LudoTimingConfig.AI_AFTER_DICE_BEFORE_MOVE_MAX_MS)
+        assertEquals(800L, LudoTimingConfig.AFTER_TOKEN_LAND_MS)
+        assertEquals(1_500L, LudoTimingConfig.AFTER_CAPTURE_BEFORE_REACT_MS)
+        assertEquals(300L, LudoTimingConfig.BETWEEN_SPEAKERS_MIN_MS)
+        assertEquals(600L, LudoTimingConfig.BETWEEN_SPEAKERS_MAX_MS)
+        assertEquals(5_000L, LudoTimingConfig.FIRST_AUDIO_TIMEOUT_MS)
+        assertEquals(15_000L, LudoTimingConfig.MAX_SPEECH_DURATION_MS)
+        assertEquals(3, LudoTimingConfig.MAX_LINES_PER_EVENT)
+
+        assertTrue(LudoTimingConfig.randomAiBeforeDiceMs() in 500L..1_000L)
+        assertTrue(LudoTimingConfig.randomAiBeforeMoveMs() in 1_000L..1_800L)
+        assertTrue(LudoTimingConfig.randomBetweenSpeakersMs() in 300L..600L)
+    }
 }

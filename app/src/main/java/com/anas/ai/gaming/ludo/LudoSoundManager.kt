@@ -58,6 +58,14 @@ class LudoSoundManager(
     @Volatile private var isPaused = false
     @Volatile private var released = false
 
+    /** AI কথা বলার সময় গেমের সাউন্ড ইফেক্ট একটু নিচু রাখার জন্য (ducking)। */
+    @Volatile var duckedForAiSpeech: Boolean = false
+
+    private fun effectiveVolume(baseGain: Float): Float {
+        val duckFactor = if (duckedForAiSpeech) AI_SPEECH_DUCK_FACTOR else 1.0f
+        return (storage.soundVolume * baseGain * duckFactor).coerceIn(0f, 1f)
+    }
+
     private val focusRequest: AudioFocusRequest? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(
@@ -120,7 +128,7 @@ class LudoSoundManager(
         if (sampleId !in loadedSoundIds) return
 
         lastPlayedMs[effect] = now
-        val vol = (storage.soundVolume * effect.baseGain).coerceIn(0f, 1f)
+        val vol = effectiveVolume(effect.baseGain)
         if (vol <= 0.001f) return
 
         if (effect == LudoSoundEffect.TOKEN_CAPTURE) {
@@ -161,7 +169,7 @@ class LudoSoundManager(
         val progress = if (totalSteps > 1) stepIndex.toFloat() / (totalSteps - 1).toFloat() else 0f
         val jitter = ((stepIndex % 3) - 1) * 0.015f
         val rate = (0.96f + progress * 0.10f + jitter).coerceIn(0.92f, 1.12f)
-        val vol = (storage.soundVolume * LudoSoundEffect.TOKEN_HOP.baseGain).coerceIn(0f, 1f)
+        val vol = effectiveVolume(LudoSoundEffect.TOKEN_HOP.baseGain)
         if (vol <= 0.001f) return
 
         stopStream(activeHopStreamId)
@@ -226,5 +234,6 @@ class LudoSoundManager(
     companion object {
         private const val TAG = "LudoSoundManager"
         private const val MAX_STREAMS = 6
+        private const val AI_SPEECH_DUCK_FACTOR = 0.35f
     }
 }

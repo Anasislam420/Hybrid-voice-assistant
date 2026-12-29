@@ -119,8 +119,11 @@ class LudoAnimationController(
         if (mySeq != animSeq.get()) return
 
         if (moveResult.captured && moveResult.capturedTargets.isNotEmpty()) {
-            // ক্যাপচার সাউন্ডে সর্বোচ্চ প্রায়োরিটি (চলমান হপ থামিয়ে পরিষ্কারভাবে বাজায়)
+            // ক্যাপচার সাউন্ড + ছোট ঝাঁকুনি + পার্টিকল বার্স্ট + দ্রুত ইয়ার্ডে ফেরা
             soundManager.play(LudoSoundEffect.TOKEN_CAPTURE)
+            val firstVictim = moveResult.capturedTargets.first()
+            val victimColor = moveResult.state.seats.getOrNull(firstVictim.seatIndex)?.color ?: moverColor
+            boardView.triggerCaptureEffect(victimColor, firstVictim.fromProgress)
             animateCapturedReturn(mySeq, moveResult, previousSeatIdx, onComplete)
             return
         }
@@ -194,6 +197,6 @@ class LudoAnimationController(
         private const val HOP_DURATION_MS = 145L
         private const val HOP_SETTLE_MS = 38L
         private const val FINAL_SETTLE_MS = 45L
-        private const val CAPTURE_RETURN_MS = 290L
+        private const val CAPTURE_RETURN_MS = 220L
     }
 }
