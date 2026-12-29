@@ -554,6 +554,13 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         ws.send(SILENCE_FRAME_JSON)
     }
 
+    /** পুশ-টু-টক মাইক বন্ধ হলে Gemini Live সার্ভারকে জানায় যে অডিও স্ট্রিম শেষ হয়েছে। */
+    fun sendAudioStreamEnd() {
+        val ws = socket ?: return
+        if (!ready) return
+        ws.send("{\"realtimeInput\":{\"audioStreamEnd\":true}}")
+    }
+
     /**
      * শুধুমাত্র সক্রিয় modeId-এর পূর্ববর্তী কথোপকথন (শেষ ১৫-২০টি বার্তা) সেশন কনটেক্সট হিসেবে পাঠায়।
      */

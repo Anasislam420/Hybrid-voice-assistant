@@ -29,7 +29,8 @@ class LudoRulesEngine(
         val reachedHome: Boolean,
         val extraTurn: Boolean,
         val fromProgress: Int,
-        val toProgress: Int
+        val toProgress: Int,
+        val capturedTargets: List<CapturedTokenRef> = emptyList()
     )
 
     fun createNewGame(configuredSeats: List<LudoSeat>): LudoGameState {
@@ -155,6 +156,7 @@ class LudoRulesEngine(
 
         var captured = false
         var moverCaptures = mover.capturesMade
+        val capturedTargets = mutableListOf<CapturedTokenRef>()
 
         // কাটা চেক (শুধু মূল ট্র্যাকে ও নিরাপদ নয় এমন ঘরে; কোনো ব্লকেড নেই)
         val landedGlobal = toGlobalCell(mover.color, toProgress)
@@ -170,6 +172,9 @@ class LudoRulesEngine(
                 if (hitTokens.isNotEmpty()) {
                     captured = true
                     moverCaptures += hitTokens.size
+                    hitTokens.forEach { ht ->
+                        capturedTargets.add(CapturedTokenRef(otherIdx, ht.id, ht.progress))
+                    }
                     val resetOtherTokens = other.tokens.map { ot ->
                         if (toGlobalCell(other.color, ot.progress) == landedGlobal) {
                             ot.copy(progress = LudoToken.IN_YARD)
@@ -250,7 +255,8 @@ class LudoRulesEngine(
                 reachedHome = reachedHome,
                 extraTurn = false,
                 fromProgress = fromProgress,
-                toProgress = toProgress
+                toProgress = toProgress,
+                capturedTargets = capturedTargets
             )
         }
 
@@ -276,7 +282,8 @@ class LudoRulesEngine(
             reachedHome = reachedHome,
             extraTurn = extraTurn,
             fromProgress = fromProgress,
-            toProgress = toProgress
+            toProgress = toProgress,
+            capturedTargets = capturedTargets
         )
     }
 

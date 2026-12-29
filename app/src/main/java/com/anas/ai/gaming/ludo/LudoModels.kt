@@ -63,6 +63,26 @@ enum class TurnPhase {
 }
 
 /**
+ * প্রতিটি গুটির ভিজ্যুয়াল ও ইন্টার‍্যাকশন অবস্থা (বোর্ড ও প্লেয়ার-সাইড প্যানেল দুটোই একই স্টেট ব্যবহার করে)।
+ */
+enum class LudoTokenDisplayState {
+    HOME,
+    ACTIVE,
+    SAFE,
+    FINISHED,
+    DISABLED
+}
+
+/**
+ * কোনো চালে কাটা পড়া শত্রুর গুটির তথ্য (অ্যানিমেশন ও সাউন্ডের জন্য)।
+ */
+data class CapturedTokenRef(
+    val seatIndex: Int,
+    val tokenId: Int,
+    val fromProgress: Int
+)
+
+/**
  * প্রতিটি গুটির অবস্থান:
  * - `-1` = ইয়ার্ডে (ঘরের বাইরে, বের হতে ৬ লাগবে)
  * - `0..50` = নিজের শুরুর ঘর থেকে মূল ৫২-ঘরের ট্র্যাকে অগ্রগতি (৫১টি ধাপ)

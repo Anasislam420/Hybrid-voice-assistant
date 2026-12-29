@@ -227,4 +227,94 @@ class LudoRulesAndAiTest {
         // গুরুত্বপূর্ণ ঘটনা (যেমন কাটা) কখনো থ্রটল হয় না
         assertTrue(throttle.shouldReact(LudoEvent.TokenCaptured(0, "মানুষ ১", 1, "AI ১")))
     }
+
+    @Test
+    fun tokenAnimatorRouteMatchesExactHopCountsAndCaptureRefs() {
+        // রোল ৪ → ঠিক ৪টি আলাদা হপ
+        val hops4 = LudoTokenAnimator.buildRoute(3, 7)
+        assertEquals(4, hops4.size)
+        assertTrue(hops4.none { it.isReleaseFromYard })
+        assertEquals(3, hops4.first().fromProgress)
+        assertEquals(7, hops4.last().toProgress)
+
+        // রোল ৬ → ঠিক ৬টি আলাদা হপ
+        val hops6 = LudoTokenAnimator.buildRoute(2, 8)
+        assertEquals(6, hops6.size)
+        assertEquals(listOf(3, 4, 5, 6, 7, 8), hops6.map { it.toProgress })
+
+        // ইয়ার্ড থেকে বের হওয়া → ১টি রিলিজ ধাপ
+        val release = LudoTokenAnimator.buildRoute(LudoToken.IN_YARD, 0)
+        assertEquals(1, release.size)
+        assertTrue(release.first().isReleaseFromYard)
+
+        // কাটা পড়লে capturedTargets সঠিকভাবে ভিকটিমের অবস্থান রাখে
+        val rules = LudoRulesEngine { 2 }
+        val seats = twoPlayerSeats().toMutableList()
+        seats[0] = seats[0].copy(tokens = listOf(LudoToken(0, 15), LudoToken(1), LudoToken(2), LudoToken(3))) // RED global 15
+        seats[1] = seats[1].copy(tokens = listOf(LudoToken(0, 4), LudoToken(1), LudoToken(2), LudoToken(3)))  // GREEN global 17
+        val state = LudoGameState(seats, currentSeatIndex = 0, phase = TurnPhase.WAITING_ROLL)
+        val rolled = rules.rollDice(state)
+        val moved = rules.applyMove(rolled.state, 0)
+        assertTrue(moved.captured)
+        assertEquals(1, moved.capturedTargets.size)
+        assertEquals(1, moved.capturedTargets.first().seatIndex)
+        assertEquals(0, moved.capturedTargets.first().tokenId)
+        assertEquals(4, moved.capturedTargets.first().fromProgress)
+
+        // অথরিটেটিভ ডিসপ্লে স্টেট যাচাই
+        assertEquals(
+            LudoTokenDisplayState.HOME,
+            LudoTokenAnimator.displayStateOf(LudoToken(0), LudoColor.RED, rules, false, false, false, false)
+        )
+        assertEquals(
+            LudoTokenDisplayState.SAFE,
+            LudoTokenAnimator.displayStateOf(LudoToken(0, 8), LudoColor.RED, rules, false, false, false, false)
+        )
+        assertEquals(
+            LudoTokenDisplayState.FINISHED,
+            LudoTokenAnimator.displayStateOf(LudoToken(0, LudoToken.HOME_PROGRESS), LudoColor.RED, rules, false, false, false, false)
+        )
+        assertEquals(
+            LudoTokenDisplayState.DISABLED,
+            LudoTokenAnimator.displayStateOf(LudoToken(0, 4), LudoColor.RED, rules, true, true, true, false)
+        )
+    }
+
+    @Test
+    fun threeAndFourPlayerMatchesWithMultipleAiPersonalitiesWork() {
+        val rules = LudoRulesEngine { 2 }
+        // ৩-প্লেয়ার ম্যাচ: YELLOW বন্ধ, তাই টার্ন RED -> GREEN -> BLUE -> RED হবে
+        val threeSeats = listOf(
+            LudoSeat(LudoColor.RED, SeatType.HUMAN, "মানুষ"),
+            LudoSeat(LudoColor.GREEN, SeatType.AI, "বিরু", personalityKey = "beru", voiceName = "Fenrir", playStyle = AiPlayStyle.forPersonalityKey("beru")),
+            LudoSeat(LudoColor.YELLOW, SeatType.CLOSED, "বন্ধ"),
+            LudoSeat(LudoColor.BLUE, SeatType.AI, "জার্ভিস", personalityKey = "root_pro", voiceName = "Charon", playStyle = AiPlayStyle.forPersonalityKey("root_pro"))
+        )
+        var s3 = rules.createNewGame(threeSeats)
+        assertEquals(3, s3.activeSeats.size)
+        assertEquals(0, s3.currentSeatIndex)
+        s3 = rules.rollDice(s3).state // no valid moves (yard) -> GREEN (1)
+        assertEquals(1, s3.currentSeatIndex)
+        s3 = rules.rollDice(s3).state // skips CLOSED YELLOW (2) -> BLUE (3)
+        assertEquals(3, s3.currentSeatIndex)
+        s3 = rules.rollDice(s3).state // wraps -> RED (0)
+        assertEquals(0, s3.currentSeatIndex)
+
+        // ৪-প্লেয়ার ম্যাচ + ভিন্ন AI পারসোনালিটি স্টাইল যাচাই
+        val fourSeats = listOf(
+            LudoSeat(LudoColor.RED, SeatType.HUMAN, "মানুষ"),
+            LudoSeat(LudoColor.GREEN, SeatType.AI, "বিরু", personalityKey = "beru", voiceName = "Fenrir", playStyle = AiPlayStyle.forPersonalityKey("beru")),
+            LudoSeat(LudoColor.YELLOW, SeatType.AI, "মারি", personalityKey = "girlfriend", voiceName = "Aoede", playStyle = AiPlayStyle.forPersonalityKey("girlfriend")),
+            LudoSeat(LudoColor.BLUE, SeatType.AI, "লিয়া", personalityKey = "comic", voiceName = "Aoede", playStyle = AiPlayStyle.forPersonalityKey("comic"))
+        )
+        val s4 = rules.createNewGame(fourSeats)
+        assertEquals(4, s4.activeSeats.size)
+        assertEquals(AiPlayStyle.AGGRESSIVE, AiPlayStyle.forPersonalityKey("beru"))
+        assertEquals(AiPlayStyle.CAUTIOUS, AiPlayStyle.forPersonalityKey("root_pro"))
+        assertEquals(AiPlayStyle.VENGEFUL, AiPlayStyle.forPersonalityKey("girlfriend"))
+        assertEquals(AiPlayStyle.BALANCED, AiPlayStyle.forPersonalityKey("comic"))
+
+        // অবৈধ গুটি চাল প্রত্যাখ্যান (waiting move-এ নয়)
+        assertTrue(runCatching { rules.applyMove(s4, 0) }.isFailure)
+    }
 }
