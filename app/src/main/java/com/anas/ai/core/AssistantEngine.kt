@@ -140,10 +140,12 @@ class AssistantEngine(private val app: Application) {
     val speakerGateStatus: StateFlow<SpeakerGateStatus> = liveSpeakerGate.status
     private val wakeVerifyPending = AtomicBoolean(false)
 
-    private val handoffManager = ZeroDropHandoffManager { nextState ->
-        _wakeWordState.value = nextState
-        VoiceService.refreshNotification(app)
-    }
+    private val handoffManager = ZeroDropHandoffManager(
+        onStateChanged = { nextState ->
+            _wakeWordState.value = nextState
+            VoiceService.refreshNotification(app)
+        }
+    )
     private var wakeWordEngine: WakeWordEngine? = null
     private var wakeWordHub: WakeWordHubController? = null
     @Volatile private var wakeWordEnabled = false

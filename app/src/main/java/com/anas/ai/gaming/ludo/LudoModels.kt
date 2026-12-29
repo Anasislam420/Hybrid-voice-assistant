@@ -236,7 +236,7 @@ data class LudoGameState(
         val seatsArr = JSONArray()
         seats.forEach { s ->
             val tArr = JSONArray()
-            s.tokens.forEach { tArr.put(JSONObject().put("id", t.id).put("p", t.progress)) }
+            s.tokens.forEach { t -> tArr.put(JSONObject().put("id", t.id).put("p", t.progress)) }
             seatsArr.put(
                 JSONObject()
                     .put("color", s.color.seatIndex)
