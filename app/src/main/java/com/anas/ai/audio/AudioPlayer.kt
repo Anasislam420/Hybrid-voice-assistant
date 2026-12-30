@@ -50,8 +50,9 @@ class AudioPlayer(
         synchronized(lock) {
             if (job?.isActive == true) return
             val minBuf = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            // লো-লেটেন্সি স্ট্রিমিং বাফার: ~40–60ms বাফারসহ সরাসরি প্লেব্যাক (২৪ kHz mono PCM16 = 48 bytes/ms)
-            val lowLatencyBuf = if (minBuf > 0) max(minBuf, 1920) else RATE / 8
+            // Gemini 3.1 Live 24 kHz নেটিভ অডিওর জন্য মসৃণ ~160ms স্ট্রিমিং বাফার (48 bytes/ms):
+            // 40ms + PERFORMANCE_MODE_LOW_LATENCY ব্যবহারে নেটওয়ার্ক জিটারে গলা চাপা/খসখসে শোনাত।
+            val smoothStreamBuf = if (minBuf > 0) max(minBuf * 2, SMOOTH_BUFFER_BYTES) else RATE / 3
             val t = try {
                 AudioTrack.Builder()
                     .setAudioAttributes(
@@ -63,16 +64,11 @@ class AudioPlayer(
                         AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                             .setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
                     )
-                    .setBufferSizeInBytes(lowLatencyBuf)
+                    .setBufferSizeInBytes(smoothStreamBuf)
                     .setTransferMode(AudioTrack.MODE_STREAM)
-                    .apply {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-                        }
-                    }
                     .build()
             } catch (_: Throwable) {
-                // Safe fallback to legacy buffer size if device HAL rejects low-latency buffer
+                // Safe fallback to legacy buffer size if device HAL rejects preferred buffer
                 AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -293,6 +289,7 @@ class AudioPlayer(
 
     companion object {
         const val RATE = 24_000
+        private const val SMOOTH_BUFFER_BYTES = 7680 // ~160ms @ 24 kHz mono PCM16 (48 bytes/ms)
         private const val TAG = "AudioPlayer"
         private const val BERU_BASS_STRENGTH: Short = 220
         private const val BERU_REVERB_SEND_LEVEL = 0.28f

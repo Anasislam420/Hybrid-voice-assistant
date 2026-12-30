@@ -71,6 +71,13 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
             prefs.edit().putString(KEY_MODEL, cleaned).apply()
         }
 
+    var girlfriendVoice: String
+        get() = prefs.getString(KEY_GIRLFRIEND_VOICE, DEFAULT_GIRLFRIEND_VOICE)
+            ?.trim()?.ifBlank { DEFAULT_GIRLFRIEND_VOICE } ?: DEFAULT_GIRLFRIEND_VOICE
+        set(value) = prefs.edit()
+            .putString(KEY_GIRLFRIEND_VOICE, value.trim().ifBlank { DEFAULT_GIRLFRIEND_VOICE })
+            .apply()
+
     var personality: Personality
         get() {
             val saved = prefs.getString(KEY_PERSONALITY, null)
@@ -162,6 +169,16 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         private const val KEY_WAKE_WORD_GATE_THRESHOLD = "wake_word_gate_threshold"
         private const val KEY_MIC_NOISE_GATE_LEVEL = "mic_noise_gate_level"
         private const val KEY_GOOGLE_SEARCH_GROUNDING = "enable_google_search_grounding"
+        private const val KEY_GIRLFRIEND_VOICE = "girlfriend_voice_name"
+        const val DEFAULT_GIRLFRIEND_VOICE = "Sulafat"
+        val GIRLFRIEND_VOICE_OPTIONS = listOf(
+            "Sulafat" to "উষ্ণ ও রোমান্টিক (Warm)",
+            "Achernar" to "কোমল ও নরম (Soft)",
+            "Despina" to "মসৃণ ও মিষ্টি (Smooth)",
+            "Vindemiatrix" to "শান্ত ও স্নেহময়ী (Gentle)",
+            "Callirrhoe" to "সহজ ও প্রাণবন্ত (Easy-going)",
+            "Aoede" to "হালকা ও চটপটে (Breezy)"
+        )
 
         /** সেটিংসে বদলানো যায়; ব্যবহারের আগে "যাচাই ও সংরক্ষণ" চালিয়ে তালিকায় আছে কি না দেখে নিন। */
         const val DEFAULT_MODEL = "gemini-3.1-flash-live-preview"

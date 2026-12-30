@@ -330,7 +330,13 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         if (!minimalCompat) {
             genConfig
                 .put("temperature", temperature.coerceIn(0.0, 2.0))
+                .put("topP", DEFAULT_TOP_P)
                 .put("maxOutputTokens", 8192)
+            // Gemini 3.1 Live-এ `thinkingLevel: "minimal"` সমর্থিত; এটি দ্রুত ও স্বতঃস্ফূর্ত আবেগপূর্ণ কণ্ঠ দেয়।
+            // (`gemini-3.8-live`-এ `thinkingLevel` অনুমোদিত নয়, তাই শুধুমাত্র 3.1 মডেলে পাঠানো হয়।)
+            if (model.lowercase().contains("3.1")) {
+                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
+            }
         }
         val setup = JSONObject()
             .put("model", "models/$model")
@@ -363,7 +369,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                                 .put("disabled", false)
                                 .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                                 .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
-                                .put("prefixPaddingMs", 150)
+                                .put("prefixPaddingMs", VAD_PREFIX_PADDING_MS)
                                 .put("silenceDurationMs", NATURAL_VAD_SILENCE_MS),
                         )
                         .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
@@ -725,16 +731,18 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     companion object {
         const val OUTPUT_SAMPLE_RATE_HZ = 24_000
         const val DEFAULT_TEMPERATURE = 0.85
-        const val NATURAL_VAD_SILENCE_MS = 400
+        const val DEFAULT_TOP_P = 0.95
+        const val VAD_PREFIX_PADDING_MS = 200
+        const val NATURAL_VAD_SILENCE_MS = 520
         private const val MAX_PRE_ROLL_FRAMES = 100 // ~4 seconds at 40ms per frame
 
-        /** পারসোনা অনুযায়ী ন্যাচারাল ও আবেগপূর্ণ কণ্ঠের জন্য `temperature` টিউনিং। */
+        /** পারসোনা অনুযায়ী ন্যাচারাল ও আবেগপূর্ণ কণ্ঠের জন্য `temperature` টিউনিং (Gemini 3.1 Live অপ্টিমাইজড)। */
         fun temperatureForPersonality(personality: Personality): Double = when (personality) {
-            Personality.GIRLFRIEND -> 0.95
-            Personality.COMIC -> 0.95
-            Personality.BERU -> 0.90
+            Personality.GIRLFRIEND -> 1.05
+            Personality.COMIC -> 1.05
+            Personality.BERU -> 0.95
             Personality.ASSISTANT -> 0.85
-            Personality.ROOT_PRO -> 0.70
+            Personality.ROOT_PRO -> 0.72
         }
         private const val PRE_ROLL_TTL_MS = 4_000L
         const val MAX_AUDIO_QUEUE_FRAMES = 25 // ~1 second at 40ms per frame (drop-oldest)

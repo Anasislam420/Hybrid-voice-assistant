@@ -444,6 +444,52 @@ class SettingsDetailActivity : AppCompatActivity() {
                 Toast.makeText(this, "পরিবর্তন পরবর্তী ভয়েস সেশন থেকে কার্যকর হবে", Toast.LENGTH_SHORT).show()
             }
         }
+
+        val voiceCard = addCard("মারি (গার্লফ্রেন্ড মোড) কণ্ঠস্বর")
+        addInfoText(
+            "Gemini 3.1 Live-এর জন্য উষ্ণ ও রোমান্টিক কণ্ঠস্বর বেছে নিন (ডিফল্ট: Sulafat — সবচেয়ে উষ্ণ)। পরিবর্তন পরবর্তী ভয়েস সেশন থেকে কার্যকর হবে।",
+            voiceCard
+        )
+        val gfVoiceScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val gfVoiceRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        gfVoiceScroll.addView(gfVoiceRow)
+        voiceCard.addView(gfVoiceScroll, LinearLayout.LayoutParams(-1, -2))
+
+        fun renderGfVoiceChips() {
+            gfVoiceRow.removeAllViews()
+            val activeVoice = engine.store.girlfriendVoice
+            val t = AnasTheme.tokens
+            for ((voiceId, labelBn) in SecureKeyStore.GIRLFRIEND_VOICE_OPTIONS) {
+                val isSelected = voiceId.equals(activeVoice, ignoreCase = true)
+                val chip = TextView(this).apply {
+                    text = if (isSelected) "✓ $voiceId • $labelBn" else "$voiceId • $labelBn"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setTextColor(if (isSelected) 0xFFFFFFFF.toInt() else t.textPrimary)
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(18).toFloat()
+                        setColor(if (isSelected) 0xFFDB2777.toInt() else 0x1FDB2777)
+                        setStroke(dp(1), if (isSelected) 0xFFDB2777.toInt() else 0x55DB2777)
+                    }
+                    setOnClickListener {
+                        engine.store.girlfriendVoice = voiceId
+                        renderGfVoiceChips()
+                        Toast.makeText(
+                            this@SettingsDetailActivity,
+                            "মারির কণ্ঠস্বর: $voiceId ($labelBn)",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                gfVoiceRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+            }
+        }
+        renderGfVoiceChips()
     }
 
     private fun buildOrbStyleSection() {

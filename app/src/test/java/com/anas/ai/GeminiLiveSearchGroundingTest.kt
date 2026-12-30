@@ -66,7 +66,14 @@ class GeminiLiveSearchGroundingTest {
         assertFalse(vad.getBoolean("disabled"))
         assertEquals("START_SENSITIVITY_HIGH", vad.getString("startOfSpeechSensitivity"))
         assertEquals("END_SENSITIVITY_HIGH", vad.getString("endOfSpeechSensitivity"))
-        assertEquals(150, vad.getInt("prefixPaddingMs"))
-        assertEquals(400, vad.getInt("silenceDurationMs"))
+        assertEquals(GeminiLiveClient.VAD_PREFIX_PADDING_MS, vad.getInt("prefixPaddingMs"))
+        assertEquals(GeminiLiveClient.NATURAL_VAD_SILENCE_MS, vad.getInt("silenceDurationMs"))
+        assertEquals(
+            "minimal",
+            setup.getJSONObject("generationConfig")
+                .getJSONObject("thinkingConfig")
+                .getString("thinkingLevel")
+        )
+        assertEquals(0.95, setup.getJSONObject("generationConfig").getDouble("topP"), 0.001)
     }
 }

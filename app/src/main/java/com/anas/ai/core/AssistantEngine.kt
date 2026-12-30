@@ -884,7 +884,7 @@ class AssistantEngine(private val app: Application) {
                     userMoodContext = moodContext
                 ),
                 ToolDispatcher.declarations(rootOn),
-                currentMode.voice,
+                if (currentMode == Personality.GIRLFRIEND) store.girlfriendVoice else currentMode.voice,
                 enableGoogleSearch = store.enableGoogleSearchGrounding,
                 temperature = GeminiLiveClient.temperatureForPersonality(currentMode),
             )
