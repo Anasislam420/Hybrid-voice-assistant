@@ -250,6 +250,142 @@ class SettingsDetailActivity : AppCompatActivity() {
         val tvKeyState = addInfoText("", card)
         val etKey = addInput(getString(R.string.hint_api_key), "", card, password = true)
         val etModel = addInput(getString(R.string.hint_model), engine.store.model, card)
+
+        // শুধুমাত্র লাইভ ভয়েস (`bidiGenerateContent`) মডেলগুলোর তালিকা + ম্যানুয়াল এন্ট্রি সাপোর্ট
+        var liveModels: List<com.anas.ai.gemini.LiveModelInfo> = GeminiKeyValidator.DEFAULT_LIVE_MODELS
+        val tvLiveHeader = addInfoText(
+            "লাইভ ভয়েস মডেলসমূহ (${liveModels.size}টি ডিফল্ট) — নিচ থেকে নির্বাচন করুন বা উপরে ম্যানুয়ালি লিখুন:",
+            card
+        )
+        val chipScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val chipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, dp(6))
+        }
+        chipScroll.addView(chipRow)
+        card.addView(chipScroll, LinearLayout.LayoutParams(-1, -2))
+
+        fun renderLiveModelChips() {
+            chipRow.removeAllViews()
+            val selectedId = etModel.text.toString().trim().removePrefix("models/")
+            val t = AnasTheme.tokens
+            for (m in liveModels) {
+                val isSelected = m.id.equals(selectedId, ignoreCase = true)
+                val chip = TextView(this).apply {
+                    text = if (isSelected) "✓ ${m.id}" else m.id
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setTextColor(if (isSelected) 0xFFFFFFFF.toInt() else t.textPrimary)
+                    setPadding(dp(12), dp(7), dp(12), dp(7))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(18).toFloat()
+                        setColor(if (isSelected) t.accentBlueDeep else 0x1F3B82F6)
+                        setStroke(dp(1), if (isSelected) t.accentBlueDeep else 0x553B82F6)
+                    }
+                    setOnClickListener {
+                        etModel.setText(m.id)
+                        etModel.setSelection(m.id.length)
+                        renderLiveModelChips()
+                    }
+                }
+                chipRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+            }
+        }
+        renderLiveModelChips()
+
+        etModel.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                renderLiveModelChips()
+            }
+        })
+
+        val modelActionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(2), 0, dp(6))
+        }
+        val btnPickLiveModel = TextView(this).apply {
+            text = "সব লাইভ মডেল দেখুন"
+            gravity = android.view.Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(AnasTheme.tokens.accentBlueDeep)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(0x183B82F6)
+                setStroke(dp(1), 0x443B82F6)
+            }
+            setOnClickListener {
+                val labels = liveModels.map { info ->
+                    val desc = info.description.takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()
+                    "${info.displayName} (${info.id})$desc"
+                }.toTypedArray()
+                val currentIdx = liveModels.indexOfFirst {
+                    it.id.equals(etModel.text.toString().trim().removePrefix("models/"), ignoreCase = true)
+                }
+                AlertDialog.Builder(this@SettingsDetailActivity)
+                    .setTitle("লাইভ ভয়েস মডেল নির্বাচন করুন (${liveModels.size}টি)")
+                    .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
+                        val chosen = liveModels[which]
+                        etModel.setText(chosen.id)
+                        etModel.setSelection(chosen.id.length)
+                        renderLiveModelChips()
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("বাতিল", null)
+                    .show()
+            }
+        }
+        val btnRefreshLiveModels = TextView(this).apply {
+            text = "রিফ্রেশ"
+            gravity = android.view.Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(AnasTheme.tokens.textPrimary)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(0x14000000)
+                setStroke(dp(1), 0x33000000)
+            }
+        }
+        modelActionRow.addView(btnPickLiveModel, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
+        modelActionRow.addView(btnRefreshLiveModels, LinearLayout.LayoutParams(-2, -2))
+        card.addView(modelActionRow, LinearLayout.LayoutParams(-1, -2))
+
+        fun refreshLiveModelsFromServer(silentIfNoKey: Boolean) {
+            val key = etKey.text.toString().trim().ifEmpty { engine.store.apiKey.orEmpty() }
+            if (key.isEmpty()) {
+                if (!silentIfNoKey) {
+                    Toast.makeText(this, "লাইভ মডেল আনতে আগে API কী দিন", Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+            btnRefreshLiveModels.isEnabled = false
+            tvLiveHeader.text = "Google থেকে লাইভ ভয়েস মডেলগুলো লোড হচ্ছে…"
+            lifecycleScope.launch {
+                val res = GeminiKeyValidator.fetchLiveModels(engine.http, key)
+                res.onSuccess { fetched ->
+                    if (fetched.isNotEmpty()) {
+                        liveModels = fetched
+                        tvLiveHeader.text = "লাইভ ভয়েস মডেলসমূহ (${fetched.size}টি Google থেকে লোড করা — শুধু লাইভ):"
+                        renderLiveModelChips()
+                    } else {
+                        liveModels = GeminiKeyValidator.DEFAULT_LIVE_MODELS
+                        tvLiveHeader.text = "সার্ভার থেকে কোনো লাইভ মডেল পাওয়া যায়নি; ডিফল্ট তালিকা (${liveModels.size}টি) দেখানো হচ্ছে:"
+                        renderLiveModelChips()
+                    }
+                }.onFailure { err ->
+                    tvLiveHeader.text = "অনলাইন তালিকা লোড ব্যর্থ (${err.message ?: "নেটওয়ার্ক"}); ডিফল্ট লাইভ মডেল (${liveModels.size}টি):"
+                    renderLiveModelChips()
+                }
+                btnRefreshLiveModels.isEnabled = true
+            }
+        }
+        btnRefreshLiveModels.setOnClickListener { refreshLiveModelsFromServer(silentIfNoKey = false) }
+        refreshLiveModelsFromServer(silentIfNoKey = true)
+
         val tvKeyResult = addInfoText("", card)
         val btnSaveKey = addButton(getString(R.string.btn_validate_save), true, card) {}
 
@@ -261,7 +397,7 @@ class SettingsDetailActivity : AppCompatActivity() {
 
         btnSaveKey.setOnClickListener {
             val key = etKey.text.toString().trim().ifEmpty { engine.store.apiKey.orEmpty() }
-            val model = etModel.text.toString().trim().ifEmpty { SecureKeyStore.DEFAULT_MODEL }
+            val model = etModel.text.toString().trim().removePrefix("models/").ifEmpty { SecureKeyStore.DEFAULT_MODEL }
             if (key.isEmpty()) { tvKeyResult.setText(R.string.key_empty); return@setOnClickListener }
             if (!engine.store.isSecureAvailable) { tvKeyResult.setText(R.string.key_secure_unavailable); return@setOnClickListener }
             tvKeyResult.setText(R.string.validating)
@@ -272,10 +408,18 @@ class SettingsDetailActivity : AppCompatActivity() {
                     KeyValidation.Valid -> {
                         engine.store.apiKey = key; engine.store.model = model; etKey.setText("")
                         tvKeyResult.setText(R.string.key_ok); refreshKey()
+                        refreshLiveModelsFromServer(silentIfNoKey = true)
                     }
                     KeyValidation.ValidModelMissing -> {
                         engine.store.apiKey = key; engine.store.model = model; etKey.setText("")
                         tvKeyResult.setText(R.string.key_ok_model_missing); refreshKey()
+                        refreshLiveModelsFromServer(silentIfNoKey = true)
+                    }
+                    is KeyValidation.ValidModelNotLive -> {
+                        engine.store.apiKey = key; engine.store.model = model; etKey.setText("")
+                        tvKeyResult.text = "কী বৈধ ও সংরক্ষিত, কিন্তু '${res.modelId}' মডেলটি লাইভ ভয়েস (bidiGenerateContent) সমর্থন করে না। নিচের লাইভ তালিকা থেকে একটি বেছে নিন।"
+                        refreshKey()
+                        refreshLiveModelsFromServer(silentIfNoKey = true)
                     }
                     is KeyValidation.Invalid -> tvKeyResult.text = getString(R.string.key_invalid, res.message)
                     is KeyValidation.NetworkError -> tvKeyResult.text = getString(R.string.err_network, res.message)

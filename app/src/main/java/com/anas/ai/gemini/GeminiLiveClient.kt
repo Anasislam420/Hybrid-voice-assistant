@@ -76,6 +76,11 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     @Volatile private var connectStartNs = 0L
     @Volatile private var wsOpenMs = -1L
     @Volatile private var lastSummaryLogNs = 0L
+    @Volatile private var safeSetupFallbackTried = false
+    @Volatile private var useMinimalSetupForNext = false
+    @Volatile private var setupCompletedForCurrent = false
+    @Volatile var lastDiagnosticError: String? = null
+        private set
 
     /** সেশন পুনরুদ্ধারের হ্যান্ডেল (GoAway/নেটওয়ার্ক বিচ্ছিন্নতার পর কনটেক্সট ধরে রাখে)। */
     @Volatile var resumptionHandle: String? = null
@@ -89,11 +94,21 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         tools: JSONArray,
         voiceName: String = "Kore",
         enableGoogleSearch: Boolean = true,
-        temperature: Double = DEFAULT_TEMPERATURE
+        temperature: Double = DEFAULT_TEMPERATURE,
+        isFallbackRetry: Boolean = false
     ) {
         close()
+        val cleanKey = apiKey.trim()
+        val cleanModel = model.trim().removePrefix("models/")
+        if (!isFallbackRetry) {
+            safeSetupFallbackTried = false
+            useMinimalSetupForNext = false
+            lastDiagnosticError = null
+        }
+        setupCompletedForCurrent = false
+        val minimalMode = useMinimalSetupForNext
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-        val req = Request.Builder().url(url).header("x-goog-api-key", apiKey).build()
+        val req = Request.Builder().url(url).header("x-goog-api-key", cleanKey).build()
         synchronized(socketLock) {
             val connId = connectionSeq.incrementAndGet()
             connectStartNs = System.nanoTime()
@@ -110,10 +125,25 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                     }
                     if (!active) return
                     wsOpenMs = (System.nanoTime() - connectStartNs) / 1_000_000L
-                    Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame (model=$model, voice=$voiceName, temp=$temperature, googleSearch=$enableGoogleSearch)...")
-                    Log.d("GeminiLiveClient", "[ConnectTiming] wsOpenMs=$wsOpenMs")
-                    webSocket.send(buildSetup(model, systemPrompt, tools, voiceName, enableGoogleSearch, temperature).toString())
-                    socketOpen = true
+                    Log.i(
+                        "GeminiLiveClient",
+                        "[WebSocket] Opened in ${wsOpenMs}ms. Sending setup (model=$cleanModel, voice=$voiceName, temp=$temperature, minimal=$minimalMode, googleSearch=$enableGoogleSearch)..."
+                    )
+                    val setupPayload = buildSetup(
+                        model = cleanModel,
+                        systemPrompt = systemPrompt,
+                        tools = tools,
+                        voiceName = voiceName,
+                        enableGoogleSearch = enableGoogleSearch,
+                        temperature = temperature,
+                        minimalCompat = minimalMode
+                    ).toString()
+                    val sent = webSocket.send(setupPayload)
+                    socketOpen = sent
+                    if (!sent) {
+                        lastDiagnosticError = "setup পেলোড পাঠানো যায়নি"
+                        _events.tryEmit(LiveEvent.Closed(-3, "setup পেলোড পাঠানো যায়নি", fatal = true))
+                    }
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
@@ -143,9 +173,32 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                     }
                     if (!shouldHandle) return
                     clearAudioQueuesInternal("onClosed")
-                    Log.i("GeminiLiveClient", "[WebSocket] Closed: code=$code, reason=$reason")
-                    // 1008 = policy violation (সাধারণত অবৈধ কী/মডেল)
-                    _events.tryEmit(LiveEvent.Closed(code, reason, fatal = code == 1008 || code in 4000..4999))
+                    val cleanReason = reason.trim().take(200)
+                    lastDiagnosticError = "WS $code${if (cleanReason.isNotEmpty()) ": $cleanReason" else ""}"
+                    Log.w("GeminiLiveClient", "[WebSocket] Closed: code=$code, reason=$cleanReason, minimal=$minimalMode, setupDone=$setupCompletedForCurrent")
+
+                    // setupComplete-এর আগে 1007 (অসমর্থিত setup ফিল্ড) পেলে একবার নিরাপদ মিনিমাল কনফিগে অটো-রিট্রাই করি
+                    if (!setupCompletedForCurrent && code == 1007 && !safeSetupFallbackTried) {
+                        safeSetupFallbackTried = true
+                        useMinimalSetupForNext = true
+                        Log.i("GeminiLiveClient", "[WebSocket] Retrying once with minimal compatibility setup for model=$cleanModel")
+                        ioScope.launch {
+                            connect(
+                                apiKey = cleanKey,
+                                model = cleanModel,
+                                systemPrompt = systemPrompt,
+                                tools = tools,
+                                voiceName = voiceName,
+                                enableGoogleSearch = false,
+                                temperature = temperature,
+                                isFallbackRetry = true
+                            )
+                        }
+                        return
+                    }
+
+                    val fatal = code == 1008 || code == 1007 || code == 1003 || code in 4000..4999
+                    _events.tryEmit(LiveEvent.Closed(code, cleanReason, fatal = fatal))
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -163,9 +216,12 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                     if (!shouldHandle) return
                     clearAudioQueuesInternal("onFailure")
                     val httpCode = response?.code
-                    Log.w("GeminiLiveClient", "[WebSocket] Failure: http=$httpCode, err=${t.message}")
+                    val errDetail = t.message?.take(140)?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                    val diag = if (httpCode != null) "HTTP $httpCode ($errDetail)" else "${t.javaClass.simpleName}: $errDetail"
+                    lastDiagnosticError = diag
+                    Log.w("GeminiLiveClient", "[WebSocket] Failure: $diag (model=$cleanModel)")
                     val fatal = httpCode != null && httpCode in 400..499 && httpCode != 429
-                    _events.tryEmit(LiveEvent.Closed(httpCode ?: -1, if (httpCode != null) "HTTP $httpCode" else t.javaClass.simpleName, fatal))
+                    _events.tryEmit(LiveEvent.Closed(httpCode ?: -1, diag, fatal))
                 }
             }
             ws = http.newWebSocket(req, listener)
@@ -259,56 +315,65 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         tools: JSONArray,
         voiceName: String,
         enableGoogleSearch: Boolean = true,
-        temperature: Double = DEFAULT_TEMPERATURE
+        temperature: Double = DEFAULT_TEMPERATURE,
+        minimalCompat: Boolean = false
     ): JSONObject {
+        val genConfig = JSONObject()
+            .put("responseModalities", JSONArray().put("AUDIO"))
+            .put(
+                "speechConfig",
+                JSONObject().put(
+                    "voiceConfig",
+                    JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voiceName)),
+                ),
+            )
+        if (!minimalCompat) {
+            genConfig
+                .put("temperature", temperature.coerceIn(0.0, 2.0))
+                .put("maxOutputTokens", 8192)
+        }
         val setup = JSONObject()
             .put("model", "models/$model")
-            .put(
-                "generationConfig",
-                JSONObject()
-                    .put("responseModalities", JSONArray().put("AUDIO"))
-                    .put("temperature", temperature.coerceIn(0.0, 2.0))
-                    .put("maxOutputTokens", 8192)
-                    .put(
-                        "speechConfig",
-                        JSONObject().put(
-                            "voiceConfig",
-                            JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voiceName)),
-                        ),
-                    ),
-            )
+            .put("generationConfig", genConfig)
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             .put("inputAudioTranscription", JSONObject())
             .put("outputAudioTranscription", JSONObject())
-            .put(
-                "contextWindowCompression",
-                JSONObject()
-                    .put("triggerTokens", CONTEXT_COMPRESSION_TRIGGER_TOKENS)
-                    .put(
-                        "slidingWindow",
-                        JSONObject().put("targetTokens", CONTEXT_COMPRESSION_TARGET_TOKENS),
-                    ),
-            )
-            .put(
-                "sessionResumption",
-                JSONObject().apply { resumptionHandle?.let { put("handle", it) } },
-            )
-            .put(
-                "realtimeInputConfig",
-                JSONObject()
-                    .put(
-                        "automaticActivityDetection",
-                        JSONObject()
-                            .put("disabled", false)
-                            .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
-                            .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
-                            .put("prefixPaddingMs", 150)
-                            .put("silenceDurationMs", NATURAL_VAD_SILENCE_MS),
-                    )
-                    .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
-                    .put("turnCoverage", "TURN_INCLUDES_ONLY_ACTIVITY"),
-            )
-        val toolsArray = buildToolsArray(tools, enableGoogleSearch)
+
+        if (!minimalCompat) {
+            setup
+                .put(
+                    "contextWindowCompression",
+                    JSONObject()
+                        .put("triggerTokens", CONTEXT_COMPRESSION_TRIGGER_TOKENS)
+                        .put(
+                            "slidingWindow",
+                            JSONObject().put("targetTokens", CONTEXT_COMPRESSION_TARGET_TOKENS),
+                        ),
+                )
+                .put(
+                    "sessionResumption",
+                    JSONObject().apply { resumptionHandle?.let { put("handle", it) } },
+                )
+                .put(
+                    "realtimeInputConfig",
+                    JSONObject()
+                        .put(
+                            "automaticActivityDetection",
+                            JSONObject()
+                                .put("disabled", false)
+                                .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
+                                .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
+                                .put("prefixPaddingMs", 150)
+                                .put("silenceDurationMs", NATURAL_VAD_SILENCE_MS),
+                        )
+                        .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
+                        .put("turnCoverage", "TURN_INCLUDES_ONLY_ACTIVITY"),
+                )
+        } else {
+            setup.put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
+        }
+
+        val toolsArray = buildToolsArray(tools, enableGoogleSearch && !minimalCompat)
         if (toolsArray.length() > 0) {
             setup.put("tools", toolsArray)
         }
@@ -320,6 +385,8 @@ class GeminiLiveClient(private val http: OkHttpClient) {
 
         if (msg.has("setupComplete")) {
             ready = true
+            setupCompletedForCurrent = true
+            lastDiagnosticError = null
             senderWakeSignal.trySend(Unit)
             val setupTotalMs = if (connectStartNs > 0L) (System.nanoTime() - connectStartNs) / 1_000_000L else -1L
             Log.i("GeminiLiveClient", "[WebSocket] setupComplete received. Ready for audio streaming.")

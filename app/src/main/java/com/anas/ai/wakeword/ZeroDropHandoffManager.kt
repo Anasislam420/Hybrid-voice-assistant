@@ -267,6 +267,6 @@ class ZeroDropHandoffManager(
         const val DEFAULT_MAX_BUFFER_BYTES = 320_000 // ~10 seconds (holds 1.5s pre-roll + 4s live audio without clipping)
         const val WAKE_PREROLL_BYTES = 48_000 // ~1.5 seconds lookback so "Hey Anas, command" never clips
         const val MAX_BUFFER_DURATION_MS = 4_000L // ৪ সেকেন্ডের মধ্যে setupComplete না এলে পুরনো বাফার বাতিল
-        const val CONNECT_TIMEOUT_MS = 10_000L
+        const val CONNECT_TIMEOUT_MS = 20_000L
     }
 }

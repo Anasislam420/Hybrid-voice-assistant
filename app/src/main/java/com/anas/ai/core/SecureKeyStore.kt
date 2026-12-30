@@ -63,16 +63,13 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
     override var model: String
         get() {
             val saved = prefs.getString(KEY_MODEL, DEFAULT_MODEL)?.trim().orEmpty()
-            // পুরনো ডিফল্ট মডেল সেভ করা থাকলে স্বয়ংক্রিয়ভাবে নতুন gemini-3.1-flash-live-preview-এ আপগ্রেড করে দাও
-            if (saved.isBlank() || saved == LEGACY_DEFAULT_MODEL) {
-                if (saved == LEGACY_DEFAULT_MODEL) {
-                    prefs.edit().putString(KEY_MODEL, DEFAULT_MODEL).apply()
-                }
-                return DEFAULT_MODEL
-            }
-            return saved
+            // ব্যবহারকারী নিজে কোনো মডেল সেভ করলে (যেমন 2.5, 3.1 বা 3.8) তা জোর করে পাল্টে দেওয়া হবে না।
+            return saved.ifBlank { DEFAULT_MODEL }
         }
-        set(value) = prefs.edit().putString(KEY_MODEL, value.trim().ifBlank { DEFAULT_MODEL }).apply()
+        set(value) {
+            val cleaned = value.trim().removePrefix("models/").ifBlank { DEFAULT_MODEL }
+            prefs.edit().putString(KEY_MODEL, cleaned).apply()
+        }
 
     var personality: Personality
         get() {

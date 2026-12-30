@@ -80,7 +80,7 @@ class AssistantEngine(private val app: Application) {
             maxRequestsPerHost = 16
         })
         .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
-        .connectTimeout(5, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
@@ -504,7 +504,14 @@ class AssistantEngine(private val app: Application) {
         connectTimeoutJob = scope.launch {
             delay(ZeroDropHandoffManager.CONNECT_TIMEOUT_MS)
             if (sessionActive && handoffManager.state == WakeWordSessionState.CONNECTING) {
-                handleHandoffFailureOrTimeout("সংযোগ টাইমআউট (${ZeroDropHandoffManager.CONNECT_TIMEOUT_MS / 1000}s)")
+                val diag = client.lastDiagnosticError
+                val timeoutSec = ZeroDropHandoffManager.CONNECT_TIMEOUT_MS / 1000
+                val msg = if (!diag.isNullOrBlank()) {
+                    "সংযোগ টাইমআউট (${timeoutSec}s) — $diag"
+                } else {
+                    "সংযোগ টাইমআউট (${timeoutSec}s) — নেটওয়ার্ক বা সার্ভার থেকে সাড়া আসেনি"
+                }
+                handleHandoffFailureOrTimeout(msg)
             }
         }
     }
@@ -831,55 +838,64 @@ class AssistantEngine(private val app: Application) {
     }
 
     private suspend fun connect() {
-        val key = store.apiKey ?: return stopSession(app.getString(R.string.err_no_key))
-        _state.value = AssistantState.CONNECTING
-        val a11y = AutomationCapabilityChecker.isAccessibilityConnected() ||
-            AutomationCapabilityChecker.isAccessibilityEnabled(app)
-        val rootOn = store.rootEnabled && rootChecker.status == RootStatus.GRANTED
-        val currentMode = store.personality
-        val lastTs = repo.getLastInteractionTimestamp(currentMode.key)
-        val lastSeenDuration = SystemPromptBuilder.formatLastSeenDuration(lastTs)
-        val userName = globalMemory.userName
-        val userPreferences = globalMemory.formatForPrompt()
-        val memorySummary = if (currentMode == Personality.GIRLFRIEND) {
-            val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
-            val gfEngine = pm?.getOrCreateGirlfriendEngine()
-            // গার্লফ্রেন্ড মোডের আচরণ ও প্রোঅ্যাক্টিভ লেভেল ইনবিল্ট কোডে অপ্টিমাইজড থাকে (সেটিংস থেকে কমানো/বাড়ানোর ঝামেলা ছাড়াই)
-            gfEngine?.prefs?.let { gp ->
-                gp.proactiveConversationEnabled = true
-                gp.initiativeLevel = com.anas.ai.girlfriend.InitiativeLevel.HIGH
-                gp.quietTimeBehavior = com.anas.ai.girlfriend.QuietTimeBehavior.GENTLE_FOLLOWUP
+        try {
+            val key = store.apiKey ?: return stopSession(app.getString(R.string.err_no_key))
+            _state.value = AssistantState.CONNECTING
+            val a11y = AutomationCapabilityChecker.isAccessibilityConnected() ||
+                AutomationCapabilityChecker.isAccessibilityEnabled(app)
+            val rootOn = store.rootEnabled && rootChecker.status == RootStatus.GRANTED
+            val currentMode = store.personality
+            val lastTs = repo.getLastInteractionTimestamp(currentMode.key)
+            val lastSeenDuration = SystemPromptBuilder.formatLastSeenDuration(lastTs)
+            val userName = globalMemory.userName
+            val userPreferences = globalMemory.formatForPrompt()
+            val memorySummary = if (currentMode == Personality.GIRLFRIEND) {
+                val pm = (app as? com.anas.ai.AnasApp)?.proactiveManager
+                val gfEngine = pm?.getOrCreateGirlfriendEngine()
+                // গার্লফ্রেন্ড মোডের আচরণ ও প্রোঅ্যাক্টিভ লেভেল ইনবিল্ট কোডে অপ্টিমাইজড থাকে (সেটিংস থেকে কমানো/বাড়ানোর ঝামেলা ছাড়াই)
+                gfEngine?.prefs?.let { gp ->
+                    gp.proactiveConversationEnabled = true
+                    gp.initiativeLevel = com.anas.ai.girlfriend.InitiativeLevel.HIGH
+                    gp.quietTimeBehavior = com.anas.ai.girlfriend.QuietTimeBehavior.GENTLE_FOLLOWUP
+                }
+                val gfStore = gfEngine?.memory ?: com.anas.ai.girlfriend.GirlfriendMemoryStore(app)
+                gfStore.getContextSummary(8)
+            } else null
+            val deviceSnapshot = DeviceStatusProvider.capture(app)
+            val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val lastUserText = repo.messages.value.lastOrNull { it.role == Role.USER }?.text
+            val moodContext = if (currentMode == Personality.GIRLFRIEND) {
+                GirlfriendVoiceHumanizer.resolveMoodContextBn(lastUserText, hour24)
+            } else null
+            client.connect(
+                key, store.model,
+                SystemPromptBuilder.build(
+                    personality = currentMode,
+                    accessibilityOn = a11y,
+                    rootOn = rootOn,
+                    memorySummary = memorySummary,
+                    userName = userName,
+                    currentTime = deviceSnapshot.timeFormatted,
+                    lastSeenDuration = lastSeenDuration,
+                    userPreferences = userPreferences,
+                    batteryPercent = deviceSnapshot.batteryPercent,
+                    deviceStatusContext = deviceSnapshot.toPromptContextLine(),
+                    dayPeriodBn = deviceSnapshot.dayPeriodBn,
+                    userMoodContext = moodContext
+                ),
+                ToolDispatcher.declarations(rootOn),
+                currentMode.voice,
+                enableGoogleSearch = store.enableGoogleSearchGrounding,
+                temperature = GeminiLiveClient.temperatureForPersonality(currentMode),
+            )
+        } catch (t: Throwable) {
+            val reason = "সংযোগ শুরু করতে ত্রুটি: ${t.javaClass.simpleName}${t.message?.let { ": $it" }.orEmpty()}"
+            if (handoffManager.state == WakeWordSessionState.CONNECTING) {
+                handleHandoffFailureOrTimeout(reason)
+            } else {
+                stopSession(reason)
             }
-            val gfStore = gfEngine?.memory ?: com.anas.ai.girlfriend.GirlfriendMemoryStore(app)
-            gfStore.getContextSummary(8)
-        } else null
-        val deviceSnapshot = DeviceStatusProvider.capture(app)
-        val hour24 = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val lastUserText = repo.messages.value.lastOrNull { it.role == Role.USER }?.text
-        val moodContext = if (currentMode == Personality.GIRLFRIEND) {
-            GirlfriendVoiceHumanizer.resolveMoodContextBn(lastUserText, hour24)
-        } else null
-        client.connect(
-            key, store.model,
-            SystemPromptBuilder.build(
-                personality = currentMode,
-                accessibilityOn = a11y,
-                rootOn = rootOn,
-                memorySummary = memorySummary,
-                userName = userName,
-                currentTime = deviceSnapshot.timeFormatted,
-                lastSeenDuration = lastSeenDuration,
-                userPreferences = userPreferences,
-                batteryPercent = deviceSnapshot.batteryPercent,
-                deviceStatusContext = deviceSnapshot.toPromptContextLine(),
-                dayPeriodBn = deviceSnapshot.dayPeriodBn,
-                userMoodContext = moodContext
-            ),
-            ToolDispatcher.declarations(rootOn),
-            currentMode.voice,
-            enableGoogleSearch = store.enableGoogleSearchGrounding,
-            temperature = GeminiLiveClient.temperatureForPersonality(currentMode),
-        )
+        }
     }
 
     private fun syncBeruBgmDucking() {
@@ -952,7 +968,7 @@ class AssistantEngine(private val app: Application) {
                     val signal = CompletableDeferred<Boolean>()
                     pendingReconnectSignal = signal
                     connect()
-                    val connected = withTimeoutOrNull(10_000L) { signal.await() } == true
+                    val connected = withTimeoutOrNull(ZeroDropHandoffManager.CONNECT_TIMEOUT_MS) { signal.await() } == true
                     if (pendingReconnectSignal === signal) {
                         pendingReconnectSignal = null
                     }
@@ -1165,7 +1181,12 @@ class AssistantEngine(private val app: Application) {
                     } else {
                         stopSession(msg)
                     }
-                } else scheduleReconnect()
+                } else {
+                    if (e.reason.isNotBlank() && handoffManager.state == WakeWordSessionState.CONNECTING) {
+                        _error.value = "পুনঃসংযোগ করছি… (${e.reason})"
+                    }
+                    scheduleReconnect()
+                }
             }
         }
     }
