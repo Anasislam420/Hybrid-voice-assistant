@@ -210,8 +210,8 @@ class SystemPromptBuilderTest {
         assertTrue(latePrompt.contains("পাগল"))
         assertTrue(latePrompt.contains("তানভীর"))
         assertTrue(latePrompt.contains("গভীর রাত"))
-        assertTrue(latePrompt.contains("আপনার প্রশ্নটি বলুন"))
-        assertTrue(latePrompt.contains("আরেহ!"))
+        assertTrue(latePrompt.contains("কীভাবে সাহায্য করতে পারি?"))
+        assertTrue(latePrompt.contains("মিষ্টি অভিমান"))
         assertFalse(latePrompt.contains("{time_period_bn}"))
         assertFalse(latePrompt.contains("{mood_context}"))
 
