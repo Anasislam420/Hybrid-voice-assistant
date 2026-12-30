@@ -50,25 +50,6 @@ class CinematicCodeEditorView @JvmOverloads constructor(
     private var animating = false
     private val revealedPaths = mutableSetOf<String>()
 
-    private val revealRunnable = object : Runnable {
-        override fun run() {
-            if (!animating || revealIndex >= fullSource.length) {
-                animating = false
-                renderHighlighted(fullSource, showCursor = false)
-                headerAction.text = "${countLines(fullSource)} লাইন"
-                return
-            }
-            // বাস্তব কোডের আকার অনুযায়ী দ্রুত ও মসৃণভাবে রিভিল করি (৩–৪ সেকেন্ডে সম্পূর্ণ ফাইল)
-            val step = (fullSource.length / 55).coerceIn(28, 360)
-            revealIndex = (revealIndex + step).coerceAtMost(fullSource.length)
-            cursorOn = !cursorOn
-            val slice = fullSource.substring(0, revealIndex)
-            renderHighlighted(slice, showCursor = revealIndex < fullSource.length && cursorOn)
-            verticalScroll.post { verticalScroll.fullScroll(FOCUS_DOWN) }
-            handler.postDelayed(this, 32L)
-        }
-    }
-
     init {
         orientation = VERTICAL
         background = GradientDrawable(
@@ -150,6 +131,25 @@ class CinematicCodeEditorView @JvmOverloads constructor(
         addView(verticalScroll, LayoutParams(-1, 0, 1f))
 
         showPlaceholder("// আপনার প্রজেক্টের নির্দেশনা লিখুন।\n// জেনারেট হওয়া আসল HTML, CSS ও JS কোড এখানে লাইভ দেখা যাবে।")
+    }
+
+    private val revealRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (!animating || revealIndex >= fullSource.length) {
+                animating = false
+                renderHighlighted(fullSource, showCursor = false)
+                headerAction.text = "${countLines(fullSource)} লাইন"
+                return
+            }
+            // বাস্তব কোডের আকার অনুযায়ী দ্রুত ও মসৃণভাবে রিভিল করি (৩–৪ সেকেন্ডে সম্পূর্ণ ফাইল)
+            val step = (fullSource.length / 55).coerceIn(28, 360)
+            revealIndex = (revealIndex + step).coerceAtMost(fullSource.length)
+            cursorOn = !cursorOn
+            val slice = fullSource.substring(0, revealIndex)
+            renderHighlighted(slice, showCursor = revealIndex < fullSource.length && cursorOn)
+            verticalScroll.post { verticalScroll.fullScroll(FOCUS_DOWN) }
+            handler.postDelayed(this, 32L)
+        }
     }
 
     fun showFile(file: ProjectFile?) {

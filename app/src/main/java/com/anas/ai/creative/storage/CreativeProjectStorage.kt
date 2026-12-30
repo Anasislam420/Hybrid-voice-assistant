@@ -291,7 +291,7 @@ class CreativeProjectStorage(context: Context) {
         }
 
         /**
-         * স্থানীয় `<link rel="stylesheet">`, `<script src="...">`, এবং `assets/*.svg` রেফারেন্সগুলোকে
+         * স্থানীয় `<link rel="stylesheet">`, `<script src="...">`, এবং `assets/` SVG রেফারেন্সগুলোকে
          * নিরাপদে ইনলাইন করে একটি সিঙ্গেল-ফাইল ব্রাউজার বান্ডেল তৈরি করে।
          */
         fun inlineLocalAssets(html: String, files: List<ProjectFile>): String {
