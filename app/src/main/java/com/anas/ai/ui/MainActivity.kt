@@ -434,6 +434,9 @@ class MainActivity : AppCompatActivity() {
                 SidebarEntry("gaming_zone", "গেমিং জোন", R.drawable.ic_glass_bolt, "gaming zone ludo game play") {
                     GlassScreenRouter.openGamingZone(this)
                 },
+                SidebarEntry("creative_studio", "ক্রিয়েটিভ স্টুডিও", R.drawable.ic_glass_globe, "creative studio website landing page html5 game builder code") {
+                    GlassScreenRouter.openCreativeStudio(this)
+                },
                 SidebarEntry("voice", "ভয়েস ও ওয়েক-ওয়ার্ড", R.drawable.ic_glass_mic, "voice wake word hey anas") {
                     GlassScreenRouter.openSettings(this, SettingsDetailActivity.SEC_VOICE)
                 },

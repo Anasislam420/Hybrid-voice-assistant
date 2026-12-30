@@ -46,14 +46,17 @@ class GeminiLiveSearchGroundingTest {
         val client = GeminiLiveClient(OkHttpClient())
         val decls = JSONArray().put(JSONObject().put("name", "open_app"))
         val payload = client.buildSetup(
-            model = "gemini-2.5-flash-native-audio-preview-12-2025",
+            model = "gemini-3.1-flash-live-preview",
             systemPrompt = "test prompt",
             tools = decls,
             voiceName = "Kore",
-            enableGoogleSearch = true
+            enableGoogleSearch = true,
+            temperature = 0.95
         )
 
         val setup = payload.getJSONObject("setup")
+        val genCfg = setup.getJSONObject("generationConfig")
+        assertEquals(0.95, genCfg.getDouble("temperature"), 0.001)
         val tools = setup.getJSONArray("tools")
         assertEquals(2, tools.length())
         assertTrue(tools.getJSONObject(0).has("googleSearch"))
@@ -64,6 +67,6 @@ class GeminiLiveSearchGroundingTest {
         assertEquals("START_SENSITIVITY_HIGH", vad.getString("startOfSpeechSensitivity"))
         assertEquals("END_SENSITIVITY_HIGH", vad.getString("endOfSpeechSensitivity"))
         assertEquals(150, vad.getInt("prefixPaddingMs"))
-        assertEquals(250, vad.getInt("silenceDurationMs"))
+        assertEquals(400, vad.getInt("silenceDurationMs"))
     }
 }

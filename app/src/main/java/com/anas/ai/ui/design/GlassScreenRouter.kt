@@ -58,4 +58,13 @@ object GlassScreenRouter {
 
     fun openGamingZone(from: Activity) =
         GlassNavHelper.openScreen(from, Intent(from, com.anas.ai.gaming.ludo.GamingZoneActivity::class.java))
+
+    fun openCreativeStudio(from: Activity, initialPrompt: String? = null) {
+        val intent = Intent(from, com.anas.ai.creative.ui.CreativeStudioActivity::class.java).apply {
+            if (!initialPrompt.isNullOrBlank()) {
+                putExtra(com.anas.ai.creative.ui.CreativeStudioActivity.EXTRA_INITIAL_PROMPT, initialPrompt)
+            }
+        }
+        GlassNavHelper.openScreen(from, intent)
+    }
 }

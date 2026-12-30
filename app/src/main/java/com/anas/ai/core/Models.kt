@@ -18,7 +18,7 @@ enum class Personality(val key: String, val labelBn: String, val voice: String) 
     ASSISTANT("assistant", "অ্যাসিস্ট্যান্ট (আলিয়া)", "Kore"),
     GIRLFRIEND("girlfriend", "Girlfriend Mode (মারি)", "Aoede"),
     ROOT_PRO("root_pro", "হাই-লেভেল রুট ও টুলস (JARVIS)", "Charon"),
-    COMIC("comic", "হাস্যরস ও ধাঁধা (লিয়া)", "Aoede"),
+    COMIC("comic", "হাস্যরস ও ধাঁধা (লিয়া)", "Leda"),
     BERU("beru", "শ্যাডো মার্শাল (বিরু)", "Fenrir");
 
     val isMaleVoice: Boolean

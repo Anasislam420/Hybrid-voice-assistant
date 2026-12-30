@@ -32,6 +32,11 @@ class AudioPlayer(
     private var presetReverb: PresetReverb? = null
     @Volatile private var beruVoiceEffectEnabled = false
     @Volatile private var girlfriendHumanizationEnabled = false
+    /**
+     * `gemini-3.1-flash-live-preview`-এর নেটিভ 24 kHz অডিও বিকৃতি ছাড়াই সরাসরি প্লে করার জন্য
+     * ক্লায়েন্ট-সাইড আর্টিফিশিয়াল `PlaybackParams` (Pitch/Speed) বাইপাস রাখা হয়।
+     */
+    @Volatile var nativeAudioPassthrough: Boolean = true
     @Volatile private var targetSpeedRatio = 1.0f
     @Volatile private var targetPitchRatio = 1.0f
     private var queue = Channel<ByteArray>(Channel.UNLIMITED)
@@ -196,8 +201,8 @@ class AudioPlayer(
     /** গার্লফ্রেন্ড মোডে ডাইনামিক প্রোসোডি (Speed ও Pitch টিউনিং) চালু/বন্ধ করে। */
     fun setGirlfriendVoiceHumanization(enabled: Boolean) {
         synchronized(lock) {
-            girlfriendHumanizationEnabled = enabled
-            if (!enabled) {
+            girlfriendHumanizationEnabled = enabled && !nativeAudioPassthrough
+            if (!girlfriendHumanizationEnabled) {
                 targetSpeedRatio = 1.0f
                 targetPitchRatio = 1.0f
             }
@@ -206,10 +211,10 @@ class AudioPlayer(
         }
     }
 
-    /** আবেগ ও সময় অনুযায়ী কথার গতি (-8%..+5%) ও কোমল পিচ সমন্বয় করে। */
+    /** আবেগ ও সময় অনুযায়ী কথার গতি (-8%..+5%) ও কোমল পিচ সমন্বয় করে (nativeAudioPassthrough হলে বাইপাস)। */
     fun updateGirlfriendProsody(speedRatio: Float, pitchRatio: Float) {
         synchronized(lock) {
-            if (!girlfriendHumanizationEnabled) return
+            if (nativeAudioPassthrough || !girlfriendHumanizationEnabled) return
             targetSpeedRatio = speedRatio.coerceIn(0.88f, 1.12f)
             targetPitchRatio = pitchRatio.coerceIn(0.92f, 1.08f)
             val t = track ?: return
@@ -218,6 +223,7 @@ class AudioPlayer(
     }
 
     private fun applyGirlfriendProsodyLocked(t: AudioTrack) {
+        if (nativeAudioPassthrough) return
         try {
             val speed = if (girlfriendHumanizationEnabled) targetSpeedRatio else 1.0f
             val pitch = if (girlfriendHumanizationEnabled) targetPitchRatio else 1.0f

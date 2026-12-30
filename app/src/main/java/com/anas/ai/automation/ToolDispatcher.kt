@@ -72,10 +72,20 @@ object ToolDispatcher {
             .put(fn("long_press_text", "লেবেল অনুযায়ী লং-প্রেস করে।", mapOf("text" to p("STRING", "লেবেল")), listOf("text")))
             .put(fn("tap_xy", "স্ক্রিনের নির্দিষ্ট পিক্সেল স্থানাঙ্কে ট্যাপ করে (get_screen-এর center থেকে)। tap_text কাজ না করলে ব্যবহার করো।",
                 mapOf("x" to p("INTEGER", "x"), "y" to p("INTEGER", "y")), listOf("x", "y")))
-            .put(fn("scroll", "তালিকা/পেজ স্ক্রল করে।", mapOf("direction" to p("STRING", "down (নিচে) অথবা up (উপরে)")), listOf("direction")))
-            .put(fn("swipe", "আঙুল টেনে সোয়াইপ করে।", mapOf("direction" to p("STRING", "আঙুল যেদিকে সরবে: up, down, left, right")), listOf("direction")))
-            .put(fn("type_text", "বর্তমান ইনপুট ঘরে লেখে (ঘর না পেলে কয়েকবার অপেক্ষা করে)। submit=true হলে Enter/Search চাপে।",
-                mapOf("text" to p("STRING", "যা লিখতে হবে"), "submit" to p("BOOLEAN", "লেখার পর Enter/Search চাপবে কি না")), listOf("text")))
+            .put(fn("scroll", "তালিকা/পেজ একবার স্ক্রল করে। টানা/বারবার স্ক্রল করতে চাইলে continuous_scroll ব্যবহার করো।", mapOf("direction" to p("STRING", "down (নিচে) অথবা up (উপরে)")), listOf("direction")))
+            .put(fn("swipe", "একবার আঙুল টেনে সোয়াইপ করে। টানা/বারবার যেতে চাইলে continuous_scroll ব্যবহার করো।", mapOf("direction" to p("STRING", "আঙুল যেদিকে সরবে: up, down, left, right")), listOf("direction")))
+            .put(fn("continuous_scroll", "ব্যবহারকারী থামতে না বলা পর্যন্ত (বা স্ক্রিনের শেষ পর্যন্ত না পৌঁছানো পর্যন্ত) টানা স্ক্রল বা সোয়াইপ চালায়। চলমান অবস্থায় গতি বা দিকও বদলানো যায়।",
+                mapOf(
+                    "action" to p("STRING", "start (টানা স্ক্রল শুরু বা দিক পরিবর্তন), stop (থামানো), set_speed (গতি বদলানো), faster (আরেকটু দ্রুত), slower (আরেকটু ধীরে), অথবা status (বর্তমান অবস্থা)"),
+                    "direction" to p("STRING", "যেদিকে যেতে চাও: down (নিচের দিকে), up (উপরের দিকে), left (বাম দিকে), right (ডান দিকে)"),
+                    "speed" to p("STRING", "গতি: slow (ধীরে), normal (স্বাভাবিক), fast (দ্রুত), অথবা faster/turbo (খুব দ্রুত)")
+                ), listOf("action")))
+            .put(fn("tap_send_button", "যেকোনো মেসেজিং অ্যাপে (WhatsApp, Messenger, Instagram, Telegram, IMO, SMS) মেসেজ লেখার পর সরাসরি Send/পাঠান বাটন খুঁজে ক্লিক করে (ACTION_CLICK → gesture ট্যাপ → প্রয়োজনে root_tap) এবং মেসেজটি আসলেই গিয়েছে কি না যাচাই করে।",
+                mapOf(
+                    "verify_text" to p("STRING", "ঐচ্ছিক: যে লেখাটি পাঠানো হচ্ছে (ইনপুট ঘর খালি হয়েছে বা চ্যাটে দেখা যাচ্ছে কি না যাচাই করার জন্য)")
+                )))
+            .put(fn("type_text", "বর্তমান ইনপুট ঘরে লেখে (ঘর না পেলে কয়েকবার অপেক্ষা করে)। submit=true হলে সেন্ড বাটন/Enter চেপে send_verified যাচাই করে ও না গেলে ম্যানুয়ালি gesture ট্যাপ করে পুনরায় চেষ্টা করে।",
+                mapOf("text" to p("STRING", "যা লিখতে হবে"), "submit" to p("BOOLEAN", "লেখার পর Enter/Send চাপবে কি না")), listOf("text")))
             .put(fn("press_system", "সিস্টেম বোতাম।", mapOf("button" to p("STRING", "back, home, recents, notifications, অথবা quick_settings")), listOf("button")))
             .put(fn("open_app", "নাম দিয়ে অ্যাপ খোলে।", mapOf("name" to p("STRING", "অ্যাপের নাম")), listOf("name")))
             .put(fn("switch_persona", "অ্যাপের বর্তমান AI সঙ্গী/পারসোনা মোড পরিবর্তন করে অন্য চরিত্রকে ডাকে (যেমন আলিয়া, মারি, জার্ভিস, লিয়া বা বিরু)। ব্যবহারকারী অন্য কাউকে ডাকতে বা কথা বলতে বললে সাথে সাথেই এটি কল করবে।",

@@ -61,7 +61,17 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         }
 
     override var model: String
-        get() = prefs.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
+        get() {
+            val saved = prefs.getString(KEY_MODEL, DEFAULT_MODEL)?.trim().orEmpty()
+            // পুরনো ডিফল্ট মডেল সেভ করা থাকলে স্বয়ংক্রিয়ভাবে নতুন gemini-3.1-flash-live-preview-এ আপগ্রেড করে দাও
+            if (saved.isBlank() || saved == LEGACY_DEFAULT_MODEL) {
+                if (saved == LEGACY_DEFAULT_MODEL) {
+                    prefs.edit().putString(KEY_MODEL, DEFAULT_MODEL).apply()
+                }
+                return DEFAULT_MODEL
+            }
+            return saved
+        }
         set(value) = prefs.edit().putString(KEY_MODEL, value.trim().ifBlank { DEFAULT_MODEL }).apply()
 
     var personality: Personality
@@ -157,7 +167,8 @@ class SecureKeyStore(context: Context) : KeyStoreProvider {
         private const val KEY_GOOGLE_SEARCH_GROUNDING = "enable_google_search_grounding"
 
         /** সেটিংসে বদলানো যায়; ব্যবহারের আগে "যাচাই ও সংরক্ষণ" চালিয়ে তালিকায় আছে কি না দেখে নিন। */
-        const val DEFAULT_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
+        const val DEFAULT_MODEL = "gemini-3.1-flash-live-preview"
+        private const val LEGACY_DEFAULT_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
 
         /** UI বা লগে সম্পূর্ণ কী দেখানো হয় না। */
         fun mask(key: String?): String =

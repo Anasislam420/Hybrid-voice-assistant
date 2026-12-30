@@ -305,7 +305,7 @@ class LudoRulesAndAiTest {
             LudoSeat(LudoColor.RED, SeatType.HUMAN, "মানুষ"),
             LudoSeat(LudoColor.GREEN, SeatType.AI, "বিরু", personalityKey = "beru", voiceName = "Fenrir", playStyle = AiPlayStyle.forPersonalityKey("beru")),
             LudoSeat(LudoColor.YELLOW, SeatType.AI, "মারি", personalityKey = "girlfriend", voiceName = "Aoede", playStyle = AiPlayStyle.forPersonalityKey("girlfriend")),
-            LudoSeat(LudoColor.BLUE, SeatType.AI, "লিয়া", personalityKey = "comic", voiceName = "Aoede", playStyle = AiPlayStyle.forPersonalityKey("comic"))
+            LudoSeat(LudoColor.BLUE, SeatType.AI, "লিয়া", personalityKey = "comic", voiceName = "Leda", playStyle = AiPlayStyle.forPersonalityKey("comic"))
         )
         val s4 = rules.createNewGame(fourSeats)
         assertEquals(4, s4.activeSeats.size)

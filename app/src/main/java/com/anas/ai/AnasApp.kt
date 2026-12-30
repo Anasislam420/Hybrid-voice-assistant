@@ -40,6 +40,19 @@ class AnasApp : Application(), Application.ActivityLifecycleCallbacks {
     var accessController: AccessController? = null
         private set
 
+    @Volatile
+    var creativeStudioEngine: com.anas.ai.creative.engine.CreativeStudioEngine? = null
+        private set
+
+    fun getOrCreateCreativeStudioEngine(): com.anas.ai.creative.engine.CreativeStudioEngine {
+        creativeStudioEngine?.let { return it }
+        return synchronized(this) {
+            creativeStudioEngine ?: com.anas.ai.creative.engine.CreativeStudioEngine(this) {
+                if (::engine.isInitialized) engine else null
+            }.also { creativeStudioEngine = it }
+        }
+    }
+
     /** অ্যাপের কোনো স্ক্রিন সামনে থাকলে true; তখন ভাসমান ম্যাস্কট লুকানো থাকে। */
     val appVisible = MutableStateFlow(false)
     private var started = 0

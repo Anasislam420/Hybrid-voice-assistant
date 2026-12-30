@@ -39,6 +39,10 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="text/html" />
+        </intent>
     </queries>
 
     <application
@@ -163,6 +167,13 @@
             android:exported="false"
             android:parentActivityName=".gaming.ludo.GamingZoneActivity"
             android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".creative.ui.CreativeStudioActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.MainActivity"
+            android:theme="@style/Theme.AnasGlass.Dark"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.design.DesignPreviewActivity"

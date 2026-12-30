@@ -515,7 +515,8 @@ class LudoLiveVoiceEngine(
             systemPrompt = buildPersonaSystemPrompt(seat, p, state, level),
             tools = JSONArray(),
             voiceName = voiceName,
-            enableGoogleSearch = false
+            enableGoogleSearch = false,
+            temperature = GeminiLiveClient.temperatureForPersonality(p)
         )
     }
 
@@ -637,7 +638,8 @@ class LudoLiveVoiceEngine(
             systemPrompt = systemPrompt,
             tools = JSONArray(),
             voiceName = voiceName,
-            enableGoogleSearch = false
+            enableGoogleSearch = false,
+            temperature = GeminiLiveClient.temperatureForPersonality(personality)
         )
 
         val ok = withTimeoutOrNull(LudoTimingConfig.CONNECT_TIMEOUT_MS) { readyDeferred.await() } ?: false

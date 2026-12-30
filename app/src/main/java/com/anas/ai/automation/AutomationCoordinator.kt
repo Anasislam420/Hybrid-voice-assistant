@@ -17,10 +17,16 @@ import com.anas.ai.core.SecureKeyStore
 import com.anas.ai.root.RootCapabilityChecker
 import com.anas.ai.root.RootCommandExecutor
 import com.anas.ai.root.RootOperation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -46,16 +52,47 @@ class AutomationCoordinator(
     private val _label = MutableStateFlow<String?>(null)
     val actionLabel: StateFlow<String?> = _label.asStateFlow()
 
+    // ---------- Continuous / Auto Scroll State ----------
+    private val scrollScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Volatile private var continuousScrollJob: Job? = null
+    @Volatile private var scrollDirection: String = "down"
+    @Volatile private var scrollSpeedLevel: ScrollSpeed = ScrollSpeed.NORMAL
+    @Volatile private var continuousScrollSteps: Int = 0
+    @Volatile private var lastScrollStopReason: String? = null
+
+    val isContinuousScrollActive: Boolean
+        get() = continuousScrollJob?.isActive == true
+
+    fun stopContinuousScroll(reason: String = "stopped"): Boolean {
+        val job = continuousScrollJob
+        val wasActive = job?.isActive == true
+        continuousScrollJob = null
+        job?.cancel()
+        if (wasActive) {
+            lastScrollStopReason = reason
+            if (_label.value?.startsWith("টানা স্ক্রল") == true) {
+                _label.value = null
+            }
+        }
+        return wasActive
+    }
+
     fun setPaused(value: Boolean) {
         _userPaused.value = value
         _paused.value = computeEffectivePaused(_userPaused.value, _accessLocked.value)
-        if (_paused.value) _label.value = null
+        if (_paused.value) {
+            stopContinuousScroll("paused")
+            _label.value = null
+        }
     }
 
     fun setAccessLocked(locked: Boolean) {
         _accessLocked.value = locked
         _paused.value = computeEffectivePaused(_userPaused.value, _accessLocked.value)
-        if (_paused.value) _label.value = null
+        if (_paused.value) {
+            stopContinuousScroll("access_locked")
+            _label.value = null
+        }
     }
 
     private fun ok(vararg kv: Pair<String, Any?>) = JSONObject().put("ok", true).also { o -> kv.forEach { o.put(it.first, it.second) } }
@@ -87,6 +124,7 @@ class AutomationCoordinator(
         "run_phone_mission" -> handleRunPhoneMission(args)
         "play_song" -> playSong(args)
         "control_tab" -> controlTab(args)
+        "continuous_scroll" -> handleContinuousScroll(args)
         "set_volume" -> setVolume(args.optInt("level", -1))
         "open_url" -> openUrl(args.optString("url"))
         "open_app" -> openApp(args.optString("name"))
@@ -518,6 +556,7 @@ class AutomationCoordinator(
                 verified(svc) { svc.scroll(forward) }
             }
             "swipe" -> verified(svc) { svc.swipe(args.optString("direction").lowercase()) }
+            "tap_send_button" -> tapSendButton(svc, args)
             "type_text" -> typeText(svc, args)
             "press_system" -> {
                 val action = when (args.optString("button").lowercase()) {
@@ -532,6 +571,245 @@ class AutomationCoordinator(
             }
             else -> fail("অজানা টুল: $name")
         }
+    }
+
+    // ---------- টানা স্ক্রল (Continuous Scroll Loop) ----------
+
+    private suspend fun handleContinuousScroll(args: JSONObject): JSONObject {
+        val action = args.optString("action", "start").trim().lowercase()
+        val parsedDir = parseScrollDirection(args.optString("direction").takeIf { it.isNotBlank() })
+        val parsedSpeed = parseScrollSpeed(args.optString("speed").takeIf { it.isNotBlank() })
+
+        return when (action) {
+            "stop", "pause", "halt" -> {
+                val wasRunning = stopContinuousScroll("user_stop")
+                ok(
+                    "running" to false,
+                    "was_running" to wasRunning,
+                    "steps_completed" to continuousScrollSteps,
+                    "reason" to "user_stop"
+                )
+            }
+            "status" -> {
+                ok(
+                    "running" to isContinuousScrollActive,
+                    "direction" to scrollDirection,
+                    "speed" to scrollSpeedLevel.key,
+                    "interval_ms" to scrollSpeedLevel.intervalMs,
+                    "steps_completed" to continuousScrollSteps,
+                    "last_stop_reason" to (lastScrollStopReason ?: "")
+                )
+            }
+            "faster", "speed_up" -> {
+                val next = scrollSpeedLevel.stepFaster()
+                scrollSpeedLevel = next
+                if (parsedDir != null) scrollDirection = parsedDir
+                ok(
+                    "running" to isContinuousScrollActive,
+                    "direction" to scrollDirection,
+                    "speed" to next.key,
+                    "speed_label" to next.labelBn,
+                    "interval_ms" to next.intervalMs
+                )
+            }
+            "slower", "slow_down" -> {
+                val next = scrollSpeedLevel.stepSlower()
+                scrollSpeedLevel = next
+                if (parsedDir != null) scrollDirection = parsedDir
+                ok(
+                    "running" to isContinuousScrollActive,
+                    "direction" to scrollDirection,
+                    "speed" to next.key,
+                    "speed_label" to next.labelBn,
+                    "interval_ms" to next.intervalMs
+                )
+            }
+            "set_speed" -> {
+                val target = parsedSpeed ?: return fail("বৈধ speed দিন: slow, normal, fast, অথবা faster/turbo।")
+                scrollSpeedLevel = target
+                if (parsedDir != null) scrollDirection = parsedDir
+                ok(
+                    "running" to isContinuousScrollActive,
+                    "direction" to scrollDirection,
+                    "speed" to target.key,
+                    "speed_label" to target.labelBn,
+                    "interval_ms" to target.intervalMs
+                )
+            }
+            "start" -> {
+                val hasA11y = JarvisAccessibilityService.instance != null
+                if (!hasA11y && !rootReady()) {
+                    return fail(context.getString(R.string.a11y_not_enabled))
+                }
+                if (parsedDir != null) scrollDirection = parsedDir
+                if (parsedSpeed != null) scrollSpeedLevel = parsedSpeed
+
+                if (isContinuousScrollActive) {
+                    return ok(
+                        "running" to true,
+                        "updated" to true,
+                        "direction" to scrollDirection,
+                        "speed" to scrollSpeedLevel.key,
+                        "speed_label" to scrollSpeedLevel.labelBn,
+                        "interval_ms" to scrollSpeedLevel.intervalMs
+                    )
+                }
+
+                continuousScrollSteps = 0
+                lastScrollStopReason = null
+                startContinuousScrollLoop()
+                ok(
+                    "running" to true,
+                    "direction" to scrollDirection,
+                    "speed" to scrollSpeedLevel.key,
+                    "speed_label" to scrollSpeedLevel.labelBn,
+                    "interval_ms" to scrollSpeedLevel.intervalMs,
+                    "note" to "টানা স্ক্রল শুরু হয়েছে। থামতে 'থামো' বলো, বা স্ক্রিনের শেষ হলে নিজেই থামবে।"
+                )
+            }
+            else -> fail("অজানা continuous_scroll অ্যাকশন: $action (ব্যবহার করুন start, stop, set_speed, faster, slower, অথবা status)")
+        }
+    }
+
+    private fun startContinuousScrollLoop() {
+        continuousScrollJob?.cancel()
+        continuousScrollJob = scrollScope.launch {
+            var unchangedCount = 0
+            try {
+                while (isActive && !_paused.value) {
+                    val svc = JarvisAccessibilityService.instance
+                    val dir = scrollDirection
+                    val speed = scrollSpeedLevel
+                    val gestureDir = scrollContentToGestureDirection(dir)
+
+                    if (svc == null && !rootReady()) {
+                        lastScrollStopReason = "accessibility_disconnected"
+                        break
+                    }
+
+                    val before = svc?.signature()
+                    var performed = false
+                    if (svc != null) {
+                        performed = svc.swipe(gestureDir, speed.gestureDurationMs)
+                        if (!performed && (dir == "down" || dir == "up")) {
+                            performed = svc.scroll(forward = dir == "down")
+                        }
+                    }
+                    if (!performed && rootReady()) {
+                        performed = performRootDirectionalSwipe(gestureDir, speed.gestureDurationMs.toInt())
+                    }
+
+                    if (!performed) {
+                        unchangedCount++
+                        if (unchangedCount >= 3) {
+                            lastScrollStopReason = "action_failed"
+                            break
+                        }
+                        delay(speed.intervalMs)
+                        continue
+                    }
+
+                    continuousScrollSteps++
+                    val settleMs = 220L.coerceAtMost(speed.intervalMs)
+                    delay(settleMs)
+
+                    if (svc != null && before != null && before != 0) {
+                        val after = svc.signature()
+                        if (after == before) {
+                            unchangedCount++
+                            if (unchangedCount >= MAX_UNCHANGED_SCROLLS) {
+                                lastScrollStopReason = "screen_end"
+                                break
+                            }
+                        } else {
+                            unchangedCount = 0
+                        }
+                    } else {
+                        unchangedCount = 0
+                    }
+
+                    val remaining = (speed.intervalMs - settleMs).coerceAtLeast(80L)
+                    delay(remaining)
+                }
+            } finally {
+                if (continuousScrollJob === coroutineContext[Job]) {
+                    continuousScrollJob = null
+                }
+                if (_label.value?.startsWith("টানা স্ক্রল") == true) {
+                    _label.value = null
+                }
+            }
+        }
+    }
+
+    private suspend fun performRootDirectionalSwipe(gestureDir: String, durationMs: Int): Boolean {
+        val dm = context.resources.displayMetrics
+        val w = dm.widthPixels
+        val h = dm.heightPixels
+        val op = when (gestureDir) {
+            "up" -> RootOperation.RootSwipe(w / 2, (h * 0.75f).toInt(), w / 2, (h * 0.25f).toInt(), durationMs)
+            "down" -> RootOperation.RootSwipe(w / 2, (h * 0.25f).toInt(), w / 2, (h * 0.75f).toInt(), durationMs)
+            "left" -> RootOperation.RootSwipe((w * 0.8f).toInt(), h / 2, (w * 0.2f).toInt(), h / 2, durationMs)
+            "right" -> RootOperation.RootSwipe((w * 0.2f).toInt(), h / 2, (w * 0.8f).toInt(), h / 2, durationMs)
+            else -> return false
+        }
+        return rootExecutor.run(op).ok
+    }
+
+    // ---------- ডেডিকেটেড Send বাটন ট্যাপ ও যাচাই ----------
+
+    private suspend fun tapSendButton(svc: JarvisAccessibilityService, args: JSONObject): JSONObject {
+        val verifyText = args.optString("verify_text").trim()
+        val before = svc.signature()
+        val sendBtn = svc.findSendButton()
+            ?: return fail("স্ক্রিনে কোনো Send/পাঠান বাটন খুঁজে পাওয়া যায়নি। get_screen বা look_at_screen দেখে index/xy দিয়ে ট্যাপ করো।")
+
+        var clicked = sendBtn.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
+        var sendMethod = if (clicked) "action_click" else "none"
+        delay(650)
+
+        var verified = if (verifyText.isNotEmpty()) {
+            svc.verifyMessageSent(verifyText)
+        } else {
+            svc.signature() != before
+        }
+
+        // প্রথম চেষ্টায় নিশ্চিত না হলে পুনরায় খুঁজে ম্যানুয়াল gesture ট্যাপ / root_tap চালাও
+        if (!verified) {
+            val retryBtn = svc.findSendButton() ?: sendBtn
+            val gestureTapped = svc.tapSendButtonByGesture(retryBtn)
+            if (gestureTapped) {
+                clicked = true
+                sendMethod = "gesture_tap_retry"
+                delay(700)
+                verified = if (verifyText.isNotEmpty()) svc.verifyMessageSent(verifyText) else svc.signature() != before
+            }
+            if (!verified && rootReady()) {
+                val r = android.graphics.Rect()
+                retryBtn.getBoundsInScreen(r)
+                if (r.width() > 0 && r.height() > 0) {
+                    val rt = rootExecutor.run(RootOperation.RootTap(r.centerX(), r.centerY()))
+                    if (rt.ok) {
+                        clicked = true
+                        sendMethod = "root_tap_retry"
+                        delay(700)
+                        verified = if (verifyText.isNotEmpty()) svc.verifyMessageSent(verifyText) else svc.signature() != before
+                    }
+                }
+            }
+        }
+
+        val pairs = mutableListOf<Pair<String, Any?>>(
+            "button_found" to true,
+            "clicked" to clicked,
+            "send_verified" to verified,
+            "send_method" to sendMethod,
+            "screen_changed" to (svc.signature() != before)
+        )
+        if (!verified) {
+            pairs.add("warning" to "Send বাটন চাপার পরও মেসেজ যাওয়া নিশ্চিত হয়নি। কখনো বলবে না 'পাঠিয়ে দিয়েছি'; স্ক্রিন দেখে আবার চেষ্টা করো বা ব্যবহারকারীকে সত্য বলো।")
+        }
+        return ok(*pairs.toTypedArray())
     }
 
     /** কাজ চালিয়ে স্ক্রিনের স্বাক্ষর আগে-পরে মিলিয়ে ফলাফল জানায়। */
@@ -566,32 +844,73 @@ class AutomationCoordinator(
         }
         var submitted = false
         var sendVerified = false
+        var sendMethod = "none"
         if (submit) {
             delay(300)
+            // ১. প্রথম চেষ্টা: সেন্ড বাটনে ACTION_CLICK, না পেলে IME Enter
             val sendBtn = svc.findSendButton()
             if (sendBtn != null) {
                 submitted = sendBtn.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
-                if (submitted) {
-                    delay(500)
-                    sendVerified = true
+                if (submitted) sendMethod = "action_click"
+            } else {
+                submitted = svc.imeEnter()
+                if (submitted) sendMethod = "ime_enter"
+            }
+
+            // ২. প্রকৃত যাচাই (অন্ধের মতো sendVerified=true নয়!)
+            delay(650)
+            sendVerified = svc.verifyMessageSent(text)
+
+            // ৩. না গিয়ে থাকলে নতুন করে সেন্ড বাটন খুঁজে ম্যানুয়াল gesture ট্যাপ / রুট ট্যাপ করো
+            if (!sendVerified) {
+                val retryBtn = svc.findSendButton()
+                if (retryBtn != null) {
+                    val tapped = svc.tapSendButtonByGesture(retryBtn)
+                    if (tapped) {
+                        submitted = true
+                        sendMethod = "gesture_tap_retry"
+                        delay(700)
+                        sendVerified = svc.verifyMessageSent(text)
+                    }
+                    if (!sendVerified && rootReady()) {
+                        val r = android.graphics.Rect()
+                        retryBtn.getBoundsInScreen(r)
+                        if (r.width() > 0 && r.height() > 0) {
+                            val rt = rootExecutor.run(RootOperation.RootTap(r.centerX(), r.centerY()))
+                            if (rt.ok) {
+                                submitted = true
+                                sendMethod = "root_tap_retry"
+                                delay(700)
+                                sendVerified = svc.verifyMessageSent(text)
+                            }
+                        }
+                    }
+                } else if (!submitted && rootReady()) {
+                    RootOperation.parse("key_event", mapOf("key" to "ENTER"))?.let {
+                        submitted = rootExecutor.run(it).ok
+                        if (submitted) {
+                            sendMethod = "root_enter"
+                            delay(650)
+                            sendVerified = svc.verifyMessageSent(text)
+                        }
+                    }
                 }
             }
-            if (!submitted) {
-                submitted = svc.imeEnter()
-            }
-            if (!submitted && rootReady()) {
-                RootOperation.parse("key_event", mapOf("key" to "ENTER"))?.let { submitted = rootExecutor.run(it).ok }
-            }
         }
-        delay(700)
-        return ok(
+        delay(350)
+        val pairs = mutableListOf<Pair<String, Any?>>(
             "typed" to true,
             "verified_text" to verification.currentFieldText,
             "text_matched" to verification.textMatched,
             "submitted" to submitted,
             "send_verified" to sendVerified,
+            "send_method" to sendMethod,
             "screen_changed" to (svc.signature() != before)
         )
+        if (submit && !sendVerified) {
+            pairs.add("warning" to "মেসেজটি এখনো পাঠানো নিশ্চিত হয়নি — ইনপুট ঘরে লেখা রয়ে থাকতে পারে। কখনো বলবে না 'পাঠিয়ে দিয়েছি'; আগে Send/পাঠান বাটন ট্যাপ করে নিশ্চিত করো বা ব্যবহারকারীকে সত্য বলো।")
+        }
+        return ok(*pairs.toTypedArray())
     }
 
     // ---------- অ্যাপ/লিংক ----------
@@ -721,9 +1040,85 @@ class AutomationCoordinator(
         }
     }
 
+    enum class ScrollSpeed(
+        val key: String,
+        val intervalMs: Long,
+        val gestureDurationMs: Long,
+        val labelBn: String
+    ) {
+        SLOW("slow", 1_600L, 480L, "ধীরে"),
+        NORMAL("normal", 1_050L, 350L, "স্বাভাবিক"),
+        FAST("fast", 580L, 260L, "দ্রুত"),
+        TURBO("faster", 320L, 200L, "খুব দ্রুত");
+
+        fun stepFaster(): ScrollSpeed = when (this) {
+            SLOW -> NORMAL
+            NORMAL -> FAST
+            FAST -> TURBO
+            TURBO -> TURBO
+        }
+
+        fun stepSlower(): ScrollSpeed = when (this) {
+            TURBO -> FAST
+            FAST -> NORMAL
+            NORMAL -> SLOW
+            SLOW -> SLOW
+        }
+    }
+
     companion object {
+        internal const val MAX_UNCHANGED_SCROLLS = 3
+
         internal fun computeEffectivePaused(userPaused: Boolean, accessLocked: Boolean): Boolean =
             userPaused || accessLocked
+
+        internal fun parseScrollDirection(raw: String?): String? {
+            val d = raw?.trim()?.lowercase(java.util.Locale.ROOT) ?: return null
+            return when {
+                d in setOf("down", "bottom", "below", "নিচে", "নিচের দিকে", "নিচের দিক", "নিচ") -> "down"
+                d in setOf("up", "top", "above", "উপরে", "উপরের দিকে", "উপরের দিক", "উপর") -> "up"
+                d in setOf("left", "বামে", "বাম দিকে", "বাম দিক", "বাম") -> "left"
+                d in setOf("right", "ডানে", "ডান দিকে", "ডান দিক", "ডান") -> "right"
+                else -> null
+            }
+        }
+
+        /**
+         * ব্যবহারকারীর কাঙ্ক্ষিত দিক (যেদিকে কনটেন্টে যেতে চায়) থেকে আঙুলের সোয়াইপের দিক বের করে।
+         * যেমন "down" (নিচের দিক যেতে) -> আঙুল উপরে সোয়াইপ হবে ("up")।
+         */
+        internal fun scrollContentToGestureDirection(contentDir: String): String = when (contentDir) {
+            "down" -> "up"
+            "up" -> "down"
+            "right" -> "left"
+            "left" -> "right"
+            else -> "up"
+        }
+
+        internal fun parseScrollSpeed(raw: String?): ScrollSpeed? {
+            val s = raw?.trim()?.lowercase(java.util.Locale.ROOT) ?: return null
+            return when (s) {
+                "slow", "ধীরে", "আস্তে" -> ScrollSpeed.SLOW
+                "normal", "medium", "স্বাভাবিক", "মাঝারি" -> ScrollSpeed.NORMAL
+                "fast", "দ্রুত", "তাড়াতাড়ি", "তাড়াতাড়ি" -> ScrollSpeed.FAST
+                "faster", "turbo", "very_fast", "খুব দ্রুত", "সবচেয়ে দ্রুত" -> ScrollSpeed.TURBO
+                else -> null
+            }
+        }
+
+        private val EN_STOP_REGEX = Regex("\\b(stop|pause|halt)\\b", RegexOption.IGNORE_CASE)
+        private val BN_STOP_PHRASES = listOf(
+            "থামো", "থামাও", "থামান", "থামবে", "বন্ধ করো", "বন্ধ কর", "স্ক্রল থাম",
+            "স্ক্রল বন্ধ", "আর না", "যথেষ্ট"
+        )
+
+        internal fun isStopScrollCommand(text: String): Boolean {
+            val clean = text.trim()
+            if (clean.isEmpty()) return false
+            if (clean == "থাম") return true
+            if (BN_STOP_PHRASES.any { clean.contains(it) }) return true
+            return EN_STOP_REGEX.containsMatchIn(clean)
+        }
 
         private val APP_ALIASES: Map<String, List<String>> = mapOf(
             "সেটিং" to listOf("Settings", "সেটিংস"),
@@ -779,6 +1174,8 @@ class AutomationCoordinator(
             "tap_index" to "ট্যাপ করছি…", "tap_text" to "ট্যাপ করছি…", "long_press_text" to "ট্যাপ করছি…", "tap_xy" to "ট্যাপ করছি…",
             "recall_memory" to "স্মৃতি খুঁজছি…",
             "scroll" to "স্ক্রল করছি…", "swipe" to "সোয়াইপ করছি…",
+            "continuous_scroll" to "টানা স্ক্রল করছি…",
+            "tap_send_button" to "সেন্ড বাটন চাপছি…",
             "type_text" to "লিখছি…", "press_system" to "বোতাম চাপছি…",
             "open_app" to "অ্যাপ খুলছি…", "open_url" to "লিংক খুলছি…", "wait" to "অপেক্ষা করছি…",
             "set_volume" to "ভলিউম বদলাচ্ছি…",

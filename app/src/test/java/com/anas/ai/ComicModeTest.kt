@@ -19,8 +19,8 @@ class ComicModeTest {
     fun testComicPersonalityConfig() {
         val comic = Personality.COMIC
         assertEquals("comic", comic.key)
-        assertEquals("Aoede", comic.voice)
-        assertFalse("Comic mode should use female voice (Aoede)", comic.isMaleVoice)
+        assertEquals("Leda", comic.voice)
+        assertFalse("Comic mode should use female voice (Leda)", comic.isMaleVoice)
         assertEquals(comic, Personality.fromKey("comic"))
     }
 

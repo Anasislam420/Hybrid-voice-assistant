@@ -353,7 +353,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         dispatch(Path().apply { moveTo(x.toFloat(), y.toFloat()) }, 60)
 
     /** direction = আঙুল যেদিকে সরে: up/down/left/right */
-    suspend fun swipe(direction: String): Boolean {
+    suspend fun swipe(direction: String, durationMs: Long = 350L): Boolean {
         val dm = resources.displayMetrics
         val w = dm.widthPixels.toFloat()
         val h = dm.heightPixels.toFloat()
@@ -365,7 +365,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             "right" -> { p.moveTo(w * 0.2f, h / 2); p.lineTo(w * 0.8f, h / 2) }
             else -> return false
         }
-        return dispatch(p, 350)
+        return dispatch(p, durationMs.coerceIn(120L, 1_200L))
     }
 
     // ---------- টাইপ ----------
@@ -432,16 +432,21 @@ class JarvisAccessibilityService : AccessibilityService() {
     // ---------- নিরাপদ মেসেজ সেন্ড ও ভেরিফিকেশন ----------
 
     private val sendKeywords = listOf(
-        "send", "send message", "পাঠান", "সেন্ড", "submit", "পোস্ট", "post", "reply"
+        "send", "send message", "send now", "পাঠান", "পাঠাও", "পাঠিয়ে দিন", "পাঠিয়ে দিন",
+        "সেন্ড", "সেন্ড করুন", "submit", "পোস্ট", "post", "reply"
     )
 
     private val sendIdPatterns = listOf(
-        "send", "send_button", "button_send", "composer_send", "send_btn", "msg_send", "action_send", "send_message", "send_icon"
+        "send", "send_button", "button_send", "composer_send", "composer_send_button",
+        "send_btn", "btn_send", "ib_send", "fab_send", "msg_send", "action_send",
+        "send_message", "send_message_button", "message_send", "compose_send",
+        "compose_message_send_button", "send_icon", "send_btn_icon", "chat_send",
+        "chat_send_button", "row_thread_composer_button_send", "direct_thread_composer_send"
     )
 
     /**
      * সক্রিয় উইন্ডো থেকে বা নির্দিষ্ট নোড থেকে সেন্ড বাটন খুঁজে বের করে।
-     * ইমেজভিউ বা লেবেলের জন্য ক্লিকেবল প্যারেন্ট খোঁজে।
+     * ইমেজভিউ বা লেবেলের জন্য ক্লিকেবল প্যারেন্ট খোঁজে এবং ভয়েস/মাইক বাটন এড়িয়ে চলে।
      */
     fun findSendButton(root: AccessibilityNodeInfo? = rootInActiveWindow): AccessibilityNodeInfo? {
         if (root == null) return null
@@ -459,8 +464,11 @@ class JarvisAccessibilityService : AccessibilityService() {
         val textMatches = sendKeywords.any { kw ->
             desc == kw || desc.startsWith("$kw ") || text == kw
         }
+        val isVoiceOrMic = desc.contains("voice") || desc.contains("audio") ||
+            desc.contains("ভয়েস") || desc.contains("ভয়েস") || desc.contains("mic") ||
+            viewId.contains("voice") || viewId.contains("audio") || viewId.contains("mic")
 
-        if (idMatches || textMatches) {
+        if ((idMatches || textMatches) && !isVoiceOrMic) {
             val clickable = clickableAncestor(node, false) ?: node.takeIf { it.isClickable }
             if (clickable != null && clickable.isEnabled) {
                 return clickable
@@ -476,7 +484,47 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * টেক্সট টাইপ করে সেন্ড বোতামে ট্যাপ করে এবং ফলাফল প্রমাণসহ যাচাই করে।
+     * সক্রিয় স্ক্রিনে থাকা সেন্ড বাটনের প্রকৃত স্ক্রিন কোঅর্ডিনেটে (gesture) ম্যানুয়াল ট্যাপ করে।
+     * যেসব অ্যাপে `ACTION_CLICK` নীরবে কাজ করে না সেখানে নির্ভরযোগ্যভাবে কাজ করে।
+     */
+    suspend fun tapSendButtonByGesture(sendBtn: AccessibilityNodeInfo): Boolean {
+        val r = Rect()
+        sendBtn.getBoundsInScreen(r)
+        if (r.width() <= 0 || r.height() <= 0) return false
+        return tapAt(r.centerX(), r.centerY())
+    }
+
+    /**
+     * পাঠানো মেসেজ আসলেই গেছে কি না যাচাই করে:
+     * ১. এডিটেবল ইনপুট ফিল্ড খালি হয়েছে বা ওই লেখাটি আর নেই (hint/placeholder বাদে), অথবা
+     * ২. চ্যাট ভিউতে নন-এডিটেবল নোডে পাঠানো লেখাটি দেখা যাচ্ছে।
+     */
+    fun verifyMessageSent(sentText: String): Boolean {
+        val snippet = sentText.trim().take(25)
+        if (snippet.isEmpty()) return false
+        val postRoot = rootInActiveWindow ?: return false
+        val postField = postRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+            ?: findEditable(postRoot)
+
+        if (postField != null) {
+            val rawFieldText = postField.text?.toString().orEmpty().trim()
+            val hint = if (Build.VERSION.SDK_INT >= 26) postField.hintText?.toString().orEmpty().trim() else ""
+            val isClearedOrHint = rawFieldText.isBlank() || (hint.isNotEmpty() && rawFieldText == hint)
+            if (isClearedOrHint || !rawFieldText.contains(snippet, ignoreCase = true)) {
+                return true
+            }
+        }
+
+        val matchingNodes = postRoot.findAccessibilityNodeInfosByText(snippet)
+        if (matchingNodes.any { node -> node != postField && !node.isEditable && node.isVisibleToUser }) {
+            return true
+        }
+        return false
+    }
+
+    /**
+     * টেক্সট টাইপ করে সেন্ড বোতামে ট্যাপ করে; আসলেই গেছে কি না যাচাই করে;
+     * না গেলে ম্যানুয়ালি সেন্ড বাটনের কোঅর্ডিনেটে gesture ট্যাপ করে আবার যাচাই করে।
      */
     suspend fun typeAndSendMessage(
         text: String,
@@ -515,49 +563,52 @@ class JarvisAccessibilityService : AccessibilityService() {
             return SendOutcome(SendStatus.FAILED, "Accessibility ACTION_SET_TEXT returned false")
         }
 
-        delay(250)
+        delay(300)
 
-        // ৪. সেন্ড বোতাম খোঁজা
-        val refreshedRoot = rootInActiveWindow ?: root
-        val sendBtn = findSendButton(refreshedRoot)
+        // ৪. প্রথম চেষ্টা: সেন্ড বাটনে ACTION_CLICK (না পেলে IME Enter)
+        var attemptedAny = false
+        var triedIme = false
+        val firstBtn = findSendButton(rootInActiveWindow ?: root)
+        if (firstBtn != null) {
+            attemptedAny = firstBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } else {
+            triedIme = true
+            attemptedAny = imeEnter()
+        }
 
-        if (sendBtn == null) {
-            // IME Enter চেষ্টা করা
+        // ৫. প্রথম যাচাই: আসলেই গেছে কি না
+        delay(650)
+        if (verifyMessageSent(text)) {
+            val how = if (firstBtn != null) "Send ACTION_CLICK" else "IME Enter"
+            return SendOutcome(SendStatus.VERIFIED_SUCCESS, "Verified: Message sent via $how")
+        }
+
+        // ৬. যায়নি! নতুন করে সেন্ড বাটন খুঁজে ম্যানুয়াল gesture ট্যাপ করো
+        val retryBtn = findSendButton(rootInActiveWindow)
+        if (retryBtn != null) {
+            val gestureTapped = tapSendButtonByGesture(retryBtn)
+            attemptedAny = attemptedAny || gestureTapped
+            if (gestureTapped) {
+                delay(700)
+                if (verifyMessageSent(text)) {
+                    return SendOutcome(SendStatus.VERIFIED_SUCCESS, "Verified: Message sent after manual gesture tap on Send button")
+                }
+            }
+        } else if (!triedIme) {
             val imeSent = imeEnter()
+            attemptedAny = attemptedAny || imeSent
             if (imeSent) {
-                delay(400)
-                return SendOutcome(SendStatus.ATTEMPTED_UNCERTAIN, "Text entered; IME Enter fallback sent (Send button not found)")
-            }
-            return SendOutcome(SendStatus.TEXT_ENTERED_BUTTON_NOT_FOUND, "Text was entered into field, but Send button could not be identified")
-        }
-
-        // ৫. সেন্ড বোতামে ক্লিক
-        val clicked = sendBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        if (!clicked) {
-            return SendOutcome(SendStatus.FAILED, "Failed to perform click on Send button")
-        }
-
-        // ৬. ফলাফল প্রমাণসহ যাচাই (Field cleared or message node appeared)
-        delay(600)
-        val postRoot = rootInActiveWindow
-        if (postRoot != null) {
-            val postField = postRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
-                ?: findEditable(postRoot)
-            val postFieldText = postField?.text?.toString().orEmpty()
-
-            // ফিল্ড ফাঁকা হওয়া সেন্ড সফল হওয়ার নির্ভরযোগ্য প্রমাণ
-            if (postField == null || postFieldText.isBlank() || !postFieldText.contains(text)) {
-                return SendOutcome(SendStatus.VERIFIED_SUCCESS, "Verified: Input field cleared after Send action")
-            }
-
-            // অথবা চ্যাটে মেসেজটি উপস্থিত থাকা
-            val matchingNodes = postRoot.findAccessibilityNodeInfosByText(text)
-            if (matchingNodes.any { it != postField }) {
-                return SendOutcome(SendStatus.VERIFIED_SUCCESS, "Verified: Sent message appears in chat view")
+                delay(650)
+                if (verifyMessageSent(text)) {
+                    return SendOutcome(SendStatus.VERIFIED_SUCCESS, "Verified: Message sent via IME Enter fallback")
+                }
             }
         }
 
-        return SendOutcome(SendStatus.ATTEMPTED_UNCERTAIN, "Send button clicked, but field-cleared verification was inconclusive")
+        if (!attemptedAny) {
+            return SendOutcome(SendStatus.TEXT_ENTERED_BUTTON_NOT_FOUND, "Text entered, but Send button could not be tapped or found")
+        }
+        return SendOutcome(SendStatus.ATTEMPTED_UNCERTAIN, "Send attempted and retried manually, but message still appears unsent in input field")
     }
 
     companion object {

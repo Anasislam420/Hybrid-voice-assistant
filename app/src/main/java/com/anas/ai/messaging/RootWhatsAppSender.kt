@@ -128,10 +128,42 @@ class RootWhatsAppSender(
         val sendNode = findSendNode(nodesAfterTyping)
 
         if (sendNode == null) {
-            // Try IME send (Enter key)
+            // প্রথমে IME Enter চেষ্টা করো, তারপর আসলেই গেছে কি না যাচাই করো
             rootExecutor.run(RootOperation.KeyEvent(66, "ENTER"))
-            delay(600)
-            return@withContext RootSendResult.Uncertain("টেক্সট লেখা হয়েছে, কিন্তু সেন্ড বাটন না পাওয়ায় IME Enter পাঠানো হয়েছে")
+            delay(650)
+            val afterEnterNodes = dumpAndParseUi()
+            val afterEnterInput = afterEnterNodes.firstOrNull {
+                it.className.contains("EditText", ignoreCase = true) ||
+                it.resourceId.contains("entry", ignoreCase = true)
+            }
+            val clearedAfterEnter = afterEnterInput == null || afterEnterInput.text.isBlank() ||
+                !afterEnterInput.text.contains(replyText.take(20))
+            if (clearedAfterEnter && afterEnterNodes.isNotEmpty()) {
+                cleanupDump()
+                return@withContext RootSendResult.Success("Root IME Enter দিয়ে মেসেজ সেন্ড ও ইনপুট ফিল্ড ক্লিয়ার প্রমাণিত")
+            }
+            // যায়নি — এবার নতুন ডাম্প থেকে সেন্ড বাটন খুঁজে ম্যানুয়ালি ট্যাপ করো
+            val retrySend = findSendNode(afterEnterNodes)
+            if (retrySend != null) {
+                val rt = rootExecutor.run(RootOperation.RootTap(retrySend.bounds.centerX, retrySend.bounds.centerY))
+                if (rt.ok) {
+                    delay(750)
+                    val postRetryNodes = dumpAndParseUi()
+                    val postRetryInput = postRetryNodes.firstOrNull {
+                        it.className.contains("EditText", ignoreCase = true) ||
+                        it.resourceId.contains("entry", ignoreCase = true)
+                    }
+                    val clearedAfterRetry = postRetryInput == null || postRetryInput.text.isBlank() ||
+                        !postRetryInput.text.contains(replyText.take(20))
+                    cleanupDump()
+                    if (clearedAfterRetry && postRetryNodes.isNotEmpty()) {
+                        return@withContext RootSendResult.Success("Root ম্যানুয়াল সেন্ড বাটন ট্যাপে মেসেজ পাঠানো নিশ্চিত")
+                    }
+                    return@withContext RootSendResult.Uncertain("ম্যানুয়াল সেন্ড বাটন ট্যাপ করা হয়েছে, কিন্তু পাঠানো নিশ্চিত হয়নি।")
+                }
+            }
+            cleanupDump()
+            return@withContext RootSendResult.Uncertain("টেক্সট লেখা হয়েছে, কিন্তু সেন্ড বাটন না পাওয়ায় ও যাচাইয়ে পাঠানো নিশ্চিত হয়নি")
         }
 
         // 7. Tap on send button

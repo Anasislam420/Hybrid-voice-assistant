@@ -2,4 +2,6 @@
 <paths>
     <cache-path name="vision_cache" path="vision/" />
     <files-path name="vision_files" path="vision/" />
+    <files-path name="creative_studio_projects" path="ANAS_AI/CreativeStudio/Projects/" />
+    <cache-path name="creative_exports" path="creative_exports/" />
 </paths>

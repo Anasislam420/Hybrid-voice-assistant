@@ -661,6 +661,7 @@ class AssistantEngine(private val app: Application) {
 
     fun stopSession(message: String? = null) {
         sessionActive = false
+        coordinator.stopContinuousScroll("session_stopped")
         connectTimeoutJob?.cancel()
         handoffExpiryJob?.cancel()
         retryNoticeClearJob?.cancel()
@@ -723,6 +724,9 @@ class AssistantEngine(private val app: Application) {
     fun sendTextMessage(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        if (coordinator.isContinuousScrollActive && com.anas.ai.automation.AutomationCoordinator.isStopScrollCommand(clean)) {
+            coordinator.stopContinuousScroll("user_stop")
+        }
         lastUserActivityMs = SystemClock.elapsedRealtime()
         idleTriggeredForTurn = false
         beruIdleCountInSession = 0
@@ -742,6 +746,20 @@ class AssistantEngine(private val app: Application) {
             hasFreshUserTurnInSession = true
             client.sendUserText(clean)
         }
+    }
+
+    /** লাইভ ভয়েস সেশন সক্রিয় ও ঘোষণা পাঠানোর জন্য প্রস্তুত কি না। */
+    fun isLiveAnnouncementReady(): Boolean = sessionActive && client.isReady
+
+    /**
+     * Creative Studio-এর মতো মডিউল থেকে বর্তমান সক্রিয় পারসোনা ভয়েসে সংক্ষিপ্ত অগ্রগতি ঘোষণা পাঠায়।
+     * সক্রিয় বক্তৃতা (`SPEAKING`) চলাকালীন কখনোই বাধা দেয় না।
+     */
+    fun announceHiddenEvent(instruction: String): Boolean {
+        if (!sessionActive || !client.isReady || instruction.isBlank()) return false
+        if (_state.value == AssistantState.SPEAKING) return false
+        client.sendHiddenSystemEvent(instruction)
+        return true
     }
 
     /**
@@ -860,6 +878,7 @@ class AssistantEngine(private val app: Application) {
             ToolDispatcher.declarations(rootOn),
             currentMode.voice,
             enableGoogleSearch = store.enableGoogleSearchGrounding,
+            temperature = GeminiLiveClient.temperatureForPersonality(currentMode),
         )
     }
 
@@ -1097,6 +1116,12 @@ class AssistantEngine(private val app: Application) {
                 repo.stream(Role.USER, e.text)
                 voiceUtteranceBuffer.append(e.text)
                 autoMemoryBuffer.append(' ').append(e.text)
+                if (coordinator.isContinuousScrollActive &&
+                    (com.anas.ai.automation.AutomationCoordinator.isStopScrollCommand(e.text) ||
+                        com.anas.ai.automation.AutomationCoordinator.isStopScrollCommand(voiceUtteranceBuffer.toString()))
+                ) {
+                    coordinator.stopContinuousScroll("user_stop")
+                }
                 if (nowMs - lastVoiceSwitchMs >= 2_000L) {
                     val targetMode = VoiceModeSwitcher.detectTargetMode(voiceUtteranceBuffer.toString())
                     if (targetMode != null && targetMode != store.personality) {
@@ -1357,9 +1382,10 @@ class AssistantEngine(private val app: Application) {
     }
 
     private fun configureGirlfriendVoiceHumanization(enabled: Boolean) {
-        player.setGirlfriendVoiceHumanization(enabled)
+        // gemini-3.1-flash-live-preview-এর নেটিভ অডিও বিকৃতি ছাড়া প্লে করতে PlaybackParams বাইপাস রাখা হয়েছে
+        player.nativeAudioPassthrough = true
+        player.setGirlfriendVoiceHumanization(false)
         if (enabled) {
-            // স্বাভাবিক ১.০x রেটে নির্বিঘ্ন স্ট্রিমিং: কথার মাঝে PlaybackParams রিসেট করলে বাফার কাটা পড়ে না
             player.updateGirlfriendProsody(1.0f, 1.0f)
         }
     }

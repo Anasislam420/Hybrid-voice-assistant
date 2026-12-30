@@ -78,7 +78,7 @@ object PersonalityAvatarHelper {
             avatarResId = R.drawable.avatar_liya,
             glowColor = 0xFFF59E0B.toInt(),
             borderColor = 0xFFFDE68A.toInt(),
-            subtitleBn = "হাস্যরস ও ধাঁধা সঙ্গী • Aoede",
+            subtitleBn = "হাস্যরস ও ধাঁধা সঙ্গী • Leda",
             displayNameBn = "লিয়া",
             roleTagBn = "হাস্যরস ও ধাঁধা",
             shortBioBn = "চঞ্চল ও প্রাণখোলা কমেডি সঙ্গী—ধাঁধা ও মজার আড্ডায় সেরা।"

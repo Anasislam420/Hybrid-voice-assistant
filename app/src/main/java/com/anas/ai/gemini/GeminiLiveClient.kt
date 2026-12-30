@@ -3,6 +3,7 @@ package com.anas.ai.gemini
 import android.util.Base64
 import android.util.Log
 import com.anas.ai.core.ChatMessage
+import com.anas.ai.core.Personality
 import com.anas.ai.core.Role
 import com.anas.ai.core.VoiceLatencyTracker
 import kotlinx.coroutines.CoroutineScope
@@ -87,7 +88,8 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         systemPrompt: String,
         tools: JSONArray,
         voiceName: String = "Kore",
-        enableGoogleSearch: Boolean = true
+        enableGoogleSearch: Boolean = true,
+        temperature: Double = DEFAULT_TEMPERATURE
     ) {
         close()
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
@@ -108,9 +110,9 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                     }
                     if (!active) return
                     wsOpenMs = (System.nanoTime() - connectStartNs) / 1_000_000L
-                    Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame (googleSearch=$enableGoogleSearch)...")
+                    Log.i("GeminiLiveClient", "[WebSocket] Opened. Sending setup frame (model=$model, voice=$voiceName, temp=$temperature, googleSearch=$enableGoogleSearch)...")
                     Log.d("GeminiLiveClient", "[ConnectTiming] wsOpenMs=$wsOpenMs")
-                    webSocket.send(buildSetup(model, systemPrompt, tools, voiceName, enableGoogleSearch).toString())
+                    webSocket.send(buildSetup(model, systemPrompt, tools, voiceName, enableGoogleSearch, temperature).toString())
                     socketOpen = true
                 }
 
@@ -256,7 +258,8 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         systemPrompt: String,
         tools: JSONArray,
         voiceName: String,
-        enableGoogleSearch: Boolean = true
+        enableGoogleSearch: Boolean = true,
+        temperature: Double = DEFAULT_TEMPERATURE
     ): JSONObject {
         val setup = JSONObject()
             .put("model", "models/$model")
@@ -264,6 +267,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                 "generationConfig",
                 JSONObject()
                     .put("responseModalities", JSONArray().put("AUDIO"))
+                    .put("temperature", temperature.coerceIn(0.0, 2.0))
                     .put("maxOutputTokens", 8192)
                     .put(
                         "speechConfig",
@@ -299,7 +303,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                             .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                             .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
                             .put("prefixPaddingMs", 150)
-                            .put("silenceDurationMs", 250),
+                            .put("silenceDurationMs", NATURAL_VAD_SILENCE_MS),
                     )
                     .put("activityHandling", "START_OF_ACTIVITY_INTERRUPTS")
                     .put("turnCoverage", "TURN_INCLUDES_ONLY_ACTIVITY"),
@@ -652,7 +656,19 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     }
 
     companion object {
+        const val OUTPUT_SAMPLE_RATE_HZ = 24_000
+        const val DEFAULT_TEMPERATURE = 0.85
+        const val NATURAL_VAD_SILENCE_MS = 400
         private const val MAX_PRE_ROLL_FRAMES = 100 // ~4 seconds at 40ms per frame
+
+        /** পারসোনা অনুযায়ী ন্যাচারাল ও আবেগপূর্ণ কণ্ঠের জন্য `temperature` টিউনিং। */
+        fun temperatureForPersonality(personality: Personality): Double = when (personality) {
+            Personality.GIRLFRIEND -> 0.95
+            Personality.COMIC -> 0.95
+            Personality.BERU -> 0.90
+            Personality.ASSISTANT -> 0.85
+            Personality.ROOT_PRO -> 0.70
+        }
         private const val PRE_ROLL_TTL_MS = 4_000L
         const val MAX_AUDIO_QUEUE_FRAMES = 25 // ~1 second at 40ms per frame (drop-oldest)
         const val MAX_WS_QUEUE_BYTES = 64L * 1024L // 64 KB OkHttp backpressure threshold
