@@ -202,6 +202,7 @@ class AssistantEngine(private val app: Application) {
     private var bargeCount = 0
     @Volatile private var headset = false
     private var attempts = 0
+    @Volatile private var quotaFallbackModelOverride: String? = null
     private val reconnectingGuard = AtomicBoolean(false)
     @Volatile private var pendingReconnectSignal: CompletableDeferred<Boolean>? = null
     private var reconnectJob: Job? = null
@@ -668,6 +669,7 @@ class AssistantEngine(private val app: Application) {
 
     fun stopSession(message: String? = null) {
         sessionActive = false
+        quotaFallbackModelOverride = null
         coordinator.stopContinuousScroll("session_stopped")
         connectTimeoutJob?.cancel()
         handoffExpiryJob?.cancel()
@@ -867,8 +869,9 @@ class AssistantEngine(private val app: Application) {
             val moodContext = if (currentMode == Personality.GIRLFRIEND) {
                 GirlfriendVoiceHumanizer.resolveMoodContextBn(lastUserText, hour24)
             } else null
+            val activeModel = quotaFallbackModelOverride ?: store.model
             client.connect(
-                key, store.model,
+                key, activeModel,
                 SystemPromptBuilder.build(
                     personality = currentMode,
                     accessibilityOn = a11y,
@@ -1173,7 +1176,23 @@ class AssistantEngine(private val app: Application) {
             is LiveEvent.Closed -> if (sessionActive) {
                 pendingReconnectSignal?.complete(false)
                 client.clearPendingAudio("closed_${e.code}")
-                if (e.fatal) {
+                val isQuotaError = e.reason.contains("quota", ignoreCase = true) ||
+                    e.reason.contains("billing", ignoreCase = true) ||
+                    e.reason.contains("RESOURCE_EXHAUSTED", ignoreCase = true)
+                val activeModel = quotaFallbackModelOverride ?: store.model
+                if (isQuotaError && activeModel.lowercase().contains("3.1")) {
+                    quotaFallbackModelOverride = "gemini-2.5-flash-native-audio-preview-12-2025"
+                    attempts = 0
+                    _error.value = "৩.১ মডেলের কোটা শেষ — ২.৫ লাইভ মডেলে সংযোগ হচ্ছে…"
+                    scheduleReconnect()
+                } else if (isQuotaError) {
+                    val msg = "API কী-র দৈনিক কোটা শেষ হয়ে গেছে। AI Studio-তে নতুন প্রজেক্টে নতুন API Key তৈরি করুন অথবা আগামীকাল চেষ্টা করুন।"
+                    if (handoffManager.state == WakeWordSessionState.CONNECTING) {
+                        handleHandoffFailureOrTimeout(msg)
+                    } else {
+                        stopSession(msg)
+                    }
+                } else if (e.fatal) {
                     val msg = if (e.code in 400..499) app.getString(R.string.err_auth, e.code)
                     else app.getString(R.string.err_server_closed, e.code, e.reason)
                     if (handoffManager.state == WakeWordSessionState.CONNECTING) {

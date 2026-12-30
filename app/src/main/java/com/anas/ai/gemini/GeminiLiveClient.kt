@@ -78,6 +78,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     @Volatile private var lastSummaryLogNs = 0L
     @Volatile private var safeSetupFallbackTried = false
     @Volatile private var useMinimalSetupForNext = false
+    @Volatile private var currentModel: String = ""
     @Volatile private var setupCompletedForCurrent = false
     @Volatile var lastDiagnosticError: String? = null
         private set
@@ -100,6 +101,7 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         close()
         val cleanKey = apiKey.trim()
         val cleanModel = model.trim().removePrefix("models/")
+        currentModel = cleanModel
         if (!isFallbackRetry) {
             safeSetupFallbackTried = false
             useMinimalSetupForNext = false
@@ -197,7 +199,10 @@ class GeminiLiveClient(private val http: OkHttpClient) {
                         return
                     }
 
-                    val fatal = code == 1008 || code == 1007 || code == 1003 || code in 4000..4999
+                    val isQuotaError = cleanReason.contains("quota", ignoreCase = true) ||
+                        cleanReason.contains("billing", ignoreCase = true) ||
+                        cleanReason.contains("RESOURCE_EXHAUSTED", ignoreCase = true)
+                    val fatal = isQuotaError || code == 1008 || code == 1007 || code == 1003 || code in 4000..4999
                     _events.tryEmit(LiveEvent.Closed(code, cleanReason, fatal = fatal))
                 }
 
@@ -616,11 +621,19 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         return ws.send(buildImageFrameJson(b64))
     }
 
-    /** স্থির ছবি (ক্যামেরা/গ্যালারি/স্ক্রিনশট) ও ইউজার প্রম্পট একসাথে `clientContent` টার্নে পাঠায়। */
+    /** স্থির ছবি (ক্যামেরা/গ্যালারি/স্ক্রিনশট) ও ইউজার প্রম্পট পাঠায় (`3.1` মডেলে `realtimeInput`, অন্যথায় `clientContent`)। */
     fun sendUserImageTurn(jpegBytes: ByteArray, prompt: String? = null): Boolean {
         if (jpegBytes.isEmpty() || !ready) return false
         val ws = socket ?: return false
         val b64 = java.util.Base64.getEncoder().encodeToString(jpegBytes)
+        if (isGemini31Live()) {
+            val okImg = ws.send(buildImageFrameJson(b64))
+            val cleanPrompt = prompt?.trim().orEmpty()
+            if (cleanPrompt.isNotEmpty()) {
+                ws.send(JSONObject().put("realtimeInput", JSONObject().put("text", cleanPrompt)).toString())
+            }
+            return okImg
+        }
         return ws.send(buildImageTurnJson(b64, prompt))
     }
 
@@ -638,11 +651,18 @@ class GeminiLiveClient(private val http: OkHttpClient) {
         ws.send("{\"realtimeInput\":{\"audioStreamEnd\":true}}")
     }
 
+    private fun isGemini31Live(): Boolean = currentModel.lowercase().contains("3.1")
+
     /**
      * শুধুমাত্র সক্রিয় modeId-এর পূর্ববর্তী কথোপকথন (শেষ ১৫-২০টি বার্তা) সেশন কনটেক্সট হিসেবে পাঠায়।
+     * `gemini-3.1-flash-live-preview`-এ `clientContent.turns` নিষিদ্ধ (1007), তাই `3.1` মডেলে স্কিপ করা হয়।
      */
     fun sendHistoryContext(messages: List<ChatMessage>) {
         if (!ready || messages.isEmpty()) return
+        if (isGemini31Live()) {
+            Log.d("GeminiLiveClient", "[3.1Live] Skipping clientContent.turns history injection to avoid 1007")
+            return
+        }
         val turns = JSONArray()
         messages.forEach { msg ->
             if (msg.role == Role.SYSTEM || msg.text.isBlank()) return@forEach
@@ -668,6 +688,11 @@ class GeminiLiveClient(private val http: OkHttpClient) {
      */
     fun sendHiddenSystemEvent(eventText: String) {
         if (!ready || eventText.isBlank()) return
+        if (isGemini31Live()) {
+            val payload = JSONObject().put("realtimeInput", JSONObject().put("text", eventText))
+            socket?.send(payload.toString())
+            return
+        }
         val payload = JSONObject().put(
             "clientContent",
             JSONObject()
@@ -687,6 +712,11 @@ class GeminiLiveClient(private val http: OkHttpClient) {
     /** সক্রিয় লাইভ সেশনে ব্যবহারকারীর টেক্সট বার্তা পাঠায়। */
     fun sendUserText(text: String) {
         if (!ready || text.isBlank()) return
+        if (isGemini31Live()) {
+            val payload = JSONObject().put("realtimeInput", JSONObject().put("text", text))
+            socket?.send(payload.toString())
+            return
+        }
         val payload = JSONObject().put(
             "clientContent",
             JSONObject()
