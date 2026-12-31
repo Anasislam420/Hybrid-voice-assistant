@@ -4,8 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.anas.ai.audio.AudioFrame
-import com.anas.ai.audio.AudioRecorder
+import com.anas.ai.voice.audio.AudioFrame
+import com.anas.ai.voice.audio.AudioRecorder
+import com.anas.ai.voice.audio.AudioUtils
 import com.anas.ai.wakeword.AdaptiveEnergyGate
 import com.anas.ai.wakeword.OpenWakeWordEngine
 import com.anas.ai.wakeword.WakeWordConfig
@@ -84,7 +85,7 @@ class OpenWakeWordGateStep2InstrumentedTest {
                 val rms = AudioRecorder.rawRms(chunk)
                 val frame = AudioFrame(
                     data = chunk,
-                    visualLevel = AudioRecorder.level(chunk),
+                    visualLevel = AudioUtils.calculateRmsNormalized(chunk, chunk.size),
                     rawRms = rms,
                     isAboveEnergyGate = rms >= gate.currentThreshold()
                 )
