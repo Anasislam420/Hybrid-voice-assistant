@@ -1,6 +1,6 @@
 package com.anas.ai.vision
 
-import com.anas.ai.gemini.GeminiLiveClient
+import com.anas.ai.voice.network.GeminiLiveWebSocket
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,7 +32,7 @@ class VisionSystemTest {
     fun buildImageFrameJson_containsRealtimeInputVideoJpeg() {
         val sampleBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
         val b64 = Base64.getEncoder().encodeToString(sampleBytes)
-        val obj = JSONObject(GeminiLiveClient.buildImageFrameJson(b64))
+        val obj = JSONObject(GeminiLiveWebSocket.buildImageFrameJson(b64))
 
         val video = obj.getJSONObject("realtimeInput").getJSONObject("video")
         assertEquals("image/jpeg", video.getString("mimeType"))
@@ -43,7 +43,7 @@ class VisionSystemTest {
     fun buildImageTurnJson_bundlesInlineJpegAndPromptText() {
         val sampleBytes = byteArrayOf(1, 2, 3, 4)
         val b64 = Base64.getEncoder().encodeToString(sampleBytes)
-        val obj = JSONObject(GeminiLiveClient.buildImageTurnJson(b64, "এটি কী?"))
+        val obj = JSONObject(GeminiLiveWebSocket.buildImageTurnJson(b64, "এটি কী?"))
 
         val clientContent = obj.getJSONObject("clientContent")
         assertTrue(clientContent.getBoolean("turnComplete"))

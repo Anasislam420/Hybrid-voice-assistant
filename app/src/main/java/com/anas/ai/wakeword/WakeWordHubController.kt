@@ -4,8 +4,8 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.SystemClock
 import android.util.Log
-import com.anas.ai.audio.AudioFrame
-import com.anas.ai.audio.AudioRecorder
+import com.anas.ai.voice.audio.AudioFrame
+import com.anas.ai.voice.audio.AudioRecorder
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -92,15 +92,20 @@ class WakeWordHubController(
             }
         )
 
-        val ok = recorder.startHub(
-            scope = scope,
-            audioSource = audioSource,
-            onDeadMic = { Log.w(TAG, "Dead mic detected while wake-word hub active") },
-            onFrame = { frame ->
+        recorder.setChunkListener { chunk, amp, _ ->
+            if (chunk.isNotEmpty()) {
+                val rawRms = AudioRecorder.rawRms(chunk)
+                val frame = AudioFrame(
+                    data = chunk,
+                    visualLevel = amp,
+                    rawRms = rawRms,
+                    isAboveEnergyGate = rawRms >= AudioRecorder.ENERGY_GATE_RMS
+                )
                 handleAudioFrame(frame, SystemClock.elapsedRealtime())
                 onTelemetry?.invoke(lastRms, gateOpen, lastScore, detectionCount)
             }
-        )
+        }
+        val ok = recorder.start(scope)
         if (!ok) {
             engine.stop()
             return false

@@ -1,7 +1,7 @@
 package com.anas.ai.voiceid
 
 import android.util.Log
-import com.anas.ai.audio.AudioFrame
+import com.anas.ai.voice.audio.AudioFrame
 import com.anas.ai.audio.CircularAudioRingBuffer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -24,14 +24,12 @@ sealed interface KeyValidation {
 /** Models list endpoint দিয়ে কী, মডেলের উপস্থিতি এবং শুধুমাত্র লাইভ ভয়েস (`bidiGenerateContent`) মডেল যাচাই। কী header-এ যায়, URL বা লগে নয়। */
 object GeminiKeyValidator {
 
-    /** অফিশিয়াল Google Gemini Live ভয়েস মডেলগুলোর ডিফল্ট তালিকা (অফলাইন/লোডিং অবস্থায় দেখানোর জন্য)। */
+    /** অফিশিয়াল Google Gemini Live ভয়েস মডেলগুলোর পরিমার্জিত ডিফল্ট তালিকা (নতুন ভয়েস ইঞ্জিনের সাথে সামঞ্জস্যপূর্ণ)। */
     val DEFAULT_LIVE_MODELS: List<LiveModelInfo> = listOf(
-        LiveModelInfo("gemini-3.8-live", "Gemini 3.8 Live", "সর্বশেষ ও প্রস্তাবিত রিয়েল-টাইম ভয়েস মডেল"),
-        LiveModelInfo("gemini-3.8-live-extended-thinking", "Gemini 3.8 Live Extended Thinking", "গভীর যুক্তিসহ রিয়েল-টাইম ভয়েস"),
-        LiveModelInfo("gemini-3.1-flash-live-preview", "Gemini 3.1 Flash Live Preview", "দ্রুত লো-লেটেন্সি লাইভ ভয়েস"),
-        LiveModelInfo("gemini-2.5-flash-native-audio-preview-12-2025", "Gemini 2.5 Flash Native Audio Preview", "পূর্ববর্তী নেটিভ অডিও লাইভ মডেল"),
-        LiveModelInfo("gemini-3.5-live-translate-preview", "Gemini 3.5 Live Translate Preview", "লাইভ অনুবাদ ভয়েস মডেল"),
-        LiveModelInfo("gemini-3.5-transcribe-live", "Gemini 3.5 Transcribe Live", "লাইভ ট্রান্সক্রিপশন মডেল")
+        LiveModelInfo("gemini-3.1-flash-live-preview", "Gemini 3.1 Flash Live Preview", "ডিফল্ট • দ্রুত লো-লেটেন্সি লাইভ ভয়েস"),
+        LiveModelInfo("gemini-3.8-live", "Gemini 3.8 Live", "সর্বশেষ রিয়েল-টাইম ভয়েস মডেল"),
+        LiveModelInfo("gemini-3.1-flash-agent", "Gemini 3.1 Flash Agent", "ভয়েস এজেন্ট ও টুল কলিংয়ের জন্য"),
+        LiveModelInfo("gemini-2.5-flash-native-audio-preview-12-2025", "Gemini 2.5 Flash Native Audio", "কোটা ফলব্যাক • পূর্ববর্তী নেটিভ অডিও মডেল")
     )
 
     suspend fun validate(http: OkHttpClient, apiKey: String, model: String): KeyValidation =

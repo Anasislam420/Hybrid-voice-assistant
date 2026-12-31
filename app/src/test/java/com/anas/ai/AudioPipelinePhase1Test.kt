@@ -1,6 +1,6 @@
 package com.anas.ai
 
-import com.anas.ai.audio.AudioRecorder
+import com.anas.ai.voice.audio.AudioRecorder
 import com.anas.ai.audio.CircularAudioRingBuffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

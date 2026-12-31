@@ -15,21 +15,19 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.anas.ai.R
 import com.anas.ai.audio.AdaptiveMicNoiseGate
-import com.anas.ai.audio.AudioFrame
-import com.anas.ai.audio.AudioPlayer
-import com.anas.ai.audio.AudioRecorder
 import com.anas.ai.audio.BeruBgmController
 import com.anas.ai.audio.BeruSfxController
-import com.anas.ai.audio.DualEchoCanceller
 import com.anas.ai.audio.MicNoiseGateLevel
-import com.anas.ai.audio.SileroVadRunner
-import com.anas.ai.audio.SmartTurnDetector
+import com.anas.ai.voice.FunctionResponse
+import com.anas.ai.voice.LiveEvent
+import com.anas.ai.voice.VoiceEngineAdapter
+import com.anas.ai.voice.audio.AudioFrame
+import com.anas.ai.voice.audio.AudioPlayer
+import com.anas.ai.voice.audio.AudioRecorder
+import com.anas.ai.voice.audio.HeadsetAudioRouter
 import com.anas.ai.automation.AutomationCapabilityChecker
 import com.anas.ai.automation.AutomationCoordinator
 import com.anas.ai.automation.ToolDispatcher
-import com.anas.ai.gemini.FunctionResponse
-import com.anas.ai.gemini.GeminiLiveClient
-import com.anas.ai.gemini.LiveEvent
 import com.anas.ai.girlfriend.GirlfriendVoiceHumanizer
 import com.anas.ai.root.RootCapabilityChecker
 import com.anas.ai.root.RootCommandExecutor
@@ -91,14 +89,12 @@ class AssistantEngine(private val app: Application) {
     private val rootExecutor = RootCommandExecutor()
     val coordinator = AutomationCoordinator(app, rootChecker, rootExecutor, store, globalMemory, http) { requestConfirmation(it) }
 
-    private val client = GeminiLiveClient(http)
+    private val client = VoiceEngineAdapter(http)
     private val recorder = AudioRecorder()
-    private val dualEchoCanceller = DualEchoCanceller()
-    private val smartTurnDetector = SmartTurnDetector(SileroVadRunner(app))
+    private val headsetRouter = HeadsetAudioRouter(app)
     val micNoiseGate = AdaptiveMicNoiseGate(store.micNoiseGateLevel, hangoverMs = LIVE_NOISE_GATE_HANGOVER_MS)
     private val player = AudioPlayer(
-        onLevel = { lvl -> if (_state.value == AssistantState.SPEAKING) _level.value = lvl },
-        onRenderPcm24k = { pcm24k -> dualEchoCanceller.onPlaybackChunk24k(pcm24k, SystemClock.elapsedRealtime()) }
+        onPlaybackAmplitude = { lvl -> if (_state.value == AssistantState.SPEAKING) _level.value = lvl }
     )
 
     private val _state = MutableStateFlow(AssistantState.OFFLINE)
@@ -211,19 +207,6 @@ class AssistantEngine(private val app: Application) {
 
     init {
         scope.launch { client.events.collect { handle(it) } }
-        scope.launch {
-            // স্মার্ট অন-ডিভাইস Turn Detection (~280–480ms অ্যাডাপ্টিভ বিরতি, 30ms দ্রুত পোলিং)
-            while (true) {
-                delay(30)
-                if (sessionActive && _state.value == AssistantState.LISTENING && spoke) {
-                    val decision = smartTurnDetector.evaluateTurnEnd(SystemClock.elapsedRealtime())
-                    if (decision.shouldTriggerThink) {
-                        VoiceLatencyTracker.onClientSilenceDetected(decision.silenceDurationMs)
-                        _state.value = AssistantState.THINKING
-                    }
-                }
-            }
-        }
     }
 
     // ---------- সেশন নিয়ন্ত্রণ ----------
@@ -264,9 +247,7 @@ class AssistantEngine(private val app: Application) {
         voiceUtteranceBuffer.setLength(0)
         autoMemoryBuffer.setLength(0)
         client.resumptionHandle = null
-        smartTurnDetector.reset()
         micNoiseGate.resetTurn()
-        dualEchoCanceller.onPlaybackFlushed()
         val tapPreRoll = if (wakeWordEnabled) recorder.ringBuffer.readLastBytes(MANUAL_PREROLL_BYTES) else ByteArray(0)
         handoffManager.startManualConnecting(tapPreRoll)
         VoiceService.start(app)
@@ -281,7 +262,7 @@ class AssistantEngine(private val app: Application) {
         } else {
             beruSfx.release()
         }
-        player.start(scope, speakerDevice)
+        player.start(speakerDevice)
         // Zero-drop handoff: WebSocket কানেক্ট হওয়ার আগেই Shared Mic Hub চালু করে বাফারিং শুরু করা
         if (!startMicHub()) {
             stopSession(app.getString(R.string.err_mic_init))
@@ -474,10 +455,8 @@ class AssistantEngine(private val app: Application) {
         repo.addSystem("🎙 ওয়েক-ওয়ার্ড ($modelName: ${"%.2f".format(score)})")
 
         routeToSpeaker()
-        smartTurnDetector.reset()
         micNoiseGate.resetTurn()
         micNoiseGate.seedFromWakePreRollRms(AudioRecorder.rawRms(preRoll), SystemClock.elapsedRealtime())
-        dualEchoCanceller.onPlaybackFlushed()
         liveSpeakerGate.warmUpIfEnabled()
         player.setBeruVoiceEffectEnabled(store.personality == Personality.BERU)
         configureGirlfriendVoiceHumanization(store.personality == Personality.GIRLFRIEND)
@@ -486,7 +465,7 @@ class AssistantEngine(private val app: Application) {
         } else {
             beruSfx.release()
         }
-        player.start(scope, speakerDevice)
+        player.start(speakerDevice)
         startConnectTimeoutWatchdog()
         scope.launch { connect() }
     }
@@ -587,13 +566,23 @@ class AssistantEngine(private val app: Application) {
     }
 
     private fun startMicHub(
-        audioSource: Int = MediaRecorder.AudioSource.VOICE_COMMUNICATION
-    ): Boolean = recorder.startHub(
-        scope = scope,
-        audioSource = audioSource,
-        onDeadMic = { VoiceService.notifyDeadMic(app) },
-        onFrame = ::onMicFrame
-    )
+        @Suppress("UNUSED_PARAMETER") audioSource: Int = MediaRecorder.AudioSource.VOICE_COMMUNICATION
+    ): Boolean {
+        recorder.setChunkListener { chunk, amp, _ ->
+            if (chunk.isNotEmpty()) {
+                val rawRms = AudioRecorder.rawRms(chunk)
+                onMicFrame(
+                    AudioFrame(
+                        data = chunk,
+                        visualLevel = amp,
+                        rawRms = rawRms,
+                        isAboveEnergyGate = rawRms >= AudioRecorder.ENERGY_GATE_RMS
+                    )
+                )
+            }
+        }
+        return recorder.start(scope)
+    }
 
     /**
      * মোড পরিবর্তন ও সম্পূর্ণ কনটেক্সট আইসোলেশন:
@@ -700,9 +689,7 @@ class AssistantEngine(private val app: Application) {
         beruIdleCountInSession = 0
         pendingVisionFrame = null
         pendingVisionPrompt = null
-        smartTurnDetector.reset()
         micNoiseGate.resetTurn()
-        dualEchoCanceller.reset()
         liveSpeakerGate.resetForNewSession()
         syncBeruBgmDucking()
         if (wakeWordEnabled && !_wakeWordPausedForCall.value) {
@@ -720,8 +707,8 @@ class AssistantEngine(private val app: Application) {
     }
 
     fun closeAudioProcessors() {
-        smartTurnDetector.close()
-        dualEchoCanceller.close()
+        player.release()
+        headsetRouter.stop()
     }
 
     /** সার্ভিস বা অ্যাপ বন্ধের সময় চ্যাট মেমরি বাফার সাথে সাথে DB-তে ফ্লাশ করে। */
@@ -889,7 +876,7 @@ class AssistantEngine(private val app: Application) {
                 ToolDispatcher.declarations(rootOn),
                 if (currentMode == Personality.GIRLFRIEND) store.girlfriendVoice else currentMode.voice,
                 enableGoogleSearch = store.enableGoogleSearchGrounding,
-                temperature = GeminiLiveClient.temperatureForPersonality(currentMode),
+                temperature = VoiceEngineAdapter.temperatureForPersonality(currentMode),
             )
         } catch (t: Throwable) {
             val reason = "সংযোগ শুরু করতে ত্রুটি: ${t.javaClass.simpleName}${t.message?.let { ": $it" }.orEmpty()}"
@@ -1076,8 +1063,6 @@ class AssistantEngine(private val app: Application) {
                 VoiceLatencyTracker.onTurnInterrupted()
                 client.clearPendingAudio("interrupted")
                 player.flush()
-                dualEchoCanceller.onPlaybackFlushed()
-                smartTurnDetector.onNewTurnListening()
                 micNoiseGate.resetTurn()
                 suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                 voiceUtteranceBuffer.setLength(0)
@@ -1098,8 +1083,6 @@ class AssistantEngine(private val app: Application) {
                 turnCompleteJob = scope.launch {
                     player.awaitDrain(maxWaitMs = 280L)
                     delay(40)
-                    dualEchoCanceller.onPlaybackFlushed()
-                    smartTurnDetector.onNewTurnListening()
                     micNoiseGate.resetTurn()
                     suppressWakeUntilMs = SystemClock.elapsedRealtime() + POST_SPEECH_ECHO_SUPPRESS_MS
                     VoiceLatencyTracker.onPlaybackComplete()
@@ -1231,16 +1214,10 @@ class AssistantEngine(private val app: Application) {
             return
         }
 
-        // ডুয়াল ইকো-ক্যান্সেলেশন (Hardware AEC + Software NLMS + Double-Talk)
-        val isPlaybackActive = st == AssistantState.SPEAKING || player.pendingMs() > 0
-        val aecRes = dualEchoCanceller.processMicFrame(
-            micPcm16k = frame.data,
-            nowMs = now,
-            isSpeakerOutputActive = isPlaybackActive,
-            headsetConnected = headset
-        )
-        val vad = smartTurnDetector.processFrame(aecRes.cleanedPcm, now)
-        val cleanedVisual = kotlin.math.min(1f, aecRes.cleanRms * 5.0f)
+        // সরাসরি নতুন লো-লেটেন্সি পাইপলাইন: Hardware AEC/NS/AGC (VOICE_COMMUNICATION, 20ms / 640B)
+        // + Gemini Live সার্ভার-সাইড নিউরাল VAD (কোনো সফটওয়্যার DTLN/Silero/SmartTurn ওভারহেড নেই)
+        val cleanRms = frame.rawRms
+        val cleanedVisual = frame.visualLevel
         if (st != AssistantState.SPEAKING) {
             _level.value = cleanedVisual
         }
@@ -1249,10 +1226,9 @@ class AssistantEngine(private val app: Application) {
             val strangerBlocked = liveSpeakerGate.isLockActive() &&
                 liveSpeakerGate.status.value.uiState == SpeakerGateUiState.STRANGER_BLOCKED
             val userInterrupting = if (headset) {
-                !strangerBlocked && (aecRes.cleanRms >= 0.045f || vad.isSpeech)
+                !strangerBlocked && cleanRms >= 0.045f
             } else {
-                // হেডফোন ছাড়াও ডাবল-টক ডিটেক্টর আসল মানুষের কণ্ঠ ধরলে ~80ms-এ তাৎক্ষণিক Barge-in
-                !strangerBlocked && aecRes.isNearEndDoubleTalk
+                !strangerBlocked && cleanRms >= SPEAKER_BARGE_IN_RMS
             }
 
             val requiredFrames = if (headset) HEADSET_BARGE_IN_FRAMES else BARGE_IN_FRAMES
@@ -1260,14 +1236,11 @@ class AssistantEngine(private val app: Application) {
                 if (++bargeCount >= requiredFrames) {
                     bargeCount = 0
                     player.flush()
-                    dualEchoCanceller.onPlaybackFlushed()
-                    smartTurnDetector.onNewTurnListening()
-                    micNoiseGate.seedFromWakePreRollRms(aecRes.cleanRms, now)
+                    micNoiseGate.seedFromWakePreRollRms(cleanRms, now)
                     _state.value = AssistantState.LISTENING
                     spoke = true
                     lastVoice = now
                     VoiceLatencyTracker.onUserSpeechStart()
-                    // বাফার করা শেষ ~200ms ইন্টারাপ্টিং কণ্ঠ আগে পুরনো কিউ খালি করে ক্রমানুসারে পাঠানো যেন প্রথম শব্দ না কাটে
                     val interruptPreRoll = recorder.ringBuffer.readLastBytes(BARGE_IN_PREROLL_BYTES)
                     if (interruptPreRoll.size > frame.data.size && handoffManager.state == WakeWordSessionState.SESSION) {
                         client.clearPendingAudio("barge_in")
@@ -1275,7 +1248,7 @@ class AssistantEngine(private val app: Application) {
                         var off = 0
                         val limit = interruptPreRoll.size - frame.data.size
                         while (off < limit) {
-                            val end = minOf(off + AudioRecorder.MIN_BUFFER_BYTES / 10, limit)
+                            val end = minOf(off + AudioRecorder.CHUNK_SIZE_BYTES, limit)
                             batch.add(interruptPreRoll.copyOfRange(off, end))
                             off = end
                         }
@@ -1283,7 +1256,6 @@ class AssistantEngine(private val app: Application) {
                             client.sendFlushedAudioBatch(batch)
                         }
                     }
-                    // ব্রেক না করে বর্তমান ফ্রেমটিও নিচের লাইনে সরাসরি স্ট্রিম করা
                 } else {
                     if (!headset) return
                 }
@@ -1293,11 +1265,10 @@ class AssistantEngine(private val app: Application) {
             }
         }
 
-        // মাইক নয়েজ গেট: LOW-তে নিরবচ্ছিন্ন ১৬ kHz অডিও চাঙ্ক Gemini Live-এ স্ট্রিম হবে যেন কথা বলা মাত্রই লাইভ রেসপন্স আসে
-        val noiseDecision = micNoiseGate.evaluatePcmFrame(aecRes.cleanRms, now)
+        val noiseDecision = micNoiseGate.evaluatePcmFrame(cleanRms, now)
         val shouldStreamLive = when (store.micNoiseGateLevel) {
             MicNoiseGateLevel.LOW -> true
-            MicNoiseGateLevel.MEDIUM -> noiseDecision.gateOpen || vad.isSpeech || aecRes.cleanRms >= 0.012f
+            MicNoiseGateLevel.MEDIUM -> noiseDecision.gateOpen || cleanRms >= 0.012f
             MicNoiseGateLevel.HIGH -> noiseDecision.gateOpen
         }
         if (!shouldStreamLive && handoffManager.state != WakeWordSessionState.CONNECTING) {
@@ -1307,7 +1278,6 @@ class AssistantEngine(private val app: Application) {
             }
             return
         }
-        // LOW মোডে প্রতিটি ফ্রেম আগেই লাইভ স্ট্রিম হয়েছে; তাই শুধু MEDIUM/HIGH গেট খুললে প্রি-রোল পাঠানো হবে (ডুপ্লিকেট রোধ)
         if (noiseDecision.justOpened && !spoke && !liveSpeakerGate.isLockActive() &&
             store.micNoiseGateLevel != MicNoiseGateLevel.LOW &&
             handoffManager.state == WakeWordSessionState.SESSION
@@ -1318,7 +1288,7 @@ class AssistantEngine(private val app: Application) {
                 var off = 0
                 val limit = speechPreRoll.size - frame.data.size
                 while (off < limit) {
-                    val end = minOf(off + AudioRecorder.MIN_BUFFER_BYTES / 10, limit)
+                    val end = minOf(off + AudioRecorder.CHUNK_SIZE_BYTES, limit)
                     batch.add(speechPreRoll.copyOfRange(off, end))
                     off = end
                 }
@@ -1328,16 +1298,7 @@ class AssistantEngine(private val app: Application) {
             }
         }
 
-        val effectiveFrame = if (aecRes.cleanedPcm === frame.data && vad.isSpeech == frame.isAboveEnergyGate) {
-            frame
-        } else {
-            AudioFrame(
-                data = aecRes.cleanedPcm,
-                visualLevel = cleanedVisual,
-                rawRms = aecRes.cleanRms,
-                isAboveEnergyGate = vad.isSpeech || aecRes.cleanRms >= AudioRecorder.ENERGY_GATE_RMS
-            )
-        }
+        val effectiveFrame = frame
 
         val approved = liveSpeakerGate.processLiveFrame(
             frame = effectiveFrame,
@@ -1373,38 +1334,21 @@ class AssistantEngine(private val app: Application) {
     private var speakerDevice: AudioDeviceInfo? = null
     private var speakerForced = false
 
-    /** হেডফোন না থাকলে AI-এর কণ্ঠ ইয়ারপিস নয়, ফোনের মূল স্পিকারে চালায়। */
-    @Suppress("DEPRECATION")
+    /** হেডসেট থাকলে BT/Wired/USB-তে, না থাকলে মূল লাউডস্পিকারে রাউট করে (ইয়ারপিসে নয়)। */
     private fun routeToSpeaker() {
-        headset = headsetConnected()
-        speakerDevice = null
-        if (headset) return
-        try {
-            val am = app.getSystemService(AudioManager::class.java)
-            speakerDevice = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-            am.isSpeakerphoneOn = true
-            speakerForced = true
-        } catch (_: Exception) {}
+        headsetRouter.start()
+        headset = headsetRouter.isHeadsetConnected()
+        speakerDevice = if (headset) null else headsetRouter.findPreferredSpeakerDevice()
+        speakerForced = !headset
     }
 
-    @Suppress("DEPRECATION")
     private fun releaseSpeaker() {
-        if (!speakerForced) return
         speakerForced = false
-        try { app.getSystemService(AudioManager::class.java).isSpeakerphoneOn = false } catch (_: Exception) {}
+        speakerDevice = null
+        headsetRouter.stop()
     }
 
-    private fun headsetConnected(): Boolean = try {
-        val am = app.getSystemService(AudioManager::class.java)
-        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-        }
-    } catch (e: Exception) {
-        false
-    }
+    private fun headsetConnected(): Boolean = headsetRouter.isHeadsetConnected()
 
     private fun extractAutoMemoriesAsync(userText: String) {
         if (userText.isBlank()) return
@@ -1421,13 +1365,8 @@ class AssistantEngine(private val app: Application) {
         }
     }
 
-    private fun configureGirlfriendVoiceHumanization(enabled: Boolean) {
-        // gemini-3.1-flash-live-preview-এর নেটিভ অডিও বিকৃতি ছাড়া প্লে করতে PlaybackParams বাইপাস রাখা হয়েছে
-        player.nativeAudioPassthrough = true
-        player.setGirlfriendVoiceHumanization(false)
-        if (enabled) {
-            player.updateGirlfriendProsody(1.0f, 1.0f)
-        }
+    private fun configureGirlfriendVoiceHumanization(@Suppress("UNUSED_PARAMETER") enabled: Boolean) {
+        // নতুন 24 kHz নেটিভ AudioPlayer-এ কোনো PlaybackParams বিকৃতি ছাড়াই সরাসরি মূল কণ্ঠ প্লে হয়।
     }
 
     private fun handleTools(e: LiveEvent.ToolCall) {
@@ -1507,8 +1446,9 @@ class AssistantEngine(private val app: Application) {
         const val LIVE_NOISE_GATE_HANGOVER_MS = 480L
         const val MANUAL_PREROLL_BYTES = 12_800 // ~400ms lookback when mic already warm
         const val CLOSE_SPEECH_PREROLL_BYTES = 10_240 // ~320ms pre-roll when noise gate opens
-        const val HEADSET_BARGE_IN_FRAMES = 3 // 120ms clean barge-in with headset
-        const val BARGE_IN_FRAMES = 4 // 160ms sustained double-talk on speaker (avoids self-cutoffs)
+        const val HEADSET_BARGE_IN_FRAMES = 6 // 120ms @ 20ms/frame clean barge-in with headset
+        const val BARGE_IN_FRAMES = 8 // 160ms @ 20ms/frame sustained barge-in on speaker
+        const val SPEAKER_BARGE_IN_RMS = 0.085f // Hardware AEC handles speaker echo; gate avoids self-interrupt
         const val BARGE_IN_PREROLL_BYTES = 6_400 // ~200ms replay on barge-in
         const val MAX_VISION_FRAME_BYTES = 2 * 1024 * 1024 // 2 MB JPEG safety cap
         const val RETRY_SPEAK_PROMPT_BN = "নেটওয়ার্ক ধীর — আগের অডিও বাদ দেওয়া হয়েছে, অনুগ্রহ করে আবার বলুন।"

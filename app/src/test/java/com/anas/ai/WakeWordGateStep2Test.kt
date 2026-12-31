@@ -1,7 +1,7 @@
 package com.anas.ai
 
-import com.anas.ai.audio.AudioFrame
-import com.anas.ai.audio.AudioRecorder
+import com.anas.ai.voice.audio.AudioFrame
+import com.anas.ai.voice.audio.AudioRecorder
 import com.anas.ai.wakeword.AdaptiveEnergyGate
 import com.anas.ai.wakeword.OpenWakeWordEngine
 import com.anas.ai.wakeword.WakeWordDetection

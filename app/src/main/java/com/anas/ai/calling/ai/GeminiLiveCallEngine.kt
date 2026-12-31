@@ -7,8 +7,8 @@ import com.anas.ai.calling.core.CallState
 import com.anas.ai.calling.core.CallingConfiguration
 import com.anas.ai.calling.core.SupportedCallingApp
 import com.anas.ai.core.SecureKeyStore
-import com.anas.ai.gemini.GeminiLiveClient
-import com.anas.ai.gemini.LiveEvent
+import com.anas.ai.voice.LiveEvent
+import com.anas.ai.voice.VoiceEngineAdapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,7 +22,7 @@ import okhttp3.OkHttpClient
 import org.json.JSONArray
 
 /**
- * Reuses ANAS AI's existing GeminiLiveClient, SecureKeyStore, and OkHttpClient
+ * Reuses ANAS AI's VoiceEngineAdapter (GeminiLiveWebSocket), SecureKeyStore, and OkHttpClient
  * to run a dedicated, single-owner AI Calling conversation over the speakerphone audio bridge.
  */
 class GeminiLiveCallEngine(
@@ -33,7 +33,7 @@ class GeminiLiveCallEngine(
     private val sessionCoordinator: AssistantSessionCoordinator,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
-    private val client = GeminiLiveClient(http)
+    private val client = VoiceEngineAdapter(http)
     val speechController = CallSpeechController(config)
 
     private val _geminiConnectionStatus = MutableStateFlow("Idle")

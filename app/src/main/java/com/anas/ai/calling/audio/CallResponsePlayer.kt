@@ -1,7 +1,7 @@
 package com.anas.ai.calling.audio
 
 import android.media.AudioDeviceInfo
-import com.anas.ai.audio.AudioPlayer
+import com.anas.ai.voice.audio.AudioPlayer
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -10,10 +10,10 @@ import kotlinx.coroutines.CoroutineScope
 class CallResponsePlayer(
     private val onLevel: (Float) -> Unit
 ) {
-    private val delegate = AudioPlayer(onLevel)
+    private val delegate = AudioPlayer(onPlaybackAmplitude = onLevel)
 
-    fun start(scope: CoroutineScope, preferredSpeaker: AudioDeviceInfo?) {
-        delegate.start(scope, preferredSpeaker)
+    fun start(@Suppress("UNUSED_PARAMETER") scope: CoroutineScope, preferredSpeaker: AudioDeviceInfo?) {
+        delegate.start(preferredSpeaker)
     }
 
     fun enqueue(pcm24k: ByteArray) {

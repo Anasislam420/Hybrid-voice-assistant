@@ -11,7 +11,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import com.anas.ai.audio.AudioRecorder
+import com.anas.ai.voice.audio.AudioRecorder
 import com.anas.ai.ui.design.AnasTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -276,12 +276,16 @@ object OwnerVoiceEnrollDialog {
     ): ByteArray? = withContext(Dispatchers.IO) {
         val sampleRate = SpeakerModelRunner.SAMPLE_RATE_HZ
         val targetBytes = ((sampleRate * 2L * durationMs) / 1000L).toInt()
+        if (!AudioRecorder.acquireEnrollmentLock()) return@withContext null
         val minBuf = AudioRecord.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
-        if (minBuf <= 0) return@withContext null
+        if (minBuf <= 0) {
+            AudioRecorder.releaseEnrollmentLock()
+            return@withContext null
+        }
 
         val rec = try {
             AudioRecord(
@@ -292,16 +296,18 @@ object OwnerVoiceEnrollDialog {
                 maxOf(minBuf, 12_800)
             )
         } catch (_: Throwable) {
+            AudioRecorder.releaseEnrollmentLock()
             return@withContext null
         }
 
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             rec.release()
+            AudioRecorder.releaseEnrollmentLock()
             return@withContext null
         }
 
         val out = ByteArrayOutputStream(targetBytes)
-        val chunk = ByteArray(1280) // 40ms
+        val chunk = ByteArray(AudioRecorder.CHUNK_SIZE_BYTES) // 20ms @ 16kHz
         try {
             rec.startRecording()
             while (isActive && out.size() < targetBytes) {
@@ -318,6 +324,7 @@ object OwnerVoiceEnrollDialog {
         } finally {
             try { rec.stop() } catch (_: Throwable) {}
             try { rec.release() } catch (_: Throwable) {}
+            AudioRecorder.releaseEnrollmentLock()
         }
         val bytes = out.toByteArray()
         if (bytes.size >= SpeakerModelRunner.MIN_PCM_BYTES) bytes else null

@@ -249,110 +249,284 @@ class SettingsDetailActivity : AppCompatActivity() {
 
         val tvKeyState = addInfoText("", card)
         val etKey = addInput(getString(R.string.hint_api_key), "", card, password = true)
-        val etModel = addInput(getString(R.string.hint_model), engine.store.model, card)
-
-        // শুধুমাত্র লাইভ ভয়েস (`bidiGenerateContent`) মডেলগুলোর তালিকা + ম্যানুয়াল এন্ট্রি সাপোর্ট
+        // পরিমার্জিত ড্রপডাউন মডেল সিলেক্টর (ডিফল্টে শুধু নির্বাচিত মডেলটি দেখাবে; চাপ দিলে নিচে বাকিগুলো খুলবে)
+        val t = AnasTheme.tokens
         var liveModels: List<com.anas.ai.gemini.LiveModelInfo> = GeminiKeyValidator.DEFAULT_LIVE_MODELS
-        val tvLiveHeader = addInfoText(
-            "লাইভ ভয়েস মডেলসমূহ (${liveModels.size}টি ডিফল্ট) — নিচ থেকে নির্বাচন করুন বা উপরে ম্যানুয়ালি লিখুন:",
-            card
-        )
-        val chipScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        var selectedModelId = engine.store.model.trim().removePrefix("models/").ifEmpty { SecureKeyStore.DEFAULT_MODEL }
+        var isDropdownExpanded = false
+
+        val tvModelLabel = TextView(this).apply {
+            text = "লাইভ ভয়েস মডেল"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(t.textSecondary)
+            AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+            setPadding(dp(2), dp(6), 0, dp(4))
         }
-        val chipRow = LinearLayout(this).apply {
+        card.addView(tvModelLabel)
+
+        val dropdownWrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = AnasTheme.buildGlassDrawable(this@SettingsDetailActivity, cornerRadiusDp = 18f, t = t)
+            clipToPadding = true
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(6)
+            }
+        }
+
+        val selectorHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(4), 0, dp(6))
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        chipScroll.addView(chipRow)
-        card.addView(chipScroll, LinearLayout.LayoutParams(-1, -2))
 
-        fun renderLiveModelChips() {
-            chipRow.removeAllViews()
-            val selectedId = etModel.text.toString().trim().removePrefix("models/")
-            val t = AnasTheme.tokens
-            for (m in liveModels) {
-                val isSelected = m.id.equals(selectedId, ignoreCase = true)
-                val chip = TextView(this).apply {
-                    text = if (isSelected) "✓ ${m.id}" else m.id
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                    setTextColor(if (isSelected) 0xFFFFFFFF.toInt() else t.textPrimary)
-                    setPadding(dp(12), dp(7), dp(12), dp(7))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = dp(18).toFloat()
-                        setColor(if (isSelected) t.accentBlueDeep else 0x1F3B82F6)
-                        setStroke(dp(1), if (isSelected) t.accentBlueDeep else 0x553B82F6)
-                    }
-                    setOnClickListener {
-                        etModel.setText(m.id)
-                        etModel.setSelection(m.id.length)
-                        renderLiveModelChips()
-                    }
-                }
-                chipRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+        val headerTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val headerTitleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val tvSelectedTitle = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(t.textPrimary)
+            AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+        }
+        val tvDefaultBadge = TextView(this).apply {
+            text = "ডিফল্ট"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(t.accentBlueDeep)
             }
         }
-        renderLiveModelChips()
+        headerTitleRow.addView(tvSelectedTitle, LinearLayout.LayoutParams(-2, -2))
+        headerTitleRow.addView(tvDefaultBadge, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
 
-        etModel.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                renderLiveModelChips()
-            }
+        val tvSelectedSubtitle = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(t.textSecondary)
+            AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+            setPadding(0, dp(2), 0, 0)
+        }
+        headerTextCol.addView(headerTitleRow, LinearLayout.LayoutParams(-1, -2))
+        headerTextCol.addView(tvSelectedSubtitle, LinearLayout.LayoutParams(-1, -2))
+
+        val tvChevron = TextView(this).apply {
+            text = "▾"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextColor(t.accentBlueDeep)
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(8), 0, dp(2), 0)
+        }
+
+        selectorHeader.addView(headerTextCol, LinearLayout.LayoutParams(0, -2, 1f))
+        selectorHeader.addView(tvChevron, LinearLayout.LayoutParams(-2, -2))
+        dropdownWrapper.addView(selectorHeader, LinearLayout.LayoutParams(-1, -2))
+
+        val dropdownDivider = android.view.View(this).apply {
+            setBackgroundColor(0x22000000)
+            visibility = android.view.View.GONE
+        }
+        dropdownWrapper.addView(dropdownDivider, LinearLayout.LayoutParams(-1, dp(1)).apply {
+            leftMargin = dp(12); rightMargin = dp(12)
         })
 
-        val modelActionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(2), 0, dp(6))
+        val dropdownBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = android.view.View.GONE
+            setPadding(dp(8), dp(6), dp(8), dp(10))
         }
-        val btnPickLiveModel = TextView(this).apply {
-            text = "সব লাইভ মডেল দেখুন"
-            gravity = android.view.Gravity.CENTER
+        val modelListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        dropdownBody.addView(modelListContainer, LinearLayout.LayoutParams(-1, -2))
+
+        val customInputContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            visibility = android.view.View.GONE
+            setPadding(dp(4), dp(8), dp(4), dp(4))
+        }
+        val etCustomModel = EditText(this).apply {
+            hint = getString(R.string.hint_model)
+            setText(selectedModelId)
+            setTextColor(t.textPrimary)
+            setHintTextColor(t.textMuted)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            isSingleLine = true
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(0x14000000)
+                setStroke(dp(1), 0x333B82F6)
+            }
+        }
+        val btnApplyCustom = TextView(this).apply {
+            text = "বসান"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(AnasTheme.tokens.accentBlueDeep)
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = android.view.Gravity.CENTER
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
-                setColor(0x183B82F6)
-                setStroke(dp(1), 0x443B82F6)
+                setColor(t.accentBlueDeep)
             }
-            setOnClickListener {
-                val labels = liveModels.map { info ->
-                    val desc = info.description.takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()
-                    "${info.displayName} (${info.id})$desc"
-                }.toTypedArray()
-                val currentIdx = liveModels.indexOfFirst {
-                    it.id.equals(etModel.text.toString().trim().removePrefix("models/"), ignoreCase = true)
-                }
-                AlertDialog.Builder(this@SettingsDetailActivity)
-                    .setTitle("লাইভ ভয়েস মডেল নির্বাচন করুন (${liveModels.size}টি)")
-                    .setSingleChoiceItems(labels, currentIdx) { dialog, which ->
-                        val chosen = liveModels[which]
-                        etModel.setText(chosen.id)
-                        etModel.setSelection(chosen.id.length)
-                        renderLiveModelChips()
-                        dialog.dismiss()
-                    }
-                    .setNegativeButton("বাতিল", null)
-                    .show()
+        }
+        customInputContainer.addView(etCustomModel, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
+        customInputContainer.addView(btnApplyCustom, LinearLayout.LayoutParams(-2, -2))
+        dropdownBody.addView(customInputContainer, LinearLayout.LayoutParams(-1, -2))
+
+        val tvLiveStatus = TextView(this).apply {
+            text = "তালিকা: ${liveModels.size}টি লাইভ ভয়েস মডেল"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTextColor(t.textSecondary)
+            AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+            setPadding(dp(6), dp(6), dp(6), dp(2))
+        }
+        dropdownBody.addView(tvLiveStatus, LinearLayout.LayoutParams(-1, -2))
+
+        val actionFooterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(6), dp(4), dp(2))
+        }
+        val btnToggleCustom = TextView(this).apply {
+            text = "কাস্টম মডেল লিখুন"
+            gravity = android.view.Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(t.accentBlueDeep)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(0x143B82F6)
+                setStroke(dp(1), 0x3A3B82F6)
             }
         }
         val btnRefreshLiveModels = TextView(this).apply {
             text = "রিফ্রেশ"
             gravity = android.view.Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(AnasTheme.tokens.textPrimary)
+            setTextColor(t.textPrimary)
             setPadding(dp(14), dp(8), dp(14), dp(8))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
-                setColor(0x14000000)
-                setStroke(dp(1), 0x33000000)
+                setColor(0x12000000)
+                setStroke(dp(1), 0x26000000)
             }
         }
-        modelActionRow.addView(btnPickLiveModel, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
-        modelActionRow.addView(btnRefreshLiveModels, LinearLayout.LayoutParams(-2, -2))
-        card.addView(modelActionRow, LinearLayout.LayoutParams(-1, -2))
+        actionFooterRow.addView(btnToggleCustom, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
+        actionFooterRow.addView(btnRefreshLiveModels, LinearLayout.LayoutParams(-2, -2))
+        dropdownBody.addView(actionFooterRow, LinearLayout.LayoutParams(-1, -2))
+
+        dropdownWrapper.addView(dropdownBody, LinearLayout.LayoutParams(-1, -2))
+        card.addView(dropdownWrapper)
+
+        fun updateHeader() {
+            val matched = liveModels.firstOrNull { it.id.equals(selectedModelId, ignoreCase = true) }
+            tvSelectedTitle.text = matched?.displayName ?: selectedModelId
+            tvSelectedSubtitle.text = selectedModelId
+            tvDefaultBadge.visibility = if (selectedModelId.equals(SecureKeyStore.DEFAULT_MODEL, ignoreCase = true)) {
+                android.view.View.VISIBLE
+            } else {
+                android.view.View.GONE
+            }
+        }
+
+        fun setExpanded(expanded: Boolean) {
+            isDropdownExpanded = expanded
+            android.transition.TransitionManager.beginDelayedTransition(dropdownWrapper)
+            dropdownDivider.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+            dropdownBody.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
+            tvChevron.animate().rotation(if (expanded) 180f else 0f).setDuration(180L).start()
+        }
+
+        fun renderModelDropdown() {
+            updateHeader()
+            modelListContainer.removeAllViews()
+            for (m in liveModels) {
+                val isSelected = m.id.equals(selectedModelId, ignoreCase = true)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(12).toFloat()
+                        setColor(if (isSelected) 0x223B82F6 else 0x00000000)
+                        if (isSelected) setStroke(dp(1), 0x553B82F6)
+                    }
+                    setOnClickListener {
+                        selectedModelId = m.id
+                        etCustomModel.setText(m.id)
+                        renderModelDropdown()
+                        setExpanded(false)
+                    }
+                }
+                val textCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                }
+                val titleLine = TextView(this).apply {
+                    text = if (m.id.equals(SecureKeyStore.DEFAULT_MODEL, ignoreCase = true)) {
+                        "${m.displayName} (ডিফল্ট)"
+                    } else {
+                        m.displayName
+                    }
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                    setTypeface(typeface, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                    setTextColor(if (isSelected) t.accentBlueDeep else t.textPrimary)
+                    AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+                }
+                val subLine = TextView(this).apply {
+                    val desc = m.description.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
+                    text = "${m.id}$desc"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setTextColor(t.textSecondary)
+                    AnasTheme.applyBengaliSafeTypography(this, 1.15f)
+                }
+                textCol.addView(titleLine, LinearLayout.LayoutParams(-1, -2))
+                textCol.addView(subLine, LinearLayout.LayoutParams(-1, -2))
+
+                val check = TextView(this).apply {
+                    text = if (isSelected) "✓" else ""
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextColor(t.accentBlueDeep)
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(dp(8), 0, dp(2), 0)
+                }
+                row.addView(textCol, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(check, LinearLayout.LayoutParams(-2, -2))
+                modelListContainer.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+            }
+        }
+        renderModelDropdown()
+
+        selectorHeader.setOnClickListener { setExpanded(!isDropdownExpanded) }
+
+        btnToggleCustom.setOnClickListener {
+            val show = customInputContainer.visibility != android.view.View.VISIBLE
+            android.transition.TransitionManager.beginDelayedTransition(dropdownWrapper)
+            customInputContainer.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
+            if (show) {
+                etCustomModel.setText(selectedModelId)
+                etCustomModel.setSelection(etCustomModel.text.length)
+                etCustomModel.requestFocus()
+            }
+        }
+        btnApplyCustom.setOnClickListener {
+            val typed = etCustomModel.text.toString().trim().removePrefix("models/")
+            if (typed.isNotEmpty()) {
+                selectedModelId = typed
+                renderModelDropdown()
+                customInputContainer.visibility = android.view.View.GONE
+                setExpanded(false)
+            }
+        }
 
         fun refreshLiveModelsFromServer(silentIfNoKey: Boolean) {
             val key = etKey.text.toString().trim().ifEmpty { engine.store.apiKey.orEmpty() }
@@ -363,22 +537,21 @@ class SettingsDetailActivity : AppCompatActivity() {
                 return
             }
             btnRefreshLiveModels.isEnabled = false
-            tvLiveHeader.text = "Google থেকে লাইভ ভয়েস মডেলগুলো লোড হচ্ছে…"
+            tvLiveStatus.text = "Google থেকে লাইভ ভয়েস মডেল লোড হচ্ছে…"
             lifecycleScope.launch {
                 val res = GeminiKeyValidator.fetchLiveModels(engine.http, key)
                 res.onSuccess { fetched ->
                     if (fetched.isNotEmpty()) {
                         liveModels = fetched
-                        tvLiveHeader.text = "লাইভ ভয়েস মডেলসমূহ (${fetched.size}টি Google থেকে লোড করা — শুধু লাইভ):"
-                        renderLiveModelChips()
+                        tvLiveStatus.text = "Google থেকে ${fetched.size}টি লাইভ মডেল লোড হয়েছে"
                     } else {
                         liveModels = GeminiKeyValidator.DEFAULT_LIVE_MODELS
-                        tvLiveHeader.text = "সার্ভার থেকে কোনো লাইভ মডেল পাওয়া যায়নি; ডিফল্ট তালিকা (${liveModels.size}টি) দেখানো হচ্ছে:"
-                        renderLiveModelChips()
+                        tvLiveStatus.text = "ডিফল্ট ${liveModels.size}টি লাইভ মডেল দেখানো হচ্ছে"
                     }
+                    renderModelDropdown()
                 }.onFailure { err ->
-                    tvLiveHeader.text = "অনলাইন তালিকা লোড ব্যর্থ (${err.message ?: "নেটওয়ার্ক"}); ডিফল্ট লাইভ মডেল (${liveModels.size}টি):"
-                    renderLiveModelChips()
+                    tvLiveStatus.text = "লোড ব্যর্থ (${err.message ?: "নেটওয়ার্ক"}) — ডিফল্ট ${liveModels.size}টি মডেল"
+                    renderModelDropdown()
                 }
                 btnRefreshLiveModels.isEnabled = true
             }
@@ -397,7 +570,7 @@ class SettingsDetailActivity : AppCompatActivity() {
 
         btnSaveKey.setOnClickListener {
             val key = etKey.text.toString().trim().ifEmpty { engine.store.apiKey.orEmpty() }
-            val model = etModel.text.toString().trim().removePrefix("models/").ifEmpty { SecureKeyStore.DEFAULT_MODEL }
+            val model = selectedModelId.trim().removePrefix("models/").ifEmpty { SecureKeyStore.DEFAULT_MODEL }
             if (key.isEmpty()) { tvKeyResult.setText(R.string.key_empty); return@setOnClickListener }
             if (!engine.store.isSecureAvailable) { tvKeyResult.setText(R.string.key_secure_unavailable); return@setOnClickListener }
             tvKeyResult.setText(R.string.validating)

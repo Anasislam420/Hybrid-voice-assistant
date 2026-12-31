@@ -3,9 +3,9 @@ package com.anas.ai.calling.testing
 import com.anas.ai.calling.core.CallingConfiguration
 import com.anas.ai.core.SecureKeyStore
 import com.anas.ai.gemini.GeminiKeyValidator
-import com.anas.ai.gemini.GeminiLiveClient
 import com.anas.ai.gemini.KeyValidation
-import com.anas.ai.gemini.LiveEvent
+import com.anas.ai.voice.LiveEvent
+import com.anas.ai.voice.VoiceEngineAdapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -101,7 +101,7 @@ class CallingAgentTestManager(
             )
         }
 
-        val liveClient = GeminiLiveClient(clientHttp)
+        val liveClient = VoiceEngineAdapter(clientHttp)
         val tWsStart = System.currentTimeMillis()
         var connected = false
         var errNote = ""

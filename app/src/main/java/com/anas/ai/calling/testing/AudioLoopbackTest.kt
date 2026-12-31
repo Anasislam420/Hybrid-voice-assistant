@@ -4,7 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import com.anas.ai.audio.AudioRecorder
+import com.anas.ai.voice.audio.AudioRecorder
 import com.anas.ai.calling.audio.CallAudioRecorder
 import com.anas.ai.calling.audio.CallAudioRouter
 import com.anas.ai.calling.audio.VoiceActivityDetector

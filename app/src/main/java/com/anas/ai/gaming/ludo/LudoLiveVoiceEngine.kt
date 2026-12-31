@@ -5,16 +5,16 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
-import android.os.SystemClock
-import android.util.Log
-import com.anas.ai.audio.AudioPlayer
 import com.anas.ai.core.ChatMessage
 import com.anas.ai.core.Personality
 import com.anas.ai.core.Role
 import com.anas.ai.core.SecureKeyStore
 import com.anas.ai.core.VoiceModeSwitcher
-import com.anas.ai.gemini.GeminiLiveClient
-import com.anas.ai.gemini.LiveEvent
+import android.os.SystemClock
+import android.util.Log
+import com.anas.ai.voice.LiveEvent
+import com.anas.ai.voice.VoiceEngineAdapter
+import com.anas.ai.voice.audio.AudioPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -65,16 +65,16 @@ class LudoLiveVoiceEngine(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    // সক্রিয় ও প্রি-ওয়ার্মড (standby) দুটি আলাদা GeminiLiveClient — কোনো ব্যক্তিগত টুল বা চ্যাট নেই
-    private var activeClient = GeminiLiveClient(http)
-    private var standbyClient: GeminiLiveClient? = null
+    // সক্রিয় ও প্রি-ওয়ার্মড (standby) দুটি আলাদা VoiceEngineAdapter — কোনো ব্যক্তিগত টুল বা চ্যাট নেই
+    private var activeClient = VoiceEngineAdapter(http)
+    private var standbyClient: VoiceEngineAdapter? = null
     private var activeCollectorJob: Job? = null
     private var standbyCollectorJob: Job? = null
     private var standbyPersonaKey: String? = null
     private var standbyReady = false
     private var standbyConnectDeferred: CompletableDeferred<Boolean>? = null
 
-    private val player = AudioPlayer(onLevel = { })
+    private val player = AudioPlayer()
 
     private val queueLock = Any()
     private val pendingTasks = ArrayDeque<SpeakerTask>()
@@ -133,7 +133,7 @@ class LudoLiveVoiceEngine(
     )
 
     init {
-        player.start(scope)
+        player.start()
         attachActiveCollector()
     }
 
@@ -407,8 +407,7 @@ class LudoLiveVoiceEngine(
         standbyCollectorJob?.cancel()
         standbyCollectorJob = null
         closeAllSocketsInternal()
-        player.flush()
-        player.stop()
+        player.release()
         scope.cancel()
     }
 
@@ -481,7 +480,7 @@ class LudoLiveVoiceEngine(
         if (targetKey == standbyPersonaKey && standbyClient != null) return
 
         closeStandbyInternal()
-        val sClient = GeminiLiveClient(http)
+        val sClient = VoiceEngineAdapter(http)
         standbyClient = sClient
         standbyPersonaKey = targetKey
         standbyReady = false
@@ -516,7 +515,7 @@ class LudoLiveVoiceEngine(
             tools = JSONArray(),
             voiceName = voiceName,
             enableGoogleSearch = false,
-            temperature = GeminiLiveClient.temperatureForPersonality(p)
+            temperature = VoiceEngineAdapter.temperatureForPersonality(p)
         )
     }
 
@@ -639,7 +638,7 @@ class LudoLiveVoiceEngine(
             tools = JSONArray(),
             voiceName = voiceName,
             enableGoogleSearch = false,
-            temperature = GeminiLiveClient.temperatureForPersonality(personality)
+            temperature = VoiceEngineAdapter.temperatureForPersonality(personality)
         )
 
         val ok = withTimeoutOrNull(LudoTimingConfig.CONNECT_TIMEOUT_MS) { readyDeferred.await() } ?: false
@@ -809,7 +808,7 @@ class LudoLiveVoiceEngine(
     @SuppressLint("MissingPermission")
     private suspend fun recordOneShotPcmLoop(myMicSeq: Long, seat: LudoSeat) {
         val sampleRate = 16_000
-        val chunkBytes = 1280
+        val chunkBytes = 640 // 20ms @ 16kHz mono PCM16 (aligned with new voice engine)
         val minBuf = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             .coerceAtLeast(chunkBytes * 4)
 

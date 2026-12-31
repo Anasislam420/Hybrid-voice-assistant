@@ -1,7 +1,8 @@
 package com.anas.ai.gemini
 
-import okhttp3.OkHttpClient
+import com.anas.ai.voice.network.GeminiLiveWebSocket
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,30 +53,40 @@ class GeminiLiveModelFilterTest {
     }
 
     @Test
-    fun buildSetup_minimalCompatOmitsOptionalFieldsThatCanTrigger1007() {
-        val client = GeminiLiveClient(OkHttpClient())
-        val setup = client.buildSetup(
+    fun buildSetupPayload_minimalCompatOmitsOptionalFieldsThatCanTrigger1007() {
+        val listener = object : GeminiLiveWebSocket.Listener {
+            override fun onConnectionStateChanged(status: String) {}
+            override fun onAudioDataReceived(pcmData: ByteArray) {}
+            override fun onAssistantTextReceived(textChunk: String) {}
+            override fun onUserTextReceived(textChunk: String) {}
+            override fun onInterrupted() {}
+            override fun onTurnCompleted() {}
+            override fun onError(message: String, isFatal: Boolean, errorCode: String?) {}
+            override fun onToolCall(callId: String, name: String, args: JSONObject) {}
+        }
+        val ws = GeminiLiveWebSocket(
+            apiKey = "test-key",
             model = "gemini-3.8-live",
-            systemPrompt = "Hello",
-            tools = JSONArray(),
             voiceName = "Aoede",
+            systemPrompt = "Hello",
+            listener = listener,
+            tools = JSONArray(),
             enableGoogleSearch = true,
-            temperature = 0.95,
-            minimalCompat = true
-        ).getJSONObject("setup")
+            temperature = 0.95
+        )
+        val setup = ws.buildSetupPayload(minimalCompat = true).getJSONObject("setup")
 
         assertEquals("models/gemini-3.8-live", setup.getString("model"))
-        val genCfg = setup.getJSONObject("generationConfig")
+        val genCfg = setup.getJSONObject("generation_config")
         assertFalse(genCfg.has("temperature"))
-        assertFalse(genCfg.has("maxOutputTokens"))
-        assertFalse(setup.has("realtimeInputConfig"))
+        assertFalse(genCfg.has("thinking_config"))
         assertFalse(setup.has("tools"))
         assertEquals(
             "Aoede",
-            genCfg.getJSONObject("speechConfig")
-                .getJSONObject("voiceConfig")
-                .getJSONObject("prebuiltVoiceConfig")
-                .getString("voiceName")
+            genCfg.getJSONObject("speech_config")
+                .getJSONObject("voice_config")
+                .getJSONObject("prebuilt_voice_config")
+                .getString("voice_name")
         )
     }
 }
